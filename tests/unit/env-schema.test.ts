@@ -54,6 +54,39 @@ describe("envSchema media", () => {
     });
 });
 
+describe("envSchema push", () => {
+    it("leaves Firebase disabled when the trio is unset", () => {
+        const parsed = envSchema.parse(base);
+
+        expect(parsed.FIREBASE_PROJECT_ID).toBeUndefined();
+        expect(parsed.FIREBASE_CLIENT_EMAIL).toBeUndefined();
+        expect(parsed.FIREBASE_PRIVATE_KEY).toBeUndefined();
+    });
+
+    it("accepts a complete service account", () => {
+        const parsed = envSchema.parse({
+            ...base,
+            FIREBASE_PROJECT_ID: "test-project",
+            FIREBASE_CLIENT_EMAIL: "firebase@test-project.iam.gserviceaccount.com",
+            FIREBASE_PRIVATE_KEY:
+                "-----BEGIN PRIVATE KEY-----\\nkey\\n-----END PRIVATE KEY-----\\n",
+        });
+
+        expect(parsed.FIREBASE_PROJECT_ID).toBe("test-project");
+    });
+
+    it("rejects a partial service account", () => {
+        const result = envSchema.safeParse({ ...base, FIREBASE_PROJECT_ID: "test-project" });
+
+        expect(result.success).toBe(false);
+        if (!result.success) {
+            expect(result.error.issues.map((issue) => issue.message)).toContain(
+                "FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY must be set together",
+            );
+        }
+    });
+});
+
 describe("envSchema email", () => {
     it("rejects a partial SMTP group", () => {
         const result = envSchema.safeParse({ ...base, SMTP_HOST: "smtp.gmail.com" });

@@ -11,21 +11,22 @@ and verified.
 
 ## Features
 
-| Area              | What you get                                                                             |
-| ----------------- | ---------------------------------------------------------------------------------------- |
-| **Runtime**       | Node 22/24, ESM, Express 5 (async errors forwarded natively)                             |
-| **Language**      | TypeScript 6, `strict` + `noUncheckedIndexedAccess` + `verbatimModuleSyntax`             |
-| **Config**        | Zod-validated env loaded once; invalid vars fail fast with a precise report              |
-| **Errors**        | `AppError` hierarchy → one normalizer → one JSON envelope, stable `code` per error       |
-| **Validation**    | Zod schemas coerce `process.env`; same schemas reusable for request bodies               |
-| **Observability** | pino JSON logs, per-request `X-Request-Id` via `AsyncLocalStorage`, secret redaction     |
-| **Security**      | helmet, CORS allow-list, global rate limiting, bounded body size, no `x-powered-by`      |
-| **Resilience**    | per-request timeout, graceful drain on SIGTERM, forced exit watchdog                     |
-| **Operability**   | `/health/live` vs `/health/ready`, `/metrics`                                            |
-| **Email**         | Optional pooled SMTP transport (Gmail App Password), connection verified at boot         |
-| **Media**         | Optional Cloudinary uploads with a delete contract that cannot leak orphaned files       |
-| **Docs**          | OpenAPI 3.1 generated from the Zod schemas, Swagger UI at `/docs`                        |
-| **Quality**       | ESLint 10 flat config, Prettier, vitest + supertest, husky + lint-staged, GitHub Actions |
+| Area              | What you get                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------ |
+| **Runtime**       | Node 22/24, ESM, Express 5 (async errors forwarded natively)                               |
+| **Language**      | TypeScript 6, `strict` + `noUncheckedIndexedAccess` + `verbatimModuleSyntax`               |
+| **Config**        | Zod-validated env loaded once; invalid vars fail fast with a precise report                |
+| **Errors**        | `AppError` hierarchy → one normalizer → one JSON envelope, stable `code` per error         |
+| **Validation**    | Zod schemas coerce `process.env`; same schemas reusable for request bodies                 |
+| **Observability** | pino JSON logs, per-request `X-Request-Id` via `AsyncLocalStorage`, secret redaction       |
+| **Security**      | helmet, CORS allow-list, global rate limiting, bounded body size, no `x-powered-by`        |
+| **Resilience**    | per-request timeout, graceful drain on SIGTERM, forced exit watchdog                       |
+| **Operability**   | `/health/live` vs `/health/ready`, `/metrics`                                              |
+| **Email**         | Optional pooled SMTP transport (Gmail App Password), connection verified at boot           |
+| **Media**         | Optional Cloudinary uploads with a delete contract that cannot leak orphaned files         |
+| **Push**          | Optional Firebase Cloud Messaging: device tokens, 500-token batches, dead-token retirement |
+| **Docs**          | OpenAPI 3.1 generated from the Zod schemas, Swagger UI at `/docs`                          |
+| **Quality**       | ESLint 10 flat config, Prettier, vitest + supertest, husky + lint-staged, GitHub Actions   |
 
 ---
 
@@ -132,6 +133,43 @@ const asset = await MediaService.upload({
 await MediaService.remove(asset.publicId);
 ```
 
+### Push notifications (Firebase)
+
+FCM is optional. With a complete service account the server verifies the
+credentials at boot and can push to every active device of an account; without
+one, pushes are skipped and the API still boots.
+
+```bash
+FIREBASE_PROJECT_ID=your-project-id
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxxxx@your-project-id.iam.gserviceaccount.com
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+```
+
+Generate the key in **Firebase → Project settings → Service accounts →
+Generate new private key**. `src/config/firebase.ts` expands the literal `\n`
+escapes once, so the key can live in `.env` like any other value.
+
+`src/modules/notifications/` keeps one row per installation (the token is
+unique, so signing in on a shared device moves the row to the new owner) and
+sends in batches of 500:
+
+```ts
+import { PushService } from "@modules/notifications/services/push.service.js";
+
+await PushService.sendToUser(userId, {
+  title: "New invoice",
+  body: "Invoice #42 is ready",
+  data: { screen: "invoices" },
+});
+```
+
+A token FCM rejects permanently (`registration-token-not-registered`, …) is
+deactivated and never retried. Transient failures stay active and are counted
+in `PushResult.failed`, so one unavailable batch never fails the request that
+triggered the notification. `DeviceService.register`, `list`, `remove` and
+`removeAll` back the future `/api/v1/devices` routes; none are mounted yet
+because authentication is still a placeholder.
+
 ---
 
 ## Scripts
@@ -213,6 +251,7 @@ histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by 
 │   │   ├── env/schema.ts         # the contract for every variable
 │   │   ├── env/primitives.ts     # EnvPrimitives: port/int/bool/duration/list
 │   │   ├── cloudinary.ts         # Cloudinary settings, read once
+│   │   ├── firebase.ts           # Firebase service account, read once
 │   │   └── db.ts                 # Mongoose connection lifecycle
 │   ├── middleware/               # one class per concern
 │   │   ├── request-context.middleware.ts   # AsyncLocalStorage + request id
@@ -222,7 +261,8 @@ histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by 
 │   │   └── error.middleware.ts             # the only error responder
 │   ├── modules/                  # feature-first
 │   │   ├── health/               # controller + query
-│   │   └── media/                # model, repository, upload/delete lifecycle
+│   │   ├── media/                # model, repository, upload/delete lifecycle
+│   │   └── notifications/        # device tokens + FCM push service
 │   ├── routes/index.ts           # mounts modules; `/api/v1` namespace
 │   ├── repositories/             # BaseRepository (storage abstraction)
 │   ├── shared/
@@ -393,6 +433,9 @@ and the error envelope.
 | `CLOUDINARY_API_SECRET`     | —                             |                                         |
 | `CLOUDINARY_FOLDER`         | `scopewise`                   | root folder; also the delete fence      |
 | `MEDIA_CLEANUP_INTERVAL_MS` | `15m`                         | retry unconfirmed deletes; `0` disables |
+| `FIREBASE_PROJECT_ID`       | —                             | optional; enables push when complete    |
+| `FIREBASE_CLIENT_EMAIL`     | —                             | service-account email                   |
+| `FIREBASE_PRIVATE_KEY`      | —                             | quoted key with literal `\n` escapes    |
 
 ---
 
@@ -427,7 +470,8 @@ subsequent log line also carries `userId`.
   MongoDB. Set it up before deploying.
 - **Indexes:** `autoIndex` is disabled in production. Create indexes explicitly
   (e.g. a migration script) during deploy. For media that means the unique
-  `publicId` index and `{ status: 1, updatedAt: 1 }` used by the cleanup sweep.
+  `publicId` index and `{ status: 1, updatedAt: 1 }` used by the cleanup sweep;
+  for push, the unique `token` index and `{ ownerId: 1, active: 1 }`.
 
 ---
 

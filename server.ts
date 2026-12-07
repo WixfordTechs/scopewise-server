@@ -6,6 +6,7 @@ import { logger } from "@utils/logger.js";
 import { closeServer, listenServer } from "@utils/http.server.js";
 import { mailer } from "@utils/mailer.js";
 import { mediaCleanup } from "@modules/media/services/media-cleanup.service.js";
+import { PushService } from "@modules/notifications/services/push.service.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { beginShutdown, isShuttingDown } from "@shared/lifecycle.js";
 import type { AddressInfo } from "node:net";
@@ -255,6 +256,19 @@ const startServer = async (): Promise<void> => {
             });
     } else {
         logger.warn("smtp is not configured — outgoing email is disabled");
+    }
+
+    // Same rule as email: a slow auth round-trip must not hold up readiness.
+    if (PushService.isConfigured()) {
+        void PushService.verify()
+            .then(() => {
+                logger.info("firebase credentials verified");
+            })
+            .catch((err: unknown) => {
+                logger.error({ err }, "firebase credentials could not be verified");
+            });
+    } else {
+        logger.warn("firebase is not configured — push notifications are disabled");
     }
 
     if (env.isDevelopment) {

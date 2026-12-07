@@ -98,6 +98,19 @@ export const envSchema = z
          * Accepts `15m`, `900000`, …
          */
         MEDIA_CLEANUP_INTERVAL_MS: EnvPrimitives.duration(15 * 60_000),
+
+        /**
+         * Firebase Cloud Messaging. Optional as a group: without credentials
+         * push notifications are skipped and the app still boots.
+         */
+        FIREBASE_PROJECT_ID: z.string().trim().min(1).optional(),
+        FIREBASE_CLIENT_EMAIL: z.string().trim().min(1).optional(),
+        /**
+         * Service-account private key. `.env` files cannot hold real newlines,
+         * so it is stored quoted with literal `\n` escapes and normalised on
+         * read.
+         */
+        FIREBASE_PRIVATE_KEY: z.string().min(1).optional(),
     })
     .superRefine((data, ctx) => {
         if (isPartiallySet([data.SMTP_HOST, data.SMTP_USERNAME, data.SMTP_PASSWORD])) {
@@ -120,6 +133,21 @@ export const envSchema = z
                 path: ["CLOUDINARY_CLOUD_NAME"],
                 message:
                     "CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET must be set together",
+            });
+        }
+
+        if (
+            isPartiallySet([
+                data.FIREBASE_PROJECT_ID,
+                data.FIREBASE_CLIENT_EMAIL,
+                data.FIREBASE_PRIVATE_KEY,
+            ])
+        ) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["FIREBASE_PROJECT_ID"],
+                message:
+                    "FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY must be set together",
             });
         }
     });
