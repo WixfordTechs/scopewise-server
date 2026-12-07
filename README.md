@@ -1,4 +1,4 @@
-# backend-starter
+# scopewise-server
 
 Production-ready **Node.js + Express 5 + TypeScript + MongoDB** API starter.
 
