@@ -1,0 +1,1342 @@
+openapi: 3.1.0
+info:
+  title: ScopeWise Review Queue API — PROPOSAL
+  version: 0.1.0-proposal
+  description:
+    PROPOSED CONTRACT — NOT IMPLEMENTED. No path in this document is mounted on scopewise-server. States, permissions,
+    fields, validation and examples require Product, Backend and Security approval. See docs/backend-contract-review-queue.md,
+    docs/review-queue-business-decisions.md and docs/authentication-and-rbac-proposal.md.
+servers:
+  - url: /
+    description: Proposal only; paths include /api/v1.
+tags:
+  - name: Admin - Review Queue
+    description: PROPOSED admin review workflow endpoints.
+security:
+  - staffSession: []
+  - bearerAuth: []
+paths:
+  /api/v1/admin/reviews:
+    get:
+      tags:
+        - Admin - Review Queue
+      summary: PROPOSED — list review requests
+      description: Proposed list for the open queue and Recently closed table. Not implemented.
+      operationId: proposedListReviews
+      security:
+        - staffSession: []
+        - bearerAuth: []
+      x-proposal-status: proposed
+      x-required-permission: review.queue.view
+      parameters:
+        - $ref: "#/components/parameters/Status"
+        - $ref: "#/components/parameters/Type"
+        - $ref: "#/components/parameters/Assignee"
+        - $ref: "#/components/parameters/Q"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Order"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Proposed paginated list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewListResponse"
+              examples:
+                illustrative:
+                  summary: Illustrative proposal only
+                  value:
+                    success: true
+                    statusCode: 200
+                    message: Success
+                    data:
+                      - id: R-2041
+                        type: medium
+                        project: Inventory dashboard
+                        client: Sara Ahmed
+                        company: Northwind Traders
+                        confidence: 58
+                        status: open
+                        language: en
+                        owner:
+                          id: 65f1c2a9b7e4d30012ab34cd
+                          name: Tahmina Akter
+                          role: analyst
+                        createdAt: "2026-12-07T10:00:00.000Z"
+                        updatedAt: "2026-12-07T10:00:00.000Z"
+                        slaDueAt: "2026-12-07T14:00:00.000Z"
+                        closedAt: null
+                        closedBy: null
+                    meta:
+                      page: 1
+                      limit: 25
+                      total: 1
+                      totalPages: 1
+                      hasNext: false
+                    requestId: 7d1b1a8e-...
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/admin/reviews/summary:
+    get:
+      tags:
+        - Admin - Review Queue
+      summary: PROPOSED — open queue counts
+      description: Proposed counts for the queue tabs. Not implemented.
+      operationId: proposedReviewSummary
+      security:
+        - staffSession: []
+        - bearerAuth: []
+      x-proposal-status: proposed
+      x-required-permission: review.queue.view
+      responses:
+        "200":
+          description: Proposed open-record counts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewCountsResponse"
+              examples:
+                illustrative:
+                  summary: Illustrative proposal only
+                  value:
+                    success: true
+                    statusCode: 200
+                    message: Success
+                    data:
+                      all: 4
+                      mine: 2
+                      medium: 2
+                      custom: 1
+                      scope: 1
+                    requestId: 7d1b1a8e-...
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/admin/reviews/options:
+    get:
+      tags:
+        - Admin - Review Queue
+      summary: PROPOSED — assignment and feature options
+      description: Proposed active analyst and Feature Library options for the drawer. Not implemented.
+      operationId: proposedReviewOptions
+      security:
+        - staffSession: []
+        - bearerAuth: []
+      x-proposal-status: proposed
+      x-required-permission: review.queue.view
+      responses:
+        "200":
+          description: Proposed options.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewOptionsResponse"
+              examples:
+                illustrative:
+                  summary: Illustrative proposal only
+                  value:
+                    success: true
+                    statusCode: 200
+                    message: Success
+                    data:
+                      staff:
+                        - id: 65f1c2a9b7e4d30012ab34cd
+                          name: Tahmina Akter
+                          role: analyst
+                      features:
+                        - key: base
+                          name: Accounts, admin panel & setup
+                          category: Core
+                    requestId: 7d1b1a8e-...
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/admin/reviews/{reviewId}:
+    get:
+      tags:
+        - Admin - Review Queue
+      summary: PROPOSED — get review detail
+      description: Proposed drawer detail and concurrency version. Not implemented.
+      operationId: proposedGetReview
+      security:
+        - staffSession: []
+        - bearerAuth: []
+      x-proposal-status: proposed
+      x-required-permission: review.detail.view
+      parameters:
+        - $ref: "#/components/parameters/ReviewId"
+      responses:
+        "200":
+          description: Proposed review detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewDetailResponse"
+              examples:
+                illustrative:
+                  summary: Illustrative proposal only
+                  value:
+                    success: true
+                    statusCode: 200
+                    message: Success
+                    data:
+                      id: R-2041
+                      type: medium
+                      project: Inventory dashboard
+                      client: Sara Ahmed
+                      company: Northwind Traders
+                      confidence: 58
+                      status: open
+                      language: en
+                      owner:
+                        id: 65f1c2a9b7e4d30012ab34cd
+                        name: Tahmina Akter
+                        role: analyst
+                      createdAt: "2026-12-07T10:00:00.000Z"
+                      updatedAt: "2026-12-07T10:00:00.000Z"
+                      slaDueAt: "2026-12-07T14:00:00.000Z"
+                      closedAt: null
+                      closedBy: null
+                      brief: A dashboard to track stock across three warehouses, with low-stock alerts and supplier reports.
+                      note: Scope checked with the client.
+                      items:
+                        - id: base-1
+                          featureKey: base
+                          name: Accounts, admin panel & setup
+                          status: confirmed
+                        - id: custom-1
+                          featureKey: null
+                          name: Lab machine result import
+                          status: assumed
+                          note: Confirmed in call
+                          hours:
+                            o: 10
+                            m: 20
+                            p: 35
+                      openQuestions:
+                        - Which supplier system, and is its API documented?
+                      answeredQuestions: []
+                      estimate:
+                        buildHours: 582
+                        low: 20400
+                        high: 30700
+                        currency: USD
+                      version: 3
+                    requestId: 7d1b1a8e-...
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags:
+        - Admin - Review Queue
+      summary: PROPOSED — replace editable scope draft
+      description:
+        Proposed full replacement of scope, questions, note and optional assignment. Not implemented. Requires
+        review.assign when owner changes.
+      operationId: proposedUpdateReview
+      security:
+        - staffSession: []
+        - bearerAuth: []
+      x-proposal-status: proposed
+      x-required-permission: review.scope.edit
+      x-conditional-permission: review.assign when ownerId changes
+      x-audit-event: review.scope.updated
+      parameters:
+        - $ref: "#/components/parameters/ReviewId"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateReviewRequest"
+            examples:
+              illustrative:
+                summary: Proposal only
+                value:
+                  version: 3
+                  items:
+                    - id: base-1
+                      featureKey: base
+                      name: Accounts, admin panel & setup
+                      status: confirmed
+                    - id: custom-1
+                      featureKey: null
+                      name: Lab machine result import
+                      status: assumed
+                      note: Confirmed in call
+                      hours:
+                        o: 10
+                        m: 20
+                        p: 35
+                  openQuestions:
+                    - Which lab export format?
+                  answeredQuestions:
+                    - Which supplier system?
+                  note: Scope checked with the client.
+                  ownerId: 65f1c2a9b7e4d30012ab34cd
+      responses:
+        "200":
+          description: Proposed updated detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewDetailResponse"
+              examples:
+                illustrative:
+                  summary: Illustrative proposal only
+                  value:
+                    success: true
+                    statusCode: 200
+                    message: Review updated
+                    data:
+                      id: R-2041
+                      type: medium
+                      project: Inventory dashboard
+                      client: Sara Ahmed
+                      company: Northwind Traders
+                      confidence: 58
+                      status: open
+                      language: en
+                      owner:
+                        id: 65f1c2a9b7e4d30012ab34cd
+                        name: Tahmina Akter
+                        role: analyst
+                      createdAt: "2026-12-07T10:00:00.000Z"
+                      updatedAt: "2026-12-07T10:00:00.000Z"
+                      slaDueAt: "2026-12-07T14:00:00.000Z"
+                      closedAt: null
+                      closedBy: null
+                      brief: A dashboard to track stock across three warehouses, with low-stock alerts and supplier reports.
+                      note: Scope checked with the client.
+                      items:
+                        - id: base-1
+                          featureKey: base
+                          name: Accounts, admin panel & setup
+                          status: confirmed
+                        - id: custom-1
+                          featureKey: null
+                          name: Lab machine result import
+                          status: assumed
+                          note: Confirmed in call
+                          hours:
+                            o: 10
+                            m: 20
+                            p: 35
+                      openQuestions:
+                        - Which supplier system, and is its API documented?
+                      answeredQuestions: []
+                      estimate:
+                        buildHours: 582
+                        low: 20400
+                        high: 30700
+                        currency: USD
+                      version: 4
+                    requestId: 7d1b1a8e-...
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /api/v1/admin/reviews/{reviewId}/approve:
+    post:
+      tags:
+        - Admin - Review Queue
+      summary: PROPOSED — approve review
+      description:
+        Proposed review approval. No payment, funding, publishing or notification side effect is approved. Not
+        implemented.
+      operationId: proposedApproveReview
+      security:
+        - staffSession: []
+        - bearerAuth: []
+      x-proposal-status: proposed
+      x-required-permission: review.approve
+      x-audit-event: review.approved
+      parameters:
+        - $ref: "#/components/parameters/ReviewId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApproveRequest"
+            examples:
+              illustrative:
+                summary: Proposal only
+                value:
+                  version: 4
+                  note: Scope and hours confirmed.
+      responses:
+        "200":
+          description: Proposed approved review.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewDetailResponse"
+              examples:
+                illustrative:
+                  summary: Illustrative proposal only
+                  value:
+                    success: true
+                    statusCode: 200
+                    message: Review approved
+                    data:
+                      id: R-2041
+                      type: medium
+                      project: Inventory dashboard
+                      client: Sara Ahmed
+                      company: Northwind Traders
+                      confidence: 58
+                      status: approved
+                      language: en
+                      owner:
+                        id: 65f1c2a9b7e4d30012ab34cd
+                        name: Tahmina Akter
+                        role: analyst
+                      createdAt: "2026-12-07T10:00:00.000Z"
+                      updatedAt: "2026-12-07T10:00:00.000Z"
+                      slaDueAt: "2026-12-07T14:00:00.000Z"
+                      closedAt: "2026-12-07T12:00:00.000Z"
+                      closedBy:
+                        id: 65f1c2a9b7e4d30012ab34cd
+                        name: Tahmina Akter
+                        role: analyst
+                      brief: A dashboard to track stock across three warehouses, with low-stock alerts and supplier reports.
+                      note: Scope checked with the client.
+                      items:
+                        - id: base-1
+                          featureKey: base
+                          name: Accounts, admin panel & setup
+                          status: confirmed
+                        - id: custom-1
+                          featureKey: null
+                          name: Lab machine result import
+                          status: assumed
+                          note: Confirmed in call
+                          hours:
+                            o: 10
+                            m: 20
+                            p: 35
+                      openQuestions:
+                        - Which supplier system, and is its API documented?
+                      answeredQuestions: []
+                      estimate:
+                        buildHours: 582
+                        low: 20400
+                        high: 30700
+                        currency: USD
+                      version: 5
+                    requestId: 7d1b1a8e-...
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /api/v1/admin/reviews/{reviewId}/return:
+    post:
+      tags:
+        - Admin - Review Queue
+      summary: PROPOSED — return review / ask client
+      description: Proposed return with a required note. This is not an email or push delivery endpoint. Not implemented.
+      operationId: proposedReturnReview
+      security:
+        - staffSession: []
+        - bearerAuth: []
+      x-proposal-status: proposed
+      x-required-permission: review.return (or review.clarification.request — decision open)
+      x-audit-event: review.returned
+      parameters:
+        - $ref: "#/components/parameters/ReviewId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReturnRequest"
+            examples:
+              illustrative:
+                summary: Proposal only
+                value:
+                  version: 4
+                  note: Which supplier system and API should the scope assume?
+      responses:
+        "200":
+          description: Proposed returned review.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewDetailResponse"
+              examples:
+                illustrative:
+                  summary: Illustrative proposal only
+                  value:
+                    success: true
+                    statusCode: 200
+                    message: Review returned
+                    data:
+                      id: R-2041
+                      type: medium
+                      project: Inventory dashboard
+                      client: Sara Ahmed
+                      company: Northwind Traders
+                      confidence: 58
+                      status: returned
+                      language: en
+                      owner:
+                        id: 65f1c2a9b7e4d30012ab34cd
+                        name: Tahmina Akter
+                        role: analyst
+                      createdAt: "2026-12-07T10:00:00.000Z"
+                      updatedAt: "2026-12-07T10:00:00.000Z"
+                      slaDueAt: "2026-12-07T14:00:00.000Z"
+                      closedAt: "2026-12-07T12:00:00.000Z"
+                      closedBy:
+                        id: 65f1c2a9b7e4d30012ab34cd
+                        name: Tahmina Akter
+                        role: analyst
+                      brief: A dashboard to track stock across three warehouses, with low-stock alerts and supplier reports.
+                      note: Scope checked with the client.
+                      items:
+                        - id: base-1
+                          featureKey: base
+                          name: Accounts, admin panel & setup
+                          status: confirmed
+                        - id: custom-1
+                          featureKey: null
+                          name: Lab machine result import
+                          status: assumed
+                          note: Confirmed in call
+                          hours:
+                            o: 10
+                            m: 20
+                            p: 35
+                      openQuestions:
+                        - Which supplier system, and is its API documented?
+                      answeredQuestions: []
+                      estimate:
+                        buildHours: 582
+                        low: 20400
+                        high: 30700
+                        currency: USD
+                      version: 5
+                    requestId: 7d1b1a8e-...
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+components:
+  securitySchemes:
+    staffSession:
+      type: apiKey
+      in: cookie
+      name: sw_staff_session
+      description: PROPOSED opaque staff session cookie; scheme requires approval.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-or-JWT
+      description: PROPOSED alternative only; not the recommended default.
+  parameters:
+    ReviewId:
+      name: reviewId
+      in: path
+      required: true
+      description: Proposed public review reference, e.g. R-2041.
+      schema:
+        type: string
+        pattern: ^R-[0-9]+$
+    Status:
+      name: status
+      in: query
+      required: false
+      style: form
+      explode: false
+      description: PROPOSED filter. Default is open. Comma-separated values are allowed for the closed table.
+      schema:
+        type: array
+        items:
+          $ref: "#/components/schemas/ReviewStatus"
+        default:
+          - open
+    Type:
+      name: type
+      in: query
+      required: false
+      schema:
+        $ref: "#/components/schemas/ReviewType"
+    Assignee:
+      name: assignee
+      in: query
+      required: false
+      description: "PROPOSED: 'me' or a staff id."
+      schema:
+        type: string
+    Q:
+      name: q
+      in: query
+      required: false
+      description: PROPOSED search over id, project, client and company.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+    Sort:
+      name: sort
+      in: query
+      required: false
+      schema:
+        type: string
+        enum:
+          - createdAt
+          - updatedAt
+          - slaDueAt
+          - closedAt
+        default: createdAt
+    Order:
+      name: order
+      in: query
+      required: false
+      schema:
+        type: string
+        enum:
+          - asc
+          - desc
+        default: asc
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: PROPOSED required for approve/return retries. Same actor + operation + key replays the original result.
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+        pattern: ^[A-Za-z0-9._:-]+$
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: false
+      description: "PROPOSED conditional: required for state-changing requests when cookie session auth is selected."
+      schema:
+        type: string
+  schemas:
+    FieldError:
+      type: object
+      additionalProperties: false
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type: string
+          example: items[0].hours.m
+        message:
+          type: string
+          example: Most likely hours are required
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - error
+      properties:
+        success:
+          const: false
+        error:
+          type: object
+          additionalProperties: false
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_FAILED
+                - BAD_REQUEST
+                - INVALID_ID
+                - UNAUTHORIZED
+                - INVALID_CREDENTIALS
+                - TOKEN_EXPIRED
+                - FORBIDDEN
+                - NOT_FOUND
+                - ROUTE_NOT_FOUND
+                - CONFLICT
+                - DUPLICATE_KEY
+                - UNPROCESSABLE_ENTITY
+                - REQUEST_TIMEOUT
+                - RATE_LIMITED
+                - INTERNAL_ERROR
+                - DATABASE_ERROR
+                - SERVICE_UNAVAILABLE
+            message:
+              type: string
+            requestId:
+              type: string
+            errors:
+              type: array
+              items:
+                $ref: "#/components/schemas/FieldError"
+            details:
+              type: object
+              additionalProperties: true
+    PaginationMeta:
+      type: object
+      additionalProperties: false
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+        hasNext:
+          type: boolean
+        cursor:
+          type:
+            - string
+            - "null"
+    ReviewType:
+      type: string
+      enum:
+        - medium
+        - custom
+        - scope
+    ReviewStatus:
+      type: string
+      enum:
+        - open
+        - approved
+        - returned
+    ScopeStatus:
+      type: string
+      enum:
+        - confirmed
+        - assumed
+        - excluded
+        - review
+    StaffRef:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          description: Draft role label; not a permission identifier.
+    ScopeHours:
+      type: object
+      additionalProperties: false
+      required:
+        - o
+        - m
+        - p
+      description: "PROPOSED validation: non-negative integers, O <= M <= P. Maximum requires approval."
+      properties:
+        o:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        m:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        p:
+          type: integer
+          minimum: 0
+          maximum: 10000
+    ReviewScopeItem:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - featureKey
+        - name
+        - status
+      properties:
+        id:
+          type: string
+          description: Stable scope-item id. New items may receive a server id.
+        featureKey:
+          oneOf:
+            - type: string
+            - type: "null"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        status:
+          $ref: "#/components/schemas/ScopeStatus"
+        note:
+          type:
+            - string
+            - "null"
+          maxLength: 500
+        hours:
+          oneOf:
+            - $ref: "#/components/schemas/ScopeHours"
+            - type: "null"
+          description: Required for custom items (featureKey=null); ignored/resolved for library items.
+    ReviewEstimate:
+      type: object
+      additionalProperties: false
+      required:
+        - buildHours
+        - low
+        - high
+        - currency
+      description: PROPOSED server-owned snapshot. The prototype formula is not approved production pricing.
+      properties:
+        buildHours:
+          type: integer
+          minimum: 0
+        low:
+          type: number
+          minimum: 0
+        high:
+          type: number
+          minimum: 0
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: USD
+    ReviewSummary:
+      type: object
+      required:
+        - id
+        - type
+        - project
+        - client
+        - company
+        - confidence
+        - status
+        - language
+        - owner
+        - createdAt
+        - updatedAt
+        - slaDueAt
+        - closedAt
+        - closedBy
+      properties:
+        id:
+          type: string
+          example: R-2041
+          description: Proposed public review reference.
+        type:
+          $ref: "#/components/schemas/ReviewType"
+        project:
+          type: string
+        client:
+          type: string
+        company:
+          type: string
+        confidence:
+          type: integer
+          minimum: 0
+          maximum: 100
+        status:
+          $ref: "#/components/schemas/ReviewStatus"
+        language:
+          type: string
+          enum:
+            - en
+            - bn
+        owner:
+          oneOf:
+            - $ref: "#/components/schemas/StaffRef"
+            - type: "null"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        slaDueAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: Optional server-supplied deadline. The 4-hour prototype SLA is not approved.
+        closedAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        closedBy:
+          oneOf:
+            - $ref: "#/components/schemas/StaffRef"
+            - type: "null"
+    ReviewDetail:
+      allOf:
+        - $ref: "#/components/schemas/ReviewSummary"
+        - type: object
+          required:
+            - brief
+            - note
+            - items
+            - openQuestions
+            - answeredQuestions
+            - estimate
+            - version
+          properties:
+            brief:
+              type: string
+            note:
+              type: string
+              maxLength: 2000
+            items:
+              type: array
+              minItems: 1
+              maxItems: 60
+              items:
+                $ref: "#/components/schemas/ReviewScopeItem"
+            openQuestions:
+              type: array
+              maxItems: 50
+              items:
+                type: string
+                minLength: 1
+                maxLength: 500
+            answeredQuestions:
+              type: array
+              maxItems: 50
+              items:
+                type: string
+                minLength: 1
+                maxLength: 500
+            estimate:
+              $ref: "#/components/schemas/ReviewEstimate"
+            version:
+              type: integer
+              minimum: 1
+              description: Optimistic concurrency version.
+      unevaluatedProperties: false
+    ReviewSummaryCounts:
+      type: object
+      additionalProperties: false
+      required:
+        - all
+        - mine
+        - medium
+        - custom
+        - scope
+      properties:
+        all:
+          type: integer
+          minimum: 0
+        mine:
+          type: integer
+          minimum: 0
+        medium:
+          type: integer
+          minimum: 0
+        custom:
+          type: integer
+          minimum: 0
+        scope:
+          type: integer
+          minimum: 0
+    FeatureOption:
+      type: object
+      additionalProperties: false
+      required:
+        - key
+        - name
+        - category
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+    ReviewOptions:
+      type: object
+      additionalProperties: false
+      required:
+        - staff
+        - features
+      properties:
+        staff:
+          type: array
+          items:
+            $ref: "#/components/schemas/StaffRef"
+        features:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeatureOption"
+    UpdateReviewRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - version
+        - items
+        - openQuestions
+        - answeredQuestions
+        - note
+      description: PROPOSED full replacement of the editable subset. See contract for server-side field rules.
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        items:
+          type: array
+          minItems: 1
+          maxItems: 60
+          items:
+            $ref: "#/components/schemas/ReviewScopeItem"
+        openQuestions:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 500
+        answeredQuestions:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 500
+        note:
+          type: string
+          maxLength: 2000
+        ownerId:
+          oneOf:
+            - type: string
+            - type: "null"
+          description: Optional. Omitted = unchanged; null = unassign. Requires assign permission when changed.
+    ApproveRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - version
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        note:
+          type: string
+          maxLength: 2000
+    ReturnRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - version
+        - note
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    ReviewListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - statusCode
+        - message
+        - data
+        - meta
+      properties:
+        success:
+          const: true
+        statusCode:
+          const: 200
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewSummary"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+        requestId:
+          type: string
+    ReviewDetailResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - statusCode
+        - message
+        - data
+      properties:
+        success:
+          const: true
+        statusCode:
+          const: 200
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/ReviewDetail"
+        requestId:
+          type: string
+    ReviewCountsResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - statusCode
+        - message
+        - data
+      properties:
+        success:
+          const: true
+        statusCode:
+          const: 200
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/ReviewSummaryCounts"
+        requestId:
+          type: string
+    ReviewOptionsResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - statusCode
+        - message
+        - data
+      properties:
+        success:
+          const: true
+        statusCode:
+          const: 200
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/ReviewOptions"
+        requestId:
+          type: string
+  responses:
+    BadRequest:
+      description: Proposed 400 response (validation or invalid id).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            illustrative:
+              summary: Illustrative proposal only
+              value:
+                success: false
+                error:
+                  code: VALIDATION_FAILED
+                  message: Validation failed
+                  requestId: 7d1b1a8e-...
+                  errors:
+                    - field: items[0].hours.m
+                      message: Most likely hours are required
+    Unauthorized:
+      description: Proposed 401 response.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            illustrative:
+              summary: Illustrative proposal only
+              value:
+                success: false
+                error:
+                  code: UNAUTHORIZED
+                  message: Unauthorized
+                  requestId: 7d1b1a8e-...
+    Forbidden:
+      description: Proposed 403 response.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            illustrative:
+              summary: Illustrative proposal only
+              value:
+                success: false
+                error:
+                  code: FORBIDDEN
+                  message: Forbidden
+                  requestId: 7d1b1a8e-...
+    NotFound:
+      description: Proposed 404 response.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            illustrative:
+              summary: Illustrative proposal only
+              value:
+                success: false
+                error:
+                  code: NOT_FOUND
+                  message: Review not found
+                  requestId: 7d1b1a8e-...
+    Conflict:
+      description: Proposed 409 response for stale version, closed state or idempotency conflict.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            illustrative:
+              summary: Illustrative proposal only
+              value:
+                success: false
+                error:
+                  code: CONFLICT
+                  message: The review has changed since it was loaded.
+                  requestId: 7d1b1a8e-...
+                  details:
+                    currentVersion: 5
+    Unprocessable:
+      description: Proposed 422 response for an approved business precondition.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            illustrative:
+              summary: Illustrative proposal only
+              value:
+                success: false
+                error:
+                  code: UNPROCESSABLE_ENTITY
+                  message: Set most likely hours before approving.
+                  requestId: 7d1b1a8e-...
+    RateLimited:
+      description: Proposed 429 response.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            illustrative:
+              summary: Illustrative proposal only
+              value:
+                success: false
+                error:
+                  code: RATE_LIMITED
+                  message: Too many requests
+                  requestId: 7d1b1a8e-...
+    ServiceUnavailable:
+      description: Proposed 503 response.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            illustrative:
+              summary: Illustrative proposal only
+              value:
+                success: false
+                error:
+                  code: SERVICE_UNAVAILABLE
+                  message: Service unavailable
+                  requestId: 7d1b1a8e-...

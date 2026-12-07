@@ -209,6 +209,18 @@ surface and traffic volume, so put them behind a private network if enabled.
 **Documenting a new endpoint:** build the response schema with Zod and register
 it with `doc.registry.registerPath(...)` next to the route.
 
+### Proposed admin contracts (not implemented)
+
+Phase 3 design documents for the Admin Review Queue. None of these routes or models exist:
+
+- [Review Queue API contract proposal](./docs/backend-contract-review-queue.md)
+- [Proposed Review Queue OpenAPI](./docs/openapi.review-queue.proposal.yaml)
+- [Authentication and RBAC proposal](./docs/authentication-and-rbac-proposal.md)
+- [Review Queue business decisions](./docs/review-queue-business-decisions.md)
+
+The proposed OpenAPI file is intentionally separate from the generated live `docs/openapi.json` and
+is not served by `/docs`.
+
 ---
 
 ## Metrics
