@@ -1,0 +1,393 @@
+# backend-starter
+
+Production-ready **Node.js + Express 5 + TypeScript + MongoDB** API starter.
+
+Built so you never start from zero again: typed configuration, a single response
+envelope, a class-based error system, structured logging with request correlation,
+strict middleware ordering, graceful shutdown, tests, Docker and CI — all wired
+and verified.
+
+---
+
+## Features
+
+| Area              | What you get                                                                             |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| **Runtime**       | Node 22/24, ESM, Express 5 (async errors forwarded natively)                             |
+| **Language**      | TypeScript 6, `strict` + `noUncheckedIndexedAccess` + `verbatimModuleSyntax`             |
+| **Config**        | Zod-validated env loaded once; invalid vars fail fast with a precise report              |
+| **Errors**        | `AppError` hierarchy → one normalizer → one JSON envelope, stable `code` per error       |
+| **Validation**    | Zod schemas coerce `process.env`; same schemas reusable for request bodies               |
+| **Observability** | pino JSON logs, per-request `X-Request-Id` via `AsyncLocalStorage`, secret redaction     |
+| **Security**      | helmet, CORS allow-list, global rate limiting, bounded body size, no `x-powered-by`      |
+| **Resilience**    | per-request timeout, graceful drain on SIGTERM, forced exit watchdog                     |
+| **Operability**   | `/health/live` vs `/health/ready`, `/metrics`, Docker healthcheck, non-root container    |
+| **Docs**          | OpenAPI 3.1 generated from the Zod schemas, Swagger UI at `/docs`                        |
+| **Quality**       | ESLint 10 flat config, Prettier, vitest + supertest, husky + lint-staged, GitHub Actions |
+
+---
+
+## Quick start
+
+```bash
+# 1. Install
+pnpm install
+
+# 2. Configure
+cp .env.example .env
+#    then set MONGODB_URI
+
+# 3. Run
+pnpm dev
+```
+
+Verify:
+
+```bash
+curl http://localhost:5000/health/live
+# {"success":true,"statusCode":200,"message":"Success","data":{"status":"ok",...}}
+```
+
+### MongoDB
+
+Local install works, but **production requires a replica set or sharded cluster**
+because the application uses transactions and refuses to boot against a
+standalone in `NODE_ENV=production`.
+
+The easiest local path is the bundled compose stack, which starts Mongo as a
+single-node replica set:
+
+```bash
+docker compose up --build          # API on :5000, Mongo on :27017
+```
+
+---
+
+## Scripts
+
+| Command                                      | Purpose                                                      |
+| -------------------------------------------- | ------------------------------------------------------------ |
+| `pnpm dev`                                   | Watch mode via `tsx`                                         |
+| `pnpm build`                                 | Compile to `dist/` and rewrite `@` aliases to relative paths |
+| `pnpm start`                                 | Run the compiled build                                       |
+| `pnpm typecheck`                             | `tsc --noEmit`                                               |
+| `pnpm lint` / `lint:fix`                     | ESLint (flat config)                                         |
+| `pnpm format` / `format:check`               | Prettier                                                     |
+| `pnpm test` / `test:watch` / `test:coverage` | vitest                                                       |
+| `pnpm openapi:generate`                      | Write `docs/openapi.json` from the Zod schemas               |
+| `pnpm verify`                                | typecheck + lint + format:check + tests (what CI runs)       |
+| `pnpm smoke:health`                          | Probe a running instance's health endpoints                  |
+
+---
+
+## API documentation
+
+The OpenAPI 3.1 spec is **generated from the same Zod schemas used at runtime**,
+so it cannot drift from the implementation.
+
+- **Swagger UI** → `http://localhost:5000/docs`
+- **Raw spec** → `http://localhost:5000/docs/openapi.json`
+- **Committed artifact** → `docs/openapi.json` (regenerate with `pnpm openapi:generate`)
+
+CI runs `pnpm openapi:generate` and fails if `docs/openapi.json` changed, so the
+committed spec is always current. Generate client SDKs from it rather than
+hand-writing them.
+
+Both `/docs` and `/metrics` are controlled by `METRICS_ENABLED` — on by default
+outside production, off in production unless you opt in. They reveal your route
+surface and traffic volume, so put them behind a private network if enabled.
+
+**Documenting a new endpoint:** build the response schema with Zod and register
+it with `doc.registry.registerPath(...)` next to the route.
+
+---
+
+## Metrics
+
+`/metrics` exposes Prometheus text format:
+
+| Metric                          | Type      | Labels                     | Purpose                       |
+| ------------------------------- | --------- | -------------------------- | ----------------------------- |
+| `http_requests_total`           | counter   | method, route, status_code | Traffic + error rate          |
+| `http_request_duration_seconds` | histogram | method, route, status_code | Latency (p50/p95/p99)         |
+| `http_requests_in_flight`       | gauge     | method                     | Concurrency / saturation      |
+| `process_uptime_seconds`        | gauge     | service                    | Uptime                        |
+| `nodejs_*`                      | mixed     | —                          | CPU, heap, GC, event-loop lag |
+
+The `route` label uses the **matched route pattern** (`/api/v1/users/:id`), not the
+raw URL. Labeling by raw URL is the classic Prometheus cardinality outage —
+every id would create a new time series.
+
+Example alerts to build on:
+
+```promql
+# 5xx rate above 1%
+sum(rate(http_requests_total{status_code=~"5.."}[5m]))
+  / sum(rate(http_requests_total[5m])) > 0.01
+
+# p99 latency above 1s
+histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le)) > 1
+```
+
+---
+
+## Project layout
+
+```
+├── server.ts                     # bootstrap: DB → listen → signals → drain
+├── src/
+│   ├── app.ts                    # AppFactory (ordered middleware stack)
+│   ├── config/
+│   │   ├── env.ts                # validated, frozen env
+│   │   ├── env/schema.ts         # the contract for every variable
+│   │   ├── env/primitives.ts     # EnvPrimitives: port/int/bool/duration/list
+│   │   └── db.ts                 # Mongoose connection lifecycle
+│   ├── middleware/               # one class per concern
+│   │   ├── request-context.middleware.ts   # AsyncLocalStorage + request id
+│   │   ├── http-logger.middleware.ts       # pino-http access logs
+│   │   ├── request-timeout.middleware.ts   # per-request budget
+│   │   ├── not-found.middleware.ts         # 404 as an AppError
+│   │   └── error.middleware.ts             # the only error responder
+│   ├── modules/                  # feature-first
+│   │   └── health/               # controller + query
+│   ├── routes/index.ts           # mounts modules; `/api/v1` namespace
+│   ├── repositories/             # BaseRepository (storage abstraction)
+│   ├── shared/
+│   │   ├── errors/               # AppError hierarchy + ErrorNormalizer
+│   │   ├── http/                 # envelope types + ApiResponse
+│   │   ├── identity.ts           # service name (logs, Mongo appName)
+│   │   └── lifecycle.ts          # shutdown flag
+│   └── utils/                    # logger, http server helpers, async handler
+└── tests/{unit,integration}/
+```
+
+**Rule of thumb:** `shared/` is domain-free and importable anywhere; `utils/` holds
+infrastructure wrappers; `modules/` owns business behaviour; `middleware/` is
+Express-specific.
+
+---
+
+## Response contract
+
+**Success**
+
+```json
+{
+  "success": true,
+  "statusCode": 201,
+  "message": "User created",
+  "data": { "id": "..." }
+}
+```
+
+**Failure**
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "Validation failed",
+    "requestId": "9f2c…",
+    "errors": [{ "field": "email", "message": "Invalid email" }]
+  }
+}
+```
+
+Clients should branch on `error.code`, never on `error.message`. 5xx messages are
+always replaced with `Internal server error`; the real cause is only logged.
+
+---
+
+## How to add a feature
+
+Using `users` as the example.
+
+**1. Model** — `src/modules/users/models/user.model.ts`
+
+```ts
+import { Schema, model, type InferSchemaType } from "mongoose";
+
+const userSchema = new Schema(
+  {
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    name: { type: String, required: true, minlength: 2 },
+  },
+  { timestamps: true },
+);
+
+export type UserDoc = InferSchemaType<typeof userSchema>;
+export const UserModel = model("User", userSchema);
+```
+
+**2. Repository** — extend `BaseRepository`
+
+```ts
+import { BaseRepository } from "@repositories/base.repository.js";
+import { UserModel, type UserDoc } from "@modules/users/models/user.model.js";
+
+class UserRepository extends BaseRepository<UserDoc> {
+  constructor() {
+    super(UserModel);
+  }
+}
+export const userRepository = new UserRepository();
+```
+
+**3. Validation** — `src/modules/users/validations/user.validation.ts`
+
+```ts
+import { z } from "zod";
+
+export const createUserSchema = z.object({
+  email: z.email(),
+  name: z.string().min(2).max(80),
+});
+
+export type CreateUserInput = z.infer<typeof createUserSchema>;
+```
+
+**4. Service** — business rules, no `req`/`res`
+
+```ts
+export class UserService {
+  public static async create(input: CreateUserInput) {
+    if (await userRepository.exists({ email: input.email })) {
+      throw new ConflictError("Email already registered", { code: ErrorCode.DUPLICATE_KEY });
+    }
+    return userRepository.create(input);
+  }
+}
+```
+
+**5. Controller + router**
+
+```ts
+import { Router } from "express";
+import { ApiResponse } from "@shared/http/api-response.js";
+import { asyncHandler } from "@utils/async.handler.js";
+
+const router = Router();
+
+router.post(
+  "/",
+  asyncHandler(async (req, res) => {
+    const input = createUserSchema.parse(req.body); // ZodError → 400 automatically
+    const user = await UserService.create(input);
+    ApiResponse.created(res, user, "User created");
+  }),
+);
+
+export const usersRouter = router;
+```
+
+**6. Mount it** in `src/routes/index.ts`
+
+```ts
+router.use("/api/v1/users", usersRouter);
+```
+
+Registered modules automatically inherit logging, timeouts, rate limiting, 404s
+and the error envelope.
+
+---
+
+## Environment variables
+
+| Variable               | Default                       | Notes                                   |
+| ---------------------- | ----------------------------- | --------------------------------------- |
+| `NODE_ENV`             | `development`                 | `development` \| `test` \| `production` |
+| `PORT`                 | `5000`                        | 1–65535                                 |
+| `HOST`                 | `0.0.0.0`                     |                                         |
+| `MONGODB_URI`          | —                             | **Required**; must start with `mongodb` |
+| `LOG_LEVEL`            | `debug` (dev) / `info` (prod) | incl. `silent`                          |
+| `CORS_ORIGINS`         | _(empty → same-origin only)_  | comma-separated                         |
+| `REQUEST_TIMEOUT_MS`   | `15s`                         | accepts `500ms`, `30s`, `5m`            |
+| `RATE_LIMIT_WINDOW_MS` | `60s`                         |                                         |
+| `RATE_LIMIT_MAX`       | `120`                         | per IP per window                       |
+| `BODY_LIMIT`           | `1mb`                         |                                         |
+| `TRUST_PROXY`          | `0`                           | number of proxies in front of the app   |
+| `METRICS_ENABLED`      | `true` (non-prod) / `false`   | mounts `/metrics` and `/docs`           |
+
+---
+
+## Request-scoped logging
+
+Every request gets a `requestId` (inbound `X-Request-Id` honoured if well-formed),
+propagated through the whole async call chain via `AsyncLocalStorage` and echoed in
+the response header. Use `reqLogger()` anywhere inside a request — service,
+repository, anywhere — and the id is attached automatically:
+
+```ts
+import { reqLogger } from "@middleware/request-context.middleware.js";
+
+reqLogger().info({ orderId }, "order created");
+// {"level":30,"requestId":"9f2c…","orderId":"…","msg":"order created"}
+```
+
+After authentication, call `RequestContextStore.setUserId(id)` and every
+subsequent log line also carries `userId`.
+
+---
+
+## Deployment notes
+
+- **Health probes:** point _liveness_ at `/health/live` (never touches the DB) and
+  _readiness_ at `/health/ready`. Using readiness for liveness causes restart
+  loops when the DB blips.
+- **Graceful shutdown:** the app drains for 5 s in production, then closes the
+  HTTP server and MongoDB, with a forced-exit watchdog. Give your orchestrator
+  `stopGracePeriod > 65s` (compose file already sets 45 s + drain).
+- **Replica set:** `NODE_ENV=production` refuses to start against a standalone
+  MongoDB. Set it up before deploying.
+- **Indexes:** `autoIndex` is disabled in production. Create indexes explicitly
+  (e.g. a migration script) during deploy.
+
+---
+
+## Troubleshooting
+
+### `Unsafe call of a type that could not be resolved` (`no-unsafe-call`)
+
+This is almost never a code problem. It means TypeScript could not find the
+**type declarations** for an imported package, so the import became `any` — and
+calling an `any` is what the rule reports.
+
+Example: `app.use(compression())` flags even though the code is correct.
+
+### `Unexpected iterable of non-Promise (non-"Thenable") values passed to promise aggregator` (`await-thenable`)
+
+Same root cause, different rule. Typed lint inspects each element of a
+`Promise.race([...])` / `Promise.all([...])` array and reports any element whose
+type resolved to `any` — even when that element really is a `Promise`.
+
+Example: `Promise.race([logger.flush(), delay(500)])` flags if `@types/node`
+fails to resolve, because `delay()` from `node:timers/promises` then has no type.
+
+Both errors mean: **fix the installed types, not the code.**
+
+Diagnose:
+
+```bash
+pnpm check:types            # missing @types/* packages AND @types/node version drift
+npx tsc --noEmit            # shows "TS7016: Could not find a declaration file for module 'x'"
+```
+
+Usual causes:
+
+| Cause                                             | Fix                                      |
+| ------------------------------------------------- | ---------------------------------------- |
+| Installed with `--prod` (devDependencies skipped) | `pnpm install`                           |
+| Interrupted / stale `node_modules`                | `rm -rf node_modules && pnpm install`    |
+| The `@types/x` package was never added            | `pnpm add -D @types/x`                   |
+| `@types/node` major ≠ supported Node major        | `pnpm add -D @types/node@^<major>`       |
+| Editor using a different tsconfig                 | open the repo root, reload the TS server |
+
+`pnpm verify` runs `pnpm check:types` first for exactly this reason, and CI runs
+it immediately after install so a bad dependency tree fails fast and loudly.
+
+---
+
+## License
+
+MIT
