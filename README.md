@@ -4,7 +4,7 @@ Production-ready **Node.js + Express 5 + TypeScript + MongoDB** API starter.
 
 Built so you never start from zero again: typed configuration, a single response
 envelope, a class-based error system, structured logging with request correlation,
-strict middleware ordering, graceful shutdown, tests, Docker and CI — all wired
+strict middleware ordering, graceful shutdown, tests and CI — all wired
 and verified.
 
 ---
@@ -21,7 +21,7 @@ and verified.
 | **Observability** | pino JSON logs, per-request `X-Request-Id` via `AsyncLocalStorage`, secret redaction     |
 | **Security**      | helmet, CORS allow-list, global rate limiting, bounded body size, no `x-powered-by`      |
 | **Resilience**    | per-request timeout, graceful drain on SIGTERM, forced exit watchdog                     |
-| **Operability**   | `/health/live` vs `/health/ready`, `/metrics`, Docker healthcheck, non-root container    |
+| **Operability**   | `/health/live` vs `/health/ready`, `/metrics`                                            |
 | **Docs**          | OpenAPI 3.1 generated from the Zod schemas, Swagger UI at `/docs`                        |
 | **Quality**       | ESLint 10 flat config, Prettier, vitest + supertest, husky + lint-staged, GitHub Actions |
 
@@ -54,11 +54,12 @@ Local install works, but **production requires a replica set or sharded cluster*
 because the application uses transactions and refuses to boot against a
 standalone in `NODE_ENV=production`.
 
-The easiest local path is the bundled compose stack, which starts Mongo as a
-single-node replica set:
+Start MongoDB on the host (or point `MONGODB_URI` at a hosted cluster). A
+single-node local replica set is enough for development:
 
 ```bash
-docker compose up --build          # API on :5000, Mongo on :27017
+mongod --replSet rs0 --dbpath /path/to/data
+mongosh --eval 'rs.initiate()'
 ```
 
 ---
@@ -336,8 +337,8 @@ subsequent log line also carries `userId`.
   _readiness_ at `/health/ready`. Using readiness for liveness causes restart
   loops when the DB blips.
 - **Graceful shutdown:** the app drains for 5 s in production, then closes the
-  HTTP server and MongoDB, with a forced-exit watchdog. Give your orchestrator
-  `stopGracePeriod > 65s` (compose file already sets 45 s + drain).
+  HTTP server and MongoDB, with a forced-exit watchdog. Set the process
+  manager's stop timeout (systemd `TimeoutStopSec`, PM2 `kill_timeout`) above 65 s.
 - **Replica set:** `NODE_ENV=production` refuses to start against a standalone
   MongoDB. Set it up before deploying.
 - **Indexes:** `autoIndex` is disabled in production. Create indexes explicitly
