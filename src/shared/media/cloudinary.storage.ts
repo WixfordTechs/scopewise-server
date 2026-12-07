@@ -1,5 +1,5 @@
 import { v2 as cloudinary, type UploadApiOptions } from "cloudinary";
-import { env } from "@config/env.js";
+import { cloudinaryConfig, type CloudinaryConfig } from "@config/cloudinary.js";
 import { BadRequestError, ServiceUnavailableError } from "@shared/errors/app.error.js";
 import { isOwnedPublicId } from "@shared/media/media-paths.js";
 import { logger } from "@utils/logger.js";
@@ -72,9 +72,7 @@ export class CloudinaryStorage {
     private ready = false;
 
     public isConfigured(): boolean {
-        return Boolean(
-            env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET,
-        );
+        return cloudinaryConfig !== null;
     }
 
     /**
@@ -84,17 +82,18 @@ export class CloudinaryStorage {
      *         upload fails. Nothing is persisted locally on failure.
      */
     public async upload(input: UploadInput): Promise<StoredMedia> {
-        if (!this.isConfigured()) {
+        const config = cloudinaryConfig;
+        if (!config) {
             throw new ServiceUnavailableError("Media storage is not configured on this server");
         }
         if (input.bytes.byteLength === 0) {
             throw new BadRequestError("The uploaded file is empty");
         }
 
-        this.configure();
+        this.configure(config);
 
         const options: UploadApiOptions = {
-            folder: `${env.CLOUDINARY_FOLDER}/${input.scope}`,
+            folder: `${config.folder}/${input.scope}`,
             resource_type: input.resourceType ?? "auto",
             overwrite: false,
             unique_filename: true,
@@ -159,11 +158,11 @@ export class CloudinaryStorage {
                 errors: [{ field: "publicId", message: "Outside the configured media folder" }],
             });
         }
-        if (!this.isConfigured()) {
+        const config = cloudinaryConfig;
+        if (!config) {
             throw new ServiceUnavailableError("Media storage is not configured on this server");
         }
-
-        this.configure();
+        this.configure(config);
 
         for (let attempt = 1; attempt <= destroy_attempts; attempt += 1) {
             try {
@@ -205,9 +204,13 @@ export class CloudinaryStorage {
             throw new ServiceUnavailableError("Media storage is not configured on this server");
         }
 
-        this.configure();
+        const config = cloudinaryConfig;
+        if (!config) {
+            throw new ServiceUnavailableError("Media storage is not configured on this server");
+        }
+        this.configure(config);
 
-        const root = env.CLOUDINARY_FOLDER;
+        const root = config.folder;
         const prefix = options.scope ? `${root}/${options.scope}/` : `${root}/`;
         const limit = Math.min(Math.max(options.limit ?? 60, 1), 100);
 
@@ -249,13 +252,13 @@ export class CloudinaryStorage {
         return { items, nextCursor: answer.next_cursor ?? null };
     }
 
-    private configure(): void {
+    private configure(config: CloudinaryConfig): void {
         if (this.ready) return;
 
         cloudinary.config({
-            cloud_name: env.CLOUDINARY_CLOUD_NAME,
-            api_key: env.CLOUDINARY_API_KEY,
-            api_secret: env.CLOUDINARY_API_SECRET,
+            cloud_name: config.cloudName,
+            api_key: config.apiKey,
+            api_secret: config.apiSecret,
             secure: true,
         });
         this.ready = true;

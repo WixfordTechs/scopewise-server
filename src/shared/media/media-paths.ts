@@ -1,4 +1,4 @@
-import { env } from "@config/env.js";
+import { cloudinaryCloudName, mediaFolder } from "@config/cloudinary.js";
 
 /** The only host whose files this service owns. */
 const cloud_host = "res.cloudinary.com";
@@ -16,7 +16,7 @@ const transformation_segment = /^[a-z]{1,3}_[^/]+$/i;
 export const isOwnedPublicId = (publicId: string): boolean => {
     const id = publicId.trim();
     if (!id || id.includes("..") || id.startsWith("/")) return false;
-    return id.startsWith(`${env.CLOUDINARY_FOLDER}/`);
+    return id.startsWith(`${mediaFolder}/`);
 };
 
 /**
@@ -40,7 +40,7 @@ export const publicIdFromUrl = (value: string): string | null => {
     }
 
     if (url.hostname !== cloud_host) return null;
-    if (env.CLOUDINARY_CLOUD_NAME && !url.pathname.startsWith(`/${env.CLOUDINARY_CLOUD_NAME}/`)) {
+    if (cloudinaryCloudName && !url.pathname.startsWith(`/${cloudinaryCloudName}/`)) {
         return null;
     }
 

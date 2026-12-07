@@ -212,6 +212,7 @@ histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by 
 │   │   ├── env.ts                # validated, frozen env
 │   │   ├── env/schema.ts         # the contract for every variable
 │   │   ├── env/primitives.ts     # EnvPrimitives: port/int/bool/duration/list
+│   │   ├── cloudinary.ts         # Cloudinary settings, read once
 │   │   └── db.ts                 # Mongoose connection lifecycle
 │   ├── middleware/               # one class per concern
 │   │   ├── request-context.middleware.ts   # AsyncLocalStorage + request id
@@ -431,6 +432,27 @@ subsequent log line also carries `userId`.
 ---
 
 ## Troubleshooting
+
+### `Unsafe assignment of an error typed value`
+
+This is a **resolution** failure in the editor's type service — not a runtime
+problem and not a gap in the Zod schemas. `env` has a concrete inferred type
+(and `pnpm typecheck` proves it); typed lint only reports "error typed values"
+when its TypeScript program failed to load the project. Usual causes: the
+editor opened a subfolder instead of the repo root, its program was cached
+before a new file or dependency was installed, or it uses a different
+TypeScript than `node_modules/typescript`.
+
+Fix, in order:
+
+1. `pnpm install`
+2. `pnpm check:types`
+3. `pnpm lint` — it must be clean
+4. Restart the editor's TS/ESLint server with the repo root as the workspace
+   (VS Code: _Developer: Restart TS Server_; Zed: restart the language server
+   or the window). `.vscode/settings.json` already pins the workspace SDK.
+
+The same applies to the two `@typescript-eslint/no-unsafe-*` messages below.
 
 ### `Unsafe call of a type that could not be resolved` (`no-unsafe-call`)
 
