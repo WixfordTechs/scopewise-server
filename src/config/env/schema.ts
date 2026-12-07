@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { EnvPrimitives } from "@config/env/primitives.js";
 
+/** True when some, but not all, of a required-together group is present. */
+const isPartiallySet = (values: readonly unknown[]): boolean => {
+    const present = values.filter(Boolean).length;
+    return present !== 0 && present !== values.length;
+};
+
 /**
  * The complete, validated contract for process configuration.
  *
@@ -67,15 +73,53 @@ export const envSchema = z
         SMTP_PASSWORD: z.string().min(1).optional(),
         /** Default `From` header; falls back to `SMTP_USERNAME`. */
         EMAIL_FROM: z.string().trim().min(1).optional(),
+
+        /**
+         * Cloudinary media storage. Optional as a group: while all three are
+         * unset, uploads are refused with 503 and the app still boots.
+         */
+        CLOUDINARY_CLOUD_NAME: z.string().trim().min(1).optional(),
+        CLOUDINARY_API_KEY: z.string().trim().min(1).optional(),
+        CLOUDINARY_API_SECRET: z.string().min(1).optional(),
+        /**
+         * Root folder for every upload. It is also the ownership boundary:
+         * deletes are refused for any public id outside it, so one deployment
+         * cannot erase another's files.
+         */
+        CLOUDINARY_FOLDER: z
+            .string()
+            .trim()
+            .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*(\/[A-Za-z0-9_-]+)*$/, {
+                message: "must be a plain folder path such as scopewise or scopewise/media",
+            })
+            .default("scopewise"),
+        /**
+         * How often unconfirmed deletions are retried. `0` disables the sweep.
+         * Accepts `15m`, `900000`, …
+         */
+        MEDIA_CLEANUP_INTERVAL_MS: EnvPrimitives.duration(15 * 60_000),
     })
     .superRefine((data, ctx) => {
-        const credentials = [data.SMTP_HOST, data.SMTP_USERNAME, data.SMTP_PASSWORD];
-        const configured = credentials.filter(Boolean).length;
-        if (configured !== 0 && configured !== credentials.length) {
+        if (isPartiallySet([data.SMTP_HOST, data.SMTP_USERNAME, data.SMTP_PASSWORD])) {
             ctx.addIssue({
                 code: "custom",
                 path: ["SMTP_HOST"],
                 message: "SMTP_HOST, SMTP_USERNAME and SMTP_PASSWORD must be set together",
+            });
+        }
+
+        if (
+            isPartiallySet([
+                data.CLOUDINARY_CLOUD_NAME,
+                data.CLOUDINARY_API_KEY,
+                data.CLOUDINARY_API_SECRET,
+            ])
+        ) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["CLOUDINARY_CLOUD_NAME"],
+                message:
+                    "CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET must be set together",
             });
         }
     });

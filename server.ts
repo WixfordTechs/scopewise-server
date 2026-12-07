@@ -5,6 +5,7 @@ import { env } from "@config/env.js";
 import { logger } from "@utils/logger.js";
 import { closeServer, listenServer } from "@utils/http.server.js";
 import { mailer } from "@utils/mailer.js";
+import { mediaCleanup } from "@modules/media/services/media-cleanup.service.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { beginShutdown, isShuttingDown } from "@shared/lifecycle.js";
 import type { AddressInfo } from "node:net";
@@ -134,6 +135,7 @@ const shutdown = async (reason: string, exitCode: number): Promise<void> => {
         void exitAfterFlush(1);
     }, shutdownTimeout);
 
+    await runCleanupStep(["media cleanup job", () => mediaCleanup.stop()]);
     await runCleanupStep(["HTTP server", closeHttpServer]);
     await runCleanupStep(["database connection", disconnectDb]);
     await runCleanupStep(["smtp transport", () => mailer.close()]);
@@ -198,6 +200,8 @@ const attachProcessHandlers = (): void => {
 const startServer = async (): Promise<void> => {
     await connectDb();
     if (isShuttingDown()) return;
+    // Runs an immediate pass (downtime leftovers) and then on an interval.
+    mediaCleanup.start();
     const httpServer = createServer(
         {
             connectionsCheckingInterval: connections_checking_interval,

@@ -23,6 +23,7 @@ and verified.
 | **Resilience**    | per-request timeout, graceful drain on SIGTERM, forced exit watchdog                     |
 | **Operability**   | `/health/live` vs `/health/ready`, `/metrics`                                            |
 | **Email**         | Optional pooled SMTP transport (Gmail App Password), connection verified at boot         |
+| **Media**         | Optional Cloudinary uploads with a delete contract that cannot leak orphaned files       |
 | **Docs**          | OpenAPI 3.1 generated from the Zod schemas, Swagger UI at `/docs`                        |
 | **Quality**       | ESLint 10 flat config, Prettier, vitest + supertest, husky + lint-staged, GitHub Actions |
 
@@ -86,6 +87,49 @@ EMAIL_FROM="Scopewise <you@gmail.com>"
 import { mailer } from "@utils/mailer.js";
 
 await mailer.send({ to, subject: "Welcome", text: "..." });
+```
+
+### Media (Cloudinary)
+
+Uploads are optional. Set the three credentials to enable them; otherwise the
+API boots normally and uploads return `503 SERVICE_UNAVAILABLE`.
+
+```bash
+CLOUDINARY_CLOUD_NAME=your-cloud-name
+CLOUDINARY_API_KEY=your-api-key
+CLOUDINARY_API_SECRET=your-api-secret
+CLOUDINARY_FOLDER=scopewise
+```
+
+`src/shared/media/cloudinary.storage.ts` streams a buffer to
+`CLOUDINARY_FOLDER/<scope>` and returns the `publicId` plus the delivery URL.
+`src/modules/media/` records every upload in MongoDB and owns the delete
+contract:
+
+- **Nothing is deleted without a row.** `MediaService.remove()` writes a
+  `deleting` tombstone, destroys the asset in Cloudinary, and only then removes
+  the row. If Cloudinary fails, the tombstone stays and the sweep retries it
+  every `MEDIA_CLEANUP_INTERVAL_MS` — a failed delete cannot silently become
+  leaked storage.
+- **Upload compensation.** If the row cannot be written after a successful
+  upload, the asset is destroyed immediately.
+- **Ownership fence.** Deletes are refused for any public id outside
+  `CLOUDINARY_FOLDER`, so this deployment can never erase another project's
+  files.
+- **Replacing media.** After saving a document, call
+  `MediaService.discardRemoved(before, after)` with the old and new records; any
+  owned upload that disappeared is destroyed through the same path.
+
+```ts
+import { MediaService } from "@modules/media/services/media.service.js";
+
+const asset = await MediaService.upload({
+  bytes: file.buffer,
+  scope: "avatars",
+  filename: file.originalname,
+});
+
+await MediaService.remove(asset.publicId);
 ```
 
 ---
@@ -176,12 +220,14 @@ histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by 
 │   │   ├── not-found.middleware.ts         # 404 as an AppError
 │   │   └── error.middleware.ts             # the only error responder
 │   ├── modules/                  # feature-first
-│   │   └── health/               # controller + query
+│   │   ├── health/               # controller + query
+│   │   └── media/                # model, repository, upload/delete lifecycle
 │   ├── routes/index.ts           # mounts modules; `/api/v1` namespace
 │   ├── repositories/             # BaseRepository (storage abstraction)
 │   ├── shared/
 │   │   ├── errors/               # AppError hierarchy + ErrorNormalizer
 │   │   ├── http/                 # envelope types + ApiResponse
+│   │   ├── media/                # Cloudinary adapter + public-id parsing
 │   │   ├── identity.ts           # service name (logs, Mongo appName)
 │   │   └── lifecycle.ts          # shutdown flag
 │   └── utils/                    # logger, mailer, http server helpers, async handler
@@ -321,26 +367,31 @@ and the error envelope.
 
 ## Environment variables
 
-| Variable               | Default                       | Notes                                   |
-| ---------------------- | ----------------------------- | --------------------------------------- |
-| `NODE_ENV`             | `development`                 | `development` \| `test` \| `production` |
-| `PORT`                 | `5000`                        | 1–65535                                 |
-| `HOST`                 | `0.0.0.0`                     |                                         |
-| `MONGODB_URI`          | —                             | **Required**; must start with `mongodb` |
-| `LOG_LEVEL`            | `debug` (dev) / `info` (prod) | incl. `silent`                          |
-| `CORS_ORIGINS`         | _(empty → same-origin only)_  | comma-separated                         |
-| `REQUEST_TIMEOUT_MS`   | `15s`                         | accepts `500ms`, `30s`, `5m`            |
-| `RATE_LIMIT_WINDOW_MS` | `60s`                         |                                         |
-| `RATE_LIMIT_MAX`       | `120`                         | per IP per window                       |
-| `BODY_LIMIT`           | `1mb`                         |                                         |
-| `TRUST_PROXY`          | `0`                           | number of proxies in front of the app   |
-| `METRICS_ENABLED`      | `true` (non-prod) / `false`   | mounts `/metrics` and `/docs`           |
-| `SMTP_HOST`            | —                             | optional; enables email when set        |
-| `SMTP_PORT`            | `587`                         | 587 STARTTLS / 465 implicit TLS         |
-| `SMTP_SECURE`          | `false`                       | `true` for port 465                     |
-| `SMTP_USERNAME`        | —                             | mailbox login (Gmail address)           |
-| `SMTP_PASSWORD`        | —                             | Gmail App Password, not the login one   |
-| `EMAIL_FROM`           | `SMTP_USERNAME`               | default `From` header                   |
+| Variable                    | Default                       | Notes                                   |
+| --------------------------- | ----------------------------- | --------------------------------------- |
+| `NODE_ENV`                  | `development`                 | `development` \| `test` \| `production` |
+| `PORT`                      | `5000`                        | 1–65535                                 |
+| `HOST`                      | `0.0.0.0`                     |                                         |
+| `MONGODB_URI`               | —                             | **Required**; must start with `mongodb` |
+| `LOG_LEVEL`                 | `debug` (dev) / `info` (prod) | incl. `silent`                          |
+| `CORS_ORIGINS`              | _(empty → same-origin only)_  | comma-separated                         |
+| `REQUEST_TIMEOUT_MS`        | `15s`                         | accepts `500ms`, `30s`, `5m`            |
+| `RATE_LIMIT_WINDOW_MS`      | `60s`                         |                                         |
+| `RATE_LIMIT_MAX`            | `120`                         | per IP per window                       |
+| `BODY_LIMIT`                | `1mb`                         |                                         |
+| `TRUST_PROXY`               | `0`                           | number of proxies in front of the app   |
+| `METRICS_ENABLED`           | `true` (non-prod) / `false`   | mounts `/metrics` and `/docs`           |
+| `SMTP_HOST`                 | —                             | optional; enables email when set        |
+| `SMTP_PORT`                 | `587`                         | 587 STARTTLS / 465 implicit TLS         |
+| `SMTP_SECURE`               | `false`                       | `true` for port 465                     |
+| `SMTP_USERNAME`             | —                             | mailbox login (Gmail address)           |
+| `SMTP_PASSWORD`             | —                             | Gmail App Password, not the login one   |
+| `EMAIL_FROM`                | `SMTP_USERNAME`               | default `From` header                   |
+| `CLOUDINARY_CLOUD_NAME`     | —                             | optional; enables uploads when set      |
+| `CLOUDINARY_API_KEY`        | —                             |                                         |
+| `CLOUDINARY_API_SECRET`     | —                             |                                         |
+| `CLOUDINARY_FOLDER`         | `scopewise`                   | root folder; also the delete fence      |
+| `MEDIA_CLEANUP_INTERVAL_MS` | `15m`                         | retry unconfirmed deletes; `0` disables |
 
 ---
 
@@ -374,7 +425,8 @@ subsequent log line also carries `userId`.
 - **Replica set:** `NODE_ENV=production` refuses to start against a standalone
   MongoDB. Set it up before deploying.
 - **Indexes:** `autoIndex` is disabled in production. Create indexes explicitly
-  (e.g. a migration script) during deploy.
+  (e.g. a migration script) during deploy. For media that means the unique
+  `publicId` index and `{ status: 1, updatedAt: 1 }` used by the cleanup sweep.
 
 ---
 
