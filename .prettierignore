@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-test
+coverage
+*.log
+.pnpm-store
+.zed
+AGENTS.md
+# Generated files — not ours to format.
+pnpm-lock.yaml
+docs/openapi.json
