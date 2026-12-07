@@ -1,6 +1,6 @@
 # scopewise-server
 
-Production-ready **Node.js + Express 5 + TypeScript + MongoDB** API starter.
+Production-ready **Node.js + Express 5 + TypeScript + MongoDB** backend for Scopewise.
 
 Built so you never start from zero again: typed configuration, a single response
 envelope, a class-based error system, structured logging with request correlation,

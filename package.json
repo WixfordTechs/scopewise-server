@@ -8,8 +8,8 @@
     "typescript",
     "mongodb",
     "mongoose",
-    "starter",
-    "api"
+    "api",
+    "scopewise"
   ],
   "homepage": "https://github.com/mahin527/scopewise-server#readme",
   "bugs": {

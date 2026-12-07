@@ -28,7 +28,7 @@ export default defineConfig({
         env: {
             NODE_ENV: "test",
             PORT: "5001",
-            MONGODB_URI: "mongodb://127.0.0.1:27017/backend_starter_test",
+            MONGODB_URI: "mongodb://127.0.0.1:27017/scopewise_test",
             LOG_LEVEL: "fatal",
             RATE_LIMIT_MAX: "10000",
         },
