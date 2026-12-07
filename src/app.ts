@@ -1,0 +1,136 @@
+import compression from "compression";
+import cors from "cors";
+import type { CorsOptions } from "cors";
+import express, { type Express, type Request, type RequestHandler, type Response } from "express";
+import rateLimit from "express-rate-limit";
+import helmet from "helmet";
+import { env } from "@config/env.js";
+import { ErrorMiddleware } from "@middleware/error.middleware.js";
+import { HttpLoggerMiddleware } from "@middleware/http-logger.middleware.js";
+import { MetricsMiddleware, metricsHandler } from "@middleware/metrics.middleware.js";
+import { NotFoundMiddleware } from "@middleware/not-found.middleware.js";
+import { RequestContextMiddleware } from "@middleware/request-context.middleware.js";
+import { RequestTimeoutMiddleware } from "@middleware/request-timeout.middleware.js";
+import { createDocsRouter, isDocsEnabled } from "@routes/docs.routes.js";
+import { apiRouter } from "@routes/index.js";
+import { TooManyRequestsError } from "@shared/errors/app.error.js";
+
+/**
+ * Builds the Express application with a deliberately ordered middleware stack:
+ *
+ *  1. request context  — id available to everything below
+ *  2. security         — helmet: headers before any other work
+ *  3. CORS + compression
+ *  4. rate limit       — cheap rejection before parsing bodies
+ *  5. body parsing     — bounded by BODY_LIMIT
+ *  6. access logging   — after parsing so payload size is known
+ *  7. metrics          — route-aware latency/count instrumentation
+ *  8. timeout          — budget covers the handler, not the socket
+ *  9. routes           — incl. `/metrics` and `/docs` when enabled
+ * 10. 404
+ * 11. error handler    — last, by definition
+ *
+ * Express distinguishes middleware by arity and order, so this sequence is the
+ * contract; do not reorder without updating the tests.
+ */
+export class AppFactory {
+    /**
+     * Creates a fully configured Express app.
+     *
+     * @param options.rateLimit - Disable in tests to keep them deterministic.
+     */
+    public static create(options: { rateLimit?: boolean } = {}): Express {
+        const app = express();
+
+        app.disable("x-powered-by");
+        app.set("trust proxy", env.TRUST_PROXY);
+
+        // 1. Request context (must precede logging and error handling).
+        app.use(RequestContextMiddleware.handle());
+
+        // 2. Security headers.
+        app.use(
+            helmet({
+                // API responses are JSON: CSP is meaningless and blocks nothing,
+                // but crossOriginResourcePolicy matters for browser fetches.
+                contentSecurityPolicy: false,
+                crossOriginResourcePolicy: { policy: "same-site" },
+            }),
+        );
+
+        // 3. CORS.
+        app.use(cors(AppFactory.corsOptions()));
+
+        // 3b. Response compression — cheap, and large JSON payloads shrink ~80%.
+        app.use(compression());
+
+        // 4. Rate limiting (before body parsing to save CPU on abuse).
+        if (options.rateLimit !== false) {
+            app.use(AppFactory.rateLimiter());
+        }
+
+        // 5. Body parsing.
+        app.use(express.json({ limit: env.BODY_LIMIT }));
+        app.use(express.urlencoded({ extended: true, limit: env.BODY_LIMIT }));
+
+        // 6. Access logging.
+        app.use(HttpLoggerMiddleware.handle());
+
+        // 7. Prometheus instrumentation (must precede routes to see `req.route`).
+        app.use(MetricsMiddleware.instrument());
+
+        // 8. Per-request timeout.
+        app.use(new RequestTimeoutMiddleware(env.REQUEST_TIMEOUT_MS).handle());
+
+        // 9. Routes.
+        app.use(apiRouter);
+
+        // Operational endpoints. Both expose internal structure, so they are
+        // mounted only when explicitly enabled (off by default in production).
+        if (MetricsMiddleware.isEnabled()) {
+            app.get("/metrics", metricsHandler);
+        }
+        if (isDocsEnabled()) {
+            app.use("/docs", createDocsRouter());
+        }
+
+        // 10. Unmatched routes -> 404 AppError.
+        app.use(NotFoundMiddleware.handle());
+
+        // 11. Error handler (must be last).
+        app.use(ErrorMiddleware.handle());
+
+        return app;
+    }
+
+    private static corsOptions(): CorsOptions {
+        const allowed = env.CORS_ORIGINS;
+
+        return {
+            // No configured origins => same-origin only.
+            origin: allowed.length === 0 ? false : allowed,
+            credentials: true,
+            methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+            allowedHeaders: ["Content-Type", "Authorization", "X-Request-Id"],
+            exposedHeaders: ["X-Request-Id"],
+            maxAge: 86_400,
+        };
+    }
+
+    private static rateLimiter(): RequestHandler {
+        return rateLimit({
+            windowMs: env.RATE_LIMIT_WINDOW_MS,
+            limit: env.RATE_LIMIT_MAX,
+            standardHeaders: "draft-8",
+            legacyHeaders: false,
+            // Health checks must never be throttled.
+            skip: (req: Request) => req.path.startsWith("/health"),
+            handler: (_req: Request, _res: Response, next) => {
+                next(new TooManyRequestsError());
+            },
+        });
+    }
+}
+
+/** The shared application instance used by `server.ts`. */
+export const app: Express = AppFactory.create();
