@@ -4,6 +4,7 @@ import { app } from "@app";
 import { env } from "@config/env.js";
 import { logger } from "@utils/logger.js";
 import { closeServer, listenServer } from "@utils/http.server.js";
+import { mailer } from "@utils/mailer.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { beginShutdown, isShuttingDown } from "@shared/lifecycle.js";
 import type { AddressInfo } from "node:net";
@@ -135,6 +136,7 @@ const shutdown = async (reason: string, exitCode: number): Promise<void> => {
 
     await runCleanupStep(["HTTP server", closeHttpServer]);
     await runCleanupStep(["database connection", disconnectDb]);
+    await runCleanupStep(["smtp transport", () => mailer.close()]);
     clearTimeout(forceTimer);
     await exitAfterFlush(pendingExitCode);
 };
@@ -233,6 +235,23 @@ const startServer = async (): Promise<void> => {
         },
         "Server started",
     );
+
+    // Non-blocking: a slow or unreachable mail host must not delay readiness.
+    if (mailer.isConfigured()) {
+        void mailer
+            .verify()
+            .then(() => {
+                logger.info(
+                    { host: env.SMTP_HOST, port: env.SMTP_PORT, secure: env.SMTP_SECURE },
+                    "smtp connection verified",
+                );
+            })
+            .catch((err: unknown) => {
+                logger.error({ err }, "smtp connection could not be verified");
+            });
+    } else {
+        logger.warn("smtp is not configured — outgoing email is disabled");
+    }
 
     if (env.isDevelopment) {
         const baseUrl = `http://localhost:${address.port}`;

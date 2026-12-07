@@ -22,6 +22,7 @@ and verified.
 | **Security**      | helmet, CORS allow-list, global rate limiting, bounded body size, no `x-powered-by`      |
 | **Resilience**    | per-request timeout, graceful drain on SIGTERM, forced exit watchdog                     |
 | **Operability**   | `/health/live` vs `/health/ready`, `/metrics`                                            |
+| **Email**         | Optional pooled SMTP transport (Gmail App Password), connection verified at boot         |
 | **Docs**          | OpenAPI 3.1 generated from the Zod schemas, Swagger UI at `/docs`                        |
 | **Quality**       | ESLint 10 flat config, Prettier, vitest + supertest, husky + lint-staged, GitHub Actions |
 
@@ -60,6 +61,31 @@ single-node local replica set is enough for development:
 ```bash
 mongod --replSet rs0 --dbpath /path/to/data
 mongosh --eval 'rs.initiate()'
+```
+
+### Email (SMTP)
+
+Email is optional. With `SMTP_HOST`, `SMTP_USERNAME` and `SMTP_PASSWORD` set,
+the server verifies the connection at boot and reuses a pooled transport from
+`src/utils/mailer.ts`. With all three unset it boots normally and
+`mailer.send()` fails with `503 SERVICE_UNAVAILABLE`.
+
+Gmail needs an **App Password** (Google account → 2-step verification →
+App passwords), never the account password:
+
+```bash
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USERNAME=you@gmail.com
+SMTP_PASSWORD=your-app-password
+EMAIL_FROM="Scopewise <you@gmail.com>"
+```
+
+```ts
+import { mailer } from "@utils/mailer.js";
+
+await mailer.send({ to, subject: "Welcome", text: "..." });
 ```
 
 ---
@@ -158,7 +184,7 @@ histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by 
 │   │   ├── http/                 # envelope types + ApiResponse
 │   │   ├── identity.ts           # service name (logs, Mongo appName)
 │   │   └── lifecycle.ts          # shutdown flag
-│   └── utils/                    # logger, http server helpers, async handler
+│   └── utils/                    # logger, mailer, http server helpers, async handler
 └── tests/{unit,integration}/
 ```
 
@@ -309,6 +335,12 @@ and the error envelope.
 | `BODY_LIMIT`           | `1mb`                         |                                         |
 | `TRUST_PROXY`          | `0`                           | number of proxies in front of the app   |
 | `METRICS_ENABLED`      | `true` (non-prod) / `false`   | mounts `/metrics` and `/docs`           |
+| `SMTP_HOST`            | —                             | optional; enables email when set        |
+| `SMTP_PORT`            | `587`                         | 587 STARTTLS / 465 implicit TLS         |
+| `SMTP_SECURE`          | `false`                       | `true` for port 465                     |
+| `SMTP_USERNAME`        | —                             | mailbox login (Gmail address)           |
+| `SMTP_PASSWORD`        | —                             | Gmail App Password, not the login one   |
+| `EMAIL_FROM`           | `SMTP_USERNAME`               | default `From` header                   |
 
 ---
 
