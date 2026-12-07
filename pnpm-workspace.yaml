@@ -1,0 +1,4 @@
+allowBuilds:
+  esbuild: true
+  # Install-time telemetry only; not needed and must not run.
+  "@scarf/scarf": false

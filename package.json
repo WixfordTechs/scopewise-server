@@ -1,0 +1,96 @@
+{
+  "name": "scopewise-server",
+  "version": "1.0.0",
+  "description": "Production-ready Node.js + Express + TypeScript + MongoDB scopewise server.",
+  "keywords": [
+    "backend",
+    "express",
+    "typescript",
+    "mongodb",
+    "mongoose",
+    "starter",
+    "api"
+  ],
+  "homepage": "https://github.com/mahin527/scopewise-server#readme",
+  "bugs": {
+    "url": "https://github.com/mahin527/scopewise-server/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mahin527/scopewise-server.git"
+  },
+  "license": "MIT",
+  "author": "mahin hasan",
+  "type": "module",
+  "main": "dist/server.js",
+  "exports": {
+    ".": "./dist/server.js"
+  },
+  "engines": {
+    "node": ">=22.0.0 <25",
+    "pnpm": ">=10"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch --import tsx server.ts",
+    "start": "node --env-file-if-exists=.env dist/server.js",
+    "build": "tsc --project tsconfig.json && tsc-alias --project tsconfig.json --resolve-full-paths",
+    "build:watch": "tsc --watch --project tsconfig.json",
+    "typecheck": "tsc --noEmit --project tsconfig.json",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "verify": "pnpm check:types && pnpm typecheck && pnpm typecheck:test && pnpm lint && pnpm format:check && pnpm exec vitest run",
+    "prepare": "husky",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "typecheck:test": "tsc --noEmit -p tsconfig.test.json",
+    "openapi:generate": "tsx scripts/generate-openapi.ts",
+    "check:types": "node scripts/check-types.mjs",
+    "smoke:health": "node scripts/smoke-health.mjs"
+  },
+  "dependencies": {
+    "@asteasolutions/zod-to-openapi": "^9.1.0",
+    "compression": "^1.8.2",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.1",
+    "helmet": "^8.3.0",
+    "mongoose": "^9.11.4",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
+    "prom-client": "^15.1.3",
+    "swagger-ui-express": "^5.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@eslint/json": "^2.1.1",
+    "@types/compression": "^1.8.1",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.2",
+    "@types/supertest": "^7.2.1",
+    "@types/swagger-ui-express": "^4.1.8",
+    "@vitest/coverage-v8": "^5.0.5",
+    "eslint": "^10.13.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-only-warn": "^1.2.1",
+    "globals": "^17.13.0",
+    "husky": "^9.1.7",
+    "jiti": "^2.7.0",
+    "lint-staged": "^17.6.0",
+    "pino-pretty": "^13.2.0",
+    "prettier": "^3.9.10",
+    "supertest": "^7.3.1",
+    "tsc-alias": "^1.9.9",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.72.0",
+    "vitest": "^5.0.5"
+  }
+}
