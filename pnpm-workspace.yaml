@@ -2,3 +2,7 @@ allowBuilds:
   esbuild: true
   # Install-time telemetry only; not needed and must not run.
   "@scarf/scarf": false
+  # Firebase Admin authenticates without these install scripts; keep the
+  # dependency tree script-free instead of trusting them.
+  "@firebase/util": false
+  protobufjs: false
