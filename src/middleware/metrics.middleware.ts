@@ -1,0 +1,159 @@
+import type { NextFunction, Request, RequestHandler, Response } from "express";
+import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from "prom-client";
+import { env } from "@config/env.js";
+import { service_name } from "@shared/identity.js";
+
+/** Header value for `X-Response-Time`, used by the metrics middleware. */
+const responseTimeKey = "__responseTimeMs";
+
+type ResponseWithTiming = Response & { [responseTimeKey]?: number };
+
+/**
+ * Prometheus metrics for the service.
+ *
+ * A single {@link Registry} per process is the correct shape: the default
+ * global registry becomes a problem in tests (duplicate metric errors on
+ * re-import), so everything is owned explicitly here.
+ *
+ * The `/metrics` endpoint is intentionally **not** exposed by default — see
+ * {@link MetricsMiddleware.isEnabled}. Metrics leak traffic volumes and route
+ * structure, so they should be scraped over a private network.
+ */
+export class MetricsRegistry {
+    private static instance: MetricsRegistry | undefined;
+
+    public readonly registry = new Registry();
+    public readonly httpRequestsTotal: Counter<"method" | "route" | "status_code">;
+    public readonly httpRequestDuration: Histogram<"method" | "route" | "status_code">;
+    public readonly httpRequestsInFlight: Gauge<"method">;
+    public readonly processUptime: Gauge<"service">;
+
+    private constructor() {
+        this.registry.setDefaultLabels({ service: service_name });
+
+        // Node process metrics: CPU, heap, GC, event-loop lag, FDs.
+        collectDefaultMetrics({
+            register: this.registry,
+            prefix: "nodejs_",
+            // Prevent cardinality explosions from per-version labels.
+            labels: { service: service_name },
+        });
+
+        this.httpRequestsTotal = new Counter({
+            name: "http_requests_total",
+            help: "Total number of HTTP requests.",
+            labelNames: ["method", "route", "status_code"] as const,
+            registers: [this.registry],
+        });
+
+        this.httpRequestDuration = new Histogram({
+            name: "http_request_duration_seconds",
+            help: "HTTP request duration in seconds.",
+            labelNames: ["method", "route", "status_code"] as const,
+            // Tuned for an API: 5ms … 10s.
+            buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
+            registers: [this.registry],
+        });
+
+        this.httpRequestsInFlight = new Gauge({
+            name: "http_requests_in_flight",
+            help: "Number of HTTP requests currently being processed.",
+            labelNames: ["method"] as const,
+            registers: [this.registry],
+        });
+
+        this.processUptime = new Gauge({
+            name: "process_uptime_seconds",
+            help: "Process uptime in seconds.",
+            labelNames: ["service"] as const,
+            registers: [this.registry],
+        });
+    }
+
+    /** Process-wide singleton. */
+    public static get(): MetricsRegistry {
+        MetricsRegistry.instance ??= new MetricsRegistry();
+        return MetricsRegistry.instance;
+    }
+
+    /** Renders all metrics in Prometheus text exposition format. */
+    public async render(): Promise<string> {
+        this.processUptime.set({ service: service_name }, process.uptime());
+        return this.registry.metrics();
+    }
+
+    public get contentType(): string {
+        return this.registry.contentType;
+    }
+}
+
+/**
+ * Instruments every request: counts, latency histogram, and in-flight gauge.
+ *
+ * Route labels use the *matched route pattern* (`/api/v1/users/:id`) rather than
+ * the raw URL — otherwise every id becomes a new label and the cardinality
+ * explodes, which is the classic Prometheus outage.
+ */
+export class MetricsMiddleware {
+    /** Enabled unless explicitly switched off (see `METRICS_ENABLED`). */
+    public static isEnabled(): boolean {
+        return env.METRICS_ENABLED;
+    }
+
+    public static instrument(): RequestHandler {
+        const metrics = MetricsRegistry.get();
+
+        return (req: Request, res: Response, next: NextFunction): void => {
+            if (!MetricsMiddleware.isEnabled()) {
+                next();
+                return;
+            }
+
+            const method = req.method;
+            const startedAt = process.hrtime.bigint();
+
+            metrics.httpRequestsInFlight.inc({ method });
+
+            // `finish` covers success; `close` covers aborted clients.
+            let recorded = false;
+            const record = (): void => {
+                if (recorded) return;
+                recorded = true;
+
+                const elapsedNs = process.hrtime.bigint() - startedAt;
+                const elapsedSeconds = Number(elapsedNs) / 1e9;
+
+                (res as ResponseWithTiming)[responseTimeKey] = elapsedSeconds * 1_000;
+
+                // `req.route` is populated once a handler matches; fall back to
+                // a coarse bucket so unmatched traffic still lands somewhere.
+                const route = (req.route as { path?: string } | undefined)?.path ?? "unmatched";
+                const labels = {
+                    method,
+                    route: `${req.baseUrl}${route === "unmatched" ? "" : route}` || route,
+                    status_code: String(res.statusCode),
+                };
+
+                metrics.httpRequestsTotal.inc(labels);
+                metrics.httpRequestDuration.observe(labels, elapsedSeconds);
+                metrics.httpRequestsInFlight.dec({ method });
+            };
+
+            res.once("finish", record);
+            res.once("close", record);
+
+            next();
+        };
+    }
+}
+
+/** Exposes the Prometheus scrape endpoint. Mount at `/metrics`. */
+export const metricsHandler: RequestHandler = (_req, res, next): void => {
+    MetricsRegistry.get()
+        .render()
+        .then((body) => {
+            res.setHeader("Content-Type", MetricsRegistry.get().contentType);
+            res.send(body);
+        })
+        .catch(next);
+};

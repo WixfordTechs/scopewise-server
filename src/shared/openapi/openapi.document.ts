@@ -1,0 +1,191 @@
+import {
+    OpenApiGeneratorV31,
+    OpenAPIRegistry,
+    extendZodWithOpenApi,
+} from "@asteasolutions/zod-to-openapi";
+import { z } from "zod";
+import { ErrorCode } from "@shared/errors/app.error.js";
+
+// Must run before any `.openapi()` call; idempotent.
+extendZodWithOpenApi(z);
+
+/** Metadata describing the API, overridable per deployment. */
+export interface OpenApiInfo {
+    readonly title: string;
+    readonly version: string;
+    readonly description?: string;
+    readonly serverUrl?: string;
+}
+
+/** Structural subset of an OpenAPI 3.1 document (avoids depending on openapi3-ts directly). */
+export interface OpenApiDocumentObject {
+    readonly openapi: string;
+    readonly info: { readonly title: string; readonly version: string };
+    readonly paths?: Record<string, unknown>;
+}
+
+/**
+ * Zod → OpenAPI 3.1 generator.
+ *
+ * Schemas are registered once here and reused for both runtime validation and
+ * documentation, so a schema change can never leave the docs stale — the
+ * failure mode that makes hand-written specs worthless.
+ *
+ * @example
+ * // inside a module's schema file
+ * export const createUserSchema = z.object({ email: z.email() }).openapi("CreateUser");
+ */
+export class OpenApiDocument {
+    private static shared: OpenApiDocument | undefined;
+
+    public readonly registry = new OpenAPIRegistry();
+
+    /** Registers reusable error/success envelopes and security schemes. */
+    public static getShared(): OpenApiDocument {
+        OpenApiDocument.shared ??= OpenApiDocument.buildShared();
+        return OpenApiDocument.shared;
+    }
+
+    private static buildShared(): OpenApiDocument {
+        const doc = new OpenApiDocument();
+
+        doc.registry.registerComponent("securitySchemes", "bearerAuth", {
+            type: "http",
+            scheme: "bearer",
+            bearerFormat: "JWT",
+        });
+
+        doc.registry.register(
+            "FieldError",
+            z.object({
+                field: z.string().openapi({ example: "email" }),
+                message: z.string().openapi({ example: "Invalid email address" }),
+            }),
+        );
+
+        const fieldError = z.object({
+            field: z.string(),
+            message: z.string(),
+        });
+
+        doc.registry.register(
+            "ErrorEnvelope",
+            z.object({
+                success: z.literal(false),
+                error: z.object({
+                    code: z.enum(Object.values(ErrorCode) as [ErrorCode, ...ErrorCode[]]),
+                    message: z.string(),
+                    requestId: z.string().optional(),
+                    errors: z.array(fieldError).optional(),
+                    details: z.unknown().optional(),
+                }),
+            }),
+        );
+
+        doc.registry.register(
+            "HealthStatus",
+            z.object({
+                status: z.enum(["ok", "degraded"]),
+                database: z.enum(["up", "down"]),
+                uptimeSeconds: z.number(),
+                environment: z.string(),
+                version: z.string(),
+            }),
+        );
+
+        return doc;
+    }
+
+    /** Produces the final OpenAPI 3.1 document object. */
+    public toJson(info: OpenApiInfo): OpenApiDocumentObject {
+        const generator = new OpenApiGeneratorV31(this.registry.definitions);
+
+        return generator.generateDocument({
+            openapi: "3.1.0",
+            info: {
+                title: info.title,
+                version: info.version,
+                ...(info.description && { description: info.description }),
+            },
+            servers: [{ url: info.serverUrl ?? "/" }],
+            tags: [
+                { name: "Health", description: "Liveness and readiness probes" },
+                { name: "System", description: "Operational endpoints" },
+            ],
+        });
+    }
+}
+
+/** Registers the health routes in the document. */
+export const registerHealthPaths = (doc: OpenApiDocument): void => {
+    doc.registry.registerPath({
+        method: "get",
+        path: "/health/live",
+        tags: ["Health"],
+        summary: "Liveness probe",
+        description: "Returns 200 while the process is running. Never touches the database.",
+        responses: {
+            200: {
+                description: "Process is alive",
+                content: {
+                    "application/json": {
+                        schema: z.object({
+                            success: z.literal(true),
+                            statusCode: z.literal(200),
+                            message: z.string(),
+                            data: z.object({
+                                status: z.literal("ok"),
+                                uptimeSeconds: z.number(),
+                            }),
+                        }),
+                    },
+                },
+            },
+        },
+    });
+
+    doc.registry.registerPath({
+        method: "get",
+        path: "/health/ready",
+        tags: ["Health"],
+        summary: "Readiness probe",
+        description:
+            "Pings MongoDB. Returns 503 when the database is unreachable so load balancers stop routing traffic here.",
+        responses: {
+            200: {
+                description: "Ready to serve traffic",
+                content: {
+                    "application/json": {
+                        schema: z.object({
+                            success: z.literal(true),
+                            statusCode: z.literal(200),
+                            message: z.string(),
+                            data: z.object({
+                                status: z.enum(["ok", "degraded"]),
+                                database: z.enum(["up", "down"]),
+                                uptimeSeconds: z.number(),
+                                environment: z.string(),
+                                version: z.string(),
+                            }),
+                        }),
+                    },
+                },
+            },
+            503: {
+                description: "Database unreachable",
+                content: {
+                    "application/json": {
+                        schema: z.object({
+                            success: z.literal(false),
+                            error: z.object({
+                                code: z.string(),
+                                message: z.string(),
+                                requestId: z.string().optional(),
+                            }),
+                        }),
+                    },
+                },
+            },
+        },
+    });
+};

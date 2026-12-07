@@ -1,29 +1,32 @@
-# backend-starter
+# scopewise-server
 
-Production-ready **Node.js + Express 5 + TypeScript + MongoDB** API starter.
+Production-ready **Node.js + Express 5 + TypeScript + MongoDB** backend for Scopewise.
 
 Built so you never start from zero again: typed configuration, a single response
 envelope, a class-based error system, structured logging with request correlation,
-strict middleware ordering, graceful shutdown, tests, Docker and CI — all wired
+strict middleware ordering, graceful shutdown, tests and CI — all wired
 and verified.
 
 ---
 
 ## Features
 
-| Area              | What you get                                                                             |
-| ----------------- | ---------------------------------------------------------------------------------------- |
-| **Runtime**       | Node 22/24, ESM, Express 5 (async errors forwarded natively)                             |
-| **Language**      | TypeScript 6, `strict` + `noUncheckedIndexedAccess` + `verbatimModuleSyntax`             |
-| **Config**        | Zod-validated env loaded once; invalid vars fail fast with a precise report              |
-| **Errors**        | `AppError` hierarchy → one normalizer → one JSON envelope, stable `code` per error       |
-| **Validation**    | Zod schemas coerce `process.env`; same schemas reusable for request bodies               |
-| **Observability** | pino JSON logs, per-request `X-Request-Id` via `AsyncLocalStorage`, secret redaction     |
-| **Security**      | helmet, CORS allow-list, global rate limiting, bounded body size, no `x-powered-by`      |
-| **Resilience**    | per-request timeout, graceful drain on SIGTERM, forced exit watchdog                     |
-| **Operability**   | `/health/live` vs `/health/ready`, `/metrics`, Docker healthcheck, non-root container    |
-| **Docs**          | OpenAPI 3.1 generated from the Zod schemas, Swagger UI at `/docs`                        |
-| **Quality**       | ESLint 10 flat config, Prettier, vitest + supertest, husky + lint-staged, GitHub Actions |
+| Area              | What you get                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------ |
+| **Runtime**       | Node 22/24, ESM, Express 5 (async errors forwarded natively)                               |
+| **Language**      | TypeScript 6, `strict` + `noUncheckedIndexedAccess` + `verbatimModuleSyntax`               |
+| **Config**        | Zod-validated env loaded once; invalid vars fail fast with a precise report                |
+| **Errors**        | `AppError` hierarchy → one normalizer → one JSON envelope, stable `code` per error         |
+| **Validation**    | Zod schemas coerce `process.env`; same schemas reusable for request bodies                 |
+| **Observability** | pino JSON logs, per-request `X-Request-Id` via `AsyncLocalStorage`, secret redaction       |
+| **Security**      | helmet, CORS allow-list, global rate limiting, bounded body size, no `x-powered-by`        |
+| **Resilience**    | per-request timeout, graceful drain on SIGTERM, forced exit watchdog                       |
+| **Operability**   | `/health/live` vs `/health/ready`, `/metrics`                                              |
+| **Email**         | Optional pooled SMTP transport (Gmail App Password), connection verified at boot           |
+| **Media**         | Optional Cloudinary uploads with a delete contract that cannot leak orphaned files         |
+| **Push**          | Optional Firebase Cloud Messaging: device tokens, 500-token batches, dead-token retirement |
+| **Docs**          | OpenAPI 3.1 generated from the Zod schemas, Swagger UI at `/docs`                          |
+| **Quality**       | ESLint 10 flat config, Prettier, vitest + supertest, husky + lint-staged, GitHub Actions   |
 
 ---
 
@@ -54,12 +57,118 @@ Local install works, but **production requires a replica set or sharded cluster*
 because the application uses transactions and refuses to boot against a
 standalone in `NODE_ENV=production`.
 
-The easiest local path is the bundled compose stack, which starts Mongo as a
-single-node replica set:
+Start MongoDB on the host (or point `MONGODB_URI` at a hosted cluster). A
+single-node local replica set is enough for development:
 
 ```bash
-docker compose up --build          # API on :5000, Mongo on :27017
+mongod --replSet rs0 --dbpath /path/to/data
+mongosh --eval 'rs.initiate()'
 ```
+
+### Email (SMTP)
+
+Email is optional. With `SMTP_HOST`, `SMTP_USERNAME` and `SMTP_PASSWORD` set,
+the server verifies the connection at boot and reuses a pooled transport from
+`src/utils/mailer.ts`. With all three unset it boots normally and
+`mailer.send()` fails with `503 SERVICE_UNAVAILABLE`.
+
+Gmail needs an **App Password** (Google account → 2-step verification →
+App passwords), never the account password:
+
+```bash
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USERNAME=you@gmail.com
+SMTP_PASSWORD=your-app-password
+EMAIL_FROM="Scopewise <you@gmail.com>"
+```
+
+```ts
+import { mailer } from "@utils/mailer.js";
+
+await mailer.send({ to, subject: "Welcome", text: "..." });
+```
+
+### Media (Cloudinary)
+
+Uploads are optional. Set the three credentials to enable them; otherwise the
+API boots normally and uploads return `503 SERVICE_UNAVAILABLE`.
+
+```bash
+CLOUDINARY_CLOUD_NAME=your-cloud-name
+CLOUDINARY_API_KEY=your-api-key
+CLOUDINARY_API_SECRET=your-api-secret
+CLOUDINARY_FOLDER=scopewise
+```
+
+`src/shared/media/cloudinary.storage.ts` streams a buffer to
+`CLOUDINARY_FOLDER/<scope>` and returns the `publicId` plus the delivery URL.
+`src/modules/media/` records every upload in MongoDB and owns the delete
+contract:
+
+- **Nothing is deleted without a row.** `MediaService.remove()` writes a
+  `deleting` tombstone, destroys the asset in Cloudinary, and only then removes
+  the row. If Cloudinary fails, the tombstone stays and the sweep retries it
+  every `MEDIA_CLEANUP_INTERVAL_MS` — a failed delete cannot silently become
+  leaked storage.
+- **Upload compensation.** If the row cannot be written after a successful
+  upload, the asset is destroyed immediately.
+- **Ownership fence.** Deletes are refused for any public id outside
+  `CLOUDINARY_FOLDER`, so this deployment can never erase another project's
+  files.
+- **Replacing media.** After saving a document, call
+  `MediaService.discardRemoved(before, after)` with the old and new records; any
+  owned upload that disappeared is destroyed through the same path.
+
+```ts
+import { MediaService } from "@modules/media/services/media.service.js";
+
+const asset = await MediaService.upload({
+  bytes: file.buffer,
+  scope: "avatars",
+  filename: file.originalname,
+});
+
+await MediaService.remove(asset.publicId);
+```
+
+### Push notifications (Firebase)
+
+FCM is optional. With a complete service account the server verifies the
+credentials at boot and can push to every active device of an account; without
+one, pushes are skipped and the API still boots.
+
+```bash
+FIREBASE_PROJECT_ID=your-project-id
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxxxx@your-project-id.iam.gserviceaccount.com
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+```
+
+Generate the key in **Firebase → Project settings → Service accounts →
+Generate new private key**. `src/config/firebase.ts` expands the literal `\n`
+escapes once, so the key can live in `.env` like any other value.
+
+`src/modules/notifications/` keeps one row per installation (the token is
+unique, so signing in on a shared device moves the row to the new owner) and
+sends in batches of 500:
+
+```ts
+import { PushService } from "@modules/notifications/services/push.service.js";
+
+await PushService.sendToUser(userId, {
+  title: "New invoice",
+  body: "Invoice #42 is ready",
+  data: { screen: "invoices" },
+});
+```
+
+A token FCM rejects permanently (`registration-token-not-registered`, …) is
+deactivated and never retried. Transient failures stay active and are counted
+in `PushResult.failed`, so one unavailable batch never fails the request that
+triggered the notification. `DeviceService.register`, `list`, `remove` and
+`removeAll` back the future `/api/v1/devices` routes; none are mounted yet
+because authentication is still a placeholder.
 
 ---
 
@@ -141,6 +250,8 @@ histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by 
 │   │   ├── env.ts                # validated, frozen env
 │   │   ├── env/schema.ts         # the contract for every variable
 │   │   ├── env/primitives.ts     # EnvPrimitives: port/int/bool/duration/list
+│   │   ├── cloudinary.ts         # Cloudinary settings, read once
+│   │   ├── firebase.ts           # Firebase service account, read once
 │   │   └── db.ts                 # Mongoose connection lifecycle
 │   ├── middleware/               # one class per concern
 │   │   ├── request-context.middleware.ts   # AsyncLocalStorage + request id
@@ -149,15 +260,18 @@ histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by 
 │   │   ├── not-found.middleware.ts         # 404 as an AppError
 │   │   └── error.middleware.ts             # the only error responder
 │   ├── modules/                  # feature-first
-│   │   └── health/               # controller + query
+│   │   ├── health/               # controller + query
+│   │   ├── media/                # model, repository, upload/delete lifecycle
+│   │   └── notifications/        # device tokens + FCM push service
 │   ├── routes/index.ts           # mounts modules; `/api/v1` namespace
 │   ├── repositories/             # BaseRepository (storage abstraction)
 │   ├── shared/
 │   │   ├── errors/               # AppError hierarchy + ErrorNormalizer
 │   │   ├── http/                 # envelope types + ApiResponse
+│   │   ├── media/                # Cloudinary adapter + public-id parsing
 │   │   ├── identity.ts           # service name (logs, Mongo appName)
 │   │   └── lifecycle.ts          # shutdown flag
-│   └── utils/                    # logger, http server helpers, async handler
+│   └── utils/                    # logger, mailer, http server helpers, async handler
 └── tests/{unit,integration}/
 ```
 
@@ -294,20 +408,34 @@ and the error envelope.
 
 ## Environment variables
 
-| Variable               | Default                       | Notes                                   |
-| ---------------------- | ----------------------------- | --------------------------------------- |
-| `NODE_ENV`             | `development`                 | `development` \| `test` \| `production` |
-| `PORT`                 | `5000`                        | 1–65535                                 |
-| `HOST`                 | `0.0.0.0`                     |                                         |
-| `MONGODB_URI`          | —                             | **Required**; must start with `mongodb` |
-| `LOG_LEVEL`            | `debug` (dev) / `info` (prod) | incl. `silent`                          |
-| `CORS_ORIGINS`         | _(empty → same-origin only)_  | comma-separated                         |
-| `REQUEST_TIMEOUT_MS`   | `15s`                         | accepts `500ms`, `30s`, `5m`            |
-| `RATE_LIMIT_WINDOW_MS` | `60s`                         |                                         |
-| `RATE_LIMIT_MAX`       | `120`                         | per IP per window                       |
-| `BODY_LIMIT`           | `1mb`                         |                                         |
-| `TRUST_PROXY`          | `0`                           | number of proxies in front of the app   |
-| `METRICS_ENABLED`      | `true` (non-prod) / `false`   | mounts `/metrics` and `/docs`           |
+| Variable                    | Default                       | Notes                                   |
+| --------------------------- | ----------------------------- | --------------------------------------- |
+| `NODE_ENV`                  | `development`                 | `development` \| `test` \| `production` |
+| `PORT`                      | `5000`                        | 1–65535                                 |
+| `HOST`                      | `0.0.0.0`                     |                                         |
+| `MONGODB_URI`               | —                             | **Required**; must start with `mongodb` |
+| `LOG_LEVEL`                 | `debug` (dev) / `info` (prod) | incl. `silent`                          |
+| `CORS_ORIGINS`              | _(empty → same-origin only)_  | comma-separated                         |
+| `REQUEST_TIMEOUT_MS`        | `15s`                         | accepts `500ms`, `30s`, `5m`            |
+| `RATE_LIMIT_WINDOW_MS`      | `60s`                         |                                         |
+| `RATE_LIMIT_MAX`            | `120`                         | per IP per window                       |
+| `BODY_LIMIT`                | `1mb`                         |                                         |
+| `TRUST_PROXY`               | `0`                           | number of proxies in front of the app   |
+| `METRICS_ENABLED`           | `true` (non-prod) / `false`   | mounts `/metrics` and `/docs`           |
+| `SMTP_HOST`                 | —                             | optional; enables email when set        |
+| `SMTP_PORT`                 | `587`                         | 587 STARTTLS / 465 implicit TLS         |
+| `SMTP_SECURE`               | `false`                       | `true` for port 465                     |
+| `SMTP_USERNAME`             | —                             | mailbox login (Gmail address)           |
+| `SMTP_PASSWORD`             | —                             | Gmail App Password, not the login one   |
+| `EMAIL_FROM`                | `SMTP_USERNAME`               | default `From` header                   |
+| `CLOUDINARY_CLOUD_NAME`     | —                             | optional; enables uploads when set      |
+| `CLOUDINARY_API_KEY`        | —                             |                                         |
+| `CLOUDINARY_API_SECRET`     | —                             |                                         |
+| `CLOUDINARY_FOLDER`         | `scopewise`                   | root folder; also the delete fence      |
+| `MEDIA_CLEANUP_INTERVAL_MS` | `15m`                         | retry unconfirmed deletes; `0` disables |
+| `FIREBASE_PROJECT_ID`       | —                             | optional; enables push when complete    |
+| `FIREBASE_CLIENT_EMAIL`     | —                             | service-account email                   |
+| `FIREBASE_PRIVATE_KEY`      | —                             | quoted key with literal `\n` escapes    |
 
 ---
 
@@ -336,16 +464,39 @@ subsequent log line also carries `userId`.
   _readiness_ at `/health/ready`. Using readiness for liveness causes restart
   loops when the DB blips.
 - **Graceful shutdown:** the app drains for 5 s in production, then closes the
-  HTTP server and MongoDB, with a forced-exit watchdog. Give your orchestrator
-  `stopGracePeriod > 65s` (compose file already sets 45 s + drain).
+  HTTP server and MongoDB, with a forced-exit watchdog. Set the process
+  manager's stop timeout (systemd `TimeoutStopSec`, PM2 `kill_timeout`) above 65 s.
 - **Replica set:** `NODE_ENV=production` refuses to start against a standalone
   MongoDB. Set it up before deploying.
 - **Indexes:** `autoIndex` is disabled in production. Create indexes explicitly
-  (e.g. a migration script) during deploy.
+  (e.g. a migration script) during deploy. For media that means the unique
+  `publicId` index and `{ status: 1, updatedAt: 1 }` used by the cleanup sweep;
+  for push, the unique `token` index and `{ ownerId: 1, active: 1 }`.
 
 ---
 
 ## Troubleshooting
+
+### `Unsafe assignment of an error typed value`
+
+This is a **resolution** failure in the editor's type service — not a runtime
+problem and not a gap in the Zod schemas. `env` has a concrete inferred type
+(and `pnpm typecheck` proves it); typed lint only reports "error typed values"
+when its TypeScript program failed to load the project. Usual causes: the
+editor opened a subfolder instead of the repo root, its program was cached
+before a new file or dependency was installed, or it uses a different
+TypeScript than `node_modules/typescript`.
+
+Fix, in order:
+
+1. `pnpm install`
+2. `pnpm check:types`
+3. `pnpm lint` — it must be clean
+4. Restart the editor's TS/ESLint server with the repo root as the workspace
+   (VS Code: _Developer: Restart TS Server_; Zed: restart the language server
+   or the window). `.vscode/settings.json` already pins the workspace SDK.
+
+The same applies to the two `@typescript-eslint/no-unsafe-*` messages below.
 
 ### `Unsafe call of a type that could not be resolved` (`no-unsafe-call`)
 
