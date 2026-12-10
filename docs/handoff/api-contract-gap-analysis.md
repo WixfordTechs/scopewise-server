@@ -89,3 +89,10 @@ These are _constraints for the future contract-design phase_, not endpoint defin
 | 7     | Admin operational APIs                                      | Roles/permissions                                         |
 
 No generated client should be produced before the corresponding OpenAPI paths are **approved and implemented**.
+
+## 6. Build and OpenAPI baseline (verified 2026-12-10, HEAD `93f848c`)
+
+Recorded by M0-T03 in the master plan (§6.4). Summary and **evidence-based gap list for M1** (nothing fixed here):
+
+- `pnpm build` (tsc + tsc-alias) exit 0, 46 files to ignored `dist/`; `pnpm openapi:generate` exit 0, output byte-identical to the committed `docs/openapi.json` (OpenAPI 3.1.0, 2 paths, 3 schemas).
+- Gaps: (1) `bearerAuth` declared but unused and no JWT exists — decide cookie vs bearer (M1-T07); (2) `FieldError`/`ErrorEnvelope` registered but never referenced, no error responses documented; (3) no `operationId`s; (4) `GET /health`, `/metrics`, `/docs*` are routes without spec entries and the `System` tag is empty; (5) no test compares registered routes with the spec; (6) `/api/v1` is an empty router — no product contract exists; (7) incremental `tsbuildinfo` can mask missing emit on a stale `dist/` — build from clean in CI/Docker; (8) title reads `scopewise-server-api API`.
