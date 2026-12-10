@@ -53,6 +53,11 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # Real MongoDB (single-node replica set started by the test itself on a
+      # random port; downloads a mongod binary on first run).
+      - name: Test (MongoDB replica set)
+        run: pnpm test:db
+
       - name: Build
         run: pnpm build
 

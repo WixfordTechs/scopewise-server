@@ -57,7 +57,12 @@ export class DeviceTokenRepository extends BaseRepository<DeviceTokenDoc> {
                     lastSeenAt: new Date(),
                 },
             },
-            { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+            {
+                returnDocument: "after",
+                upsert: true,
+                runValidators: true,
+                setDefaultsOnInsert: true,
+            },
         ).exec();
 
         if (!document) throw new Error("device token upsert returned no document");

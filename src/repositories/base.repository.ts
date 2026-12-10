@@ -55,7 +55,7 @@ export abstract class BaseRepository<TDoc> {
         return query.exec();
     }
 
-    /** Returns the updated document (`new: true`) with schema validators applied. */
+    /** Returns the updated document (`returnDocument: "after"`) with schema validators applied. */
     public async updateById(
         id: string | Types.ObjectId,
         update: UpdateQuery<TDoc>,
@@ -63,7 +63,7 @@ export abstract class BaseRepository<TDoc> {
     ): Promise<TDoc | null> {
         return this.model
             .findByIdAndUpdate(this.assertObjectId(id), update, {
-                new: true,
+                returnDocument: "after",
                 runValidators: true,
                 ...options,
             })
