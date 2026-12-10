@@ -11,20 +11,23 @@ Prepared at the end of the frontend closure phase. Inspected states:
 | `scopewise-web`    | `mahin` | `8ff405d test: verify final public website acceptance` (code: `976fd56 fix: close remaining public website acceptance gaps`) | Public site + embedded workspace prototype. Makes **no network requests** and stores **nothing** persistently. |
 | `scopewise-admin`  | `mahin` | `5d555e0 fix: refine admin scrolling and scrollbar styling`                                                                  | Read-only inspection. Uncommitted `next.config.ts` dev-origin change left untouched.                           |
 
+> **Update 2026-12-10:** a root-level master plan now supersedes the ordering in `backend-implementation-roadmap.md`: [`/BACKEND_IMPLEMENTATION_PLAN.md`](../../../../BACKEND_IMPLEMENTATION_PLAN.md) (single source of truth for progress) and [`/PRODUCT_DECISIONS.md`](../../../../PRODUCT_DECISIONS.md). Supporting evidence and corrections (decision count 35/26/0 rather than 36/27; conflict register; full screen inventories): [investigation-2026-12-10.md](./investigation-2026-12-10.md). The documents below are kept as historical evidence.
+
 ## Reading order
 
-| #   | Document                                                                                         | Purpose                                                               |
-| --- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| 1   | [frontend-feature-inventory.md](./frontend-feature-inventory.md)                                 | Every product journey, what the frontend does today, what is missing. |
-| 2   | [api-contract-gap-analysis.md](./api-contract-gap-analysis.md)                                   | Implemented conventions vs. what clients will need.                   |
-| 3   | [frontend-backend-integration-map.md](./frontend-backend-integration-map.md)                     | Where each frontend seam meets the backend.                           |
-| 4   | [auth-rbac-approval-gaps.md](./auth-rbac-approval-gaps.md)                                       | Identity, session, RBAC, audit decisions that gate implementation.    |
-| 5   | [financial-and-marketplace-requirements.md](./financial-and-marketplace-requirements.md)         | Money, ledger, fees, disputes — requirements only.                    |
-| 6   | [ai-estimation-requirements.md](./ai-estimation-requirements.md)                                 | Brief → features → estimate requirements.                             |
-| 7   | [files-messaging-notifications-requirements.md](./files-messaging-notifications-requirements.md) | Files, conversations, notifications.                                  |
-| 8   | [backend-implementation-roadmap.md](./backend-implementation-roadmap.md)                         | Dependency-ordered plan.                                              |
-| 9   | [open-product-decisions.md](./open-product-decisions.md)                                         | Consolidated decision list with owners.                               |
-| 10  | [frontend-acceptance-report.md](./frontend-acceptance-report.md)                                 | Final frontend acceptance evidence and limitations.                   |
+| #   | Document                                                                                         | Purpose                                                                   |
+| --- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| 1   | [frontend-feature-inventory.md](./frontend-feature-inventory.md)                                 | Every product journey, what the frontend does today, what is missing.     |
+| 2   | [api-contract-gap-analysis.md](./api-contract-gap-analysis.md)                                   | Implemented conventions vs. what clients will need.                       |
+| 3   | [frontend-backend-integration-map.md](./frontend-backend-integration-map.md)                     | Where each frontend seam meets the backend.                               |
+| 4   | [auth-rbac-approval-gaps.md](./auth-rbac-approval-gaps.md)                                       | Identity, session, RBAC, audit decisions that gate implementation.        |
+| 5   | [financial-and-marketplace-requirements.md](./financial-and-marketplace-requirements.md)         | Money, ledger, fees, disputes — requirements only.                        |
+| 6   | [ai-estimation-requirements.md](./ai-estimation-requirements.md)                                 | Brief → features → estimate requirements.                                 |
+| 7   | [files-messaging-notifications-requirements.md](./files-messaging-notifications-requirements.md) | Files, conversations, notifications.                                      |
+| 8   | [backend-implementation-roadmap.md](./backend-implementation-roadmap.md)                         | Dependency-ordered plan.                                                  |
+| 9   | [open-product-decisions.md](./open-product-decisions.md)                                         | Consolidated decision list with owners.                                   |
+| 10  | [frontend-acceptance-report.md](./frontend-acceptance-report.md)                                 | Final frontend acceptance evidence and limitations.                       |
+| 11  | [investigation-2026-12-10.md](./investigation-2026-12-10.md)                                     | Master-plan investigation: reconciliation, conflicts, screen inventories. |
 
 ## Evidence vocabulary (used in every document)
 

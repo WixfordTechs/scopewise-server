@@ -4,7 +4,9 @@ Legend: see [README.md](./README.md). **No row is approved.** Existing register 
 authoritative in `docs/phase-10-decision-register.md` and are not duplicated row-by-row here — only grouped. New rows
 are labelled `X-…` and were found by this phase's inspection.
 
-## 1. Already registered (36 OPEN · 27 PROPOSED · 0 APPROVED)
+## 1. Already registered (35 OPEN · 26 PROPOSED · 0 APPROVED — 61 rows)
+
+> **Correction (2026-12-10):** earlier text said 36/27; the register has 61 data rows = 35 OPEN + 26 PROPOSED. The extra 1+1 came from the register's status-vocabulary table. Still **0 APPROVED**. The consolidated, extended register (110 decisions incl. new `N-…` rows) is [`/PRODUCT_DECISIONS.md`](../../../../PRODUCT_DECISIONS.md).
 
 See `docs/phase-10-decision-register.md` §§3–7 and the minimum approval packet in §8. Owners are listed there per row.
 

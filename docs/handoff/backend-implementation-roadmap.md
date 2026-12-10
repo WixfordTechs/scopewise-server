@@ -1,5 +1,7 @@
 # Backend Implementation Roadmap
 
+> **Superseded for ordering by [`/BACKEND_IMPLEMENTATION_PLAN.md`](../../../../BACKEND_IMPLEMENTATION_PLAN.md) (2026-12-10).** Kept as historical evidence; do not update progress here.
+
 Legend: see [README.md](./README.md). Ordered by **dependency and risk**, not by screen order.
 **Nothing in a blocked track may start before its gate is satisfied.** Gates reference rows in
 [open-product-decisions.md](./open-product-decisions.md).

@@ -40,12 +40,12 @@ creates or approves an endpoint.
 
 ## 2. Written proposals (PROPOSED — NOT APPROVED)
 
-| Proposal                    | Files                                                                              | Scope                                                                                                              |
-| --------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Staff authentication + RBAC | `docs/authentication-and-rbac-proposal.md`                                         | Opaque server session + HttpOnly cookie as design baseline (Option A), not selected                                |
-| Review Queue API            | `docs/backend-contract-review-queue.md`, `docs/openapi.review-queue.proposal.yaml` | `GET /api/v1/admin/reviews`, `…/summary`, `…/options`, `GET/PATCH …/{reviewId}`, `POST …/approve`, `POST …/return` |
-| Review Queue business rules | `docs/review-queue-business-decisions.md`                                          | RQ-01…18                                                                                                           |
-| Decision register           | `docs/phase-10-decision-register.md`                                               | 36 rows `OPEN`, 27 `PROPOSED`, **0 `APPROVED`** (counted this phase)                                               |
+| Proposal                    | Files                                                                              | Scope                                                                                                                                                                                           |
+| --------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Staff authentication + RBAC | `docs/authentication-and-rbac-proposal.md`                                         | Opaque server session + HttpOnly cookie as design baseline (Option A), not selected                                                                                                             |
+| Review Queue API            | `docs/backend-contract-review-queue.md`, `docs/openapi.review-queue.proposal.yaml` | `GET /api/v1/admin/reviews`, `…/summary`, `…/options`, `GET/PATCH …/{reviewId}`, `POST …/approve`, `POST …/return`                                                                              |
+| Review Queue business rules | `docs/review-queue-business-decisions.md`                                          | RQ-01…18                                                                                                                                                                                        |
+| Decision register           | `docs/phase-10-decision-register.md`                                               | 35 rows `OPEN`, 26 `PROPOSED`, **0 `APPROVED`** (re-counted 2026-12-10; earlier "36/27" included the vocabulary table — see [investigation-2026-12-10.md](./investigation-2026-12-10.md) §4 R1) |
 
 ## 3. Gaps by category
 

@@ -6,16 +6,16 @@ session, token, cookie, role, permission or moderation behaviour may be implemen
 
 ## 1. Current state (VERIFIED)
 
-| Fact                                                                                                    | Evidence                                                                                                     |
-| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `src/modules/auth/**` (routes, controller, service, repository, validation, model) are **0-byte files** | `wc -l` → 0 for all six                                                                                      |
-| No password-hashing, JWT, cookie-parser or session dependency                                           | `docs/authentication-and-rbac-proposal.md` §1; re-confirmed `package.json` has none of these as product code |
-| `RequestContextStore.userId` exists but nothing sets it                                                 | proposal §1                                                                                                  |
-| Logger already redacts `authorization`, `cookie`, tokens, passwords, secrets                            | proposal §1                                                                                                  |
-| OpenAPI declares `bearerAuth` with no authenticated endpoint                                            | `openapi.document.ts`                                                                                        |
-| Firebase Admin is configured for **FCM push only**, not Firebase Auth                                   | `src/config/firebase.ts`, `push.service.ts`                                                                  |
-| The web prototype's "verification" is a demo code printed on screen; it proves nothing                  | `AccessScreens.tsx`, e2e `chooseRoleAndVerify`                                                               |
-| The decision register has **36 `OPEN`, 27 `PROPOSED`, 0 `APPROVED`** rows                               | `docs/phase-10-decision-register.md`                                                                         |
+| Fact                                                                                                                                                                                 | Evidence                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `src/modules/auth/**` (routes, controller, service, repository, validation, model) are **0-byte files**                                                                              | `wc -l` → 0 for all six                                                                                      |
+| No password-hashing, JWT, cookie-parser or session dependency                                                                                                                        | `docs/authentication-and-rbac-proposal.md` §1; re-confirmed `package.json` has none of these as product code |
+| `RequestContextStore.userId` exists but nothing sets it                                                                                                                              | proposal §1                                                                                                  |
+| Logger already redacts `authorization`, `cookie`, tokens, passwords, secrets                                                                                                         | proposal §1                                                                                                  |
+| OpenAPI declares `bearerAuth` with no authenticated endpoint                                                                                                                         | `openapi.document.ts`                                                                                        |
+| Firebase Admin is configured for **FCM push only**, not Firebase Auth                                                                                                                | `src/config/firebase.ts`, `push.service.ts`                                                                  |
+| The web prototype's "verification" is a demo code printed on screen; it proves nothing                                                                                               | `AccessScreens.tsx`, e2e `chooseRoleAndVerify`                                                               |
+| The decision register has **35 `OPEN`, 26 `PROPOSED`, 0 `APPROVED`** (corrected 2026-12-10 from 36/27 — see [investigation-2026-12-10.md](./investigation-2026-12-10.md) §4 R1) rows | `docs/phase-10-decision-register.md`                                                                         |
 
 ## 2. Coverage gap that the existing documents do not close
 
