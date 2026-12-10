@@ -7,7 +7,7 @@ import { defineConfig } from "vitest/config";
  * Kept in sync with `tsconfig.json` `paths`. Tests import the same specifiers as
  * production code so a broken alias fails the suite, not just the build.
  */
-const alias = {
+export const alias = {
     "@app": fileURLToPath(new URL("./src/app.ts", import.meta.url)),
     "@config": fileURLToPath(new URL("./src/config", import.meta.url)),
     "@middleware": fileURLToPath(new URL("./src/middleware", import.meta.url)),
@@ -34,6 +34,8 @@ export default defineConfig({
         },
         setupFiles: ["./tests/setup.ts"],
         include: ["tests/**/*.test.ts"],
+        // Real-MongoDB tests run separately via `pnpm test:db` (vitest.db.config.ts).
+        exclude: ["tests/db/**", "node_modules/**"],
         // Each file gets its own module registry so env/cache state is isolated.
         isolate: true,
         clearMocks: true,

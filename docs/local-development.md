@@ -107,7 +107,7 @@ Backend is independent of the frontends, so any order works; start the backend f
 
 Browsers for Playwright must already be installed (`pnpm exec playwright install chromium`, ○, not run). E2E starts `pnpm dev` itself and **reuses** a server already on 5014/5015 (`reuseExistingServer` outside CI), so a stale dev server will be tested instead of fresh code.
 
-The server's tests never connect to MongoDB; no Mongo service is needed for `pnpm test`. 🚫 There are no database integration tests to run.
+`pnpm test` never connects to MongoDB. `pnpm test:db` (✅ 2026-12-10, 9 tests) starts its own throwaway single-node **replica set** on a random 127.0.0.1 port with a temporary data directory — it never touches your MongoDB or `MONGODB_URI`. The first run downloads a mongod binary (≈90 MB); set `MONGOMS_SYSTEM_BINARY` or `MONGOMS_DOWNLOAD_DIR` to reuse a local one. Test files live in `tests/db/*.db.test.ts`.
 
 ## 7. OpenAPI
 
