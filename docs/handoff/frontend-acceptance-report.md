@@ -78,3 +78,7 @@ in the real checkout additionally flags the untracked `docs/audit/full-ui-audit/
 9. The workspace is a hash overlay, not a routable app; real authentication redirects and deep links will need a routing decision (X-UX-03).
 10. `prettier --check .` in the web repository still flags the _untracked_ `docs/audit/full-ui-audit/` markdown from an earlier phase (not modified here).
 11. **Visual comparison depth.** This phase re-measured geometry and selected computed styles against the reference and ran axe-core; it did **not** repeat the earlier screenshot-by-screenshot comparison of every section and workspace screen (`homepage-visual-comparison.md`, `workspace-visual-comparison.md` remain the visual record, taken before these corrections). Hover-state, icon and image fidelity were not re-audited.
+
+## Re-verified baseline (2026-12-10, M0-T04)
+
+Re-run with existing installs: admin (`808fa2b`) typecheck/lint/format/build clean, 95 files / 366 unit tests, 72/72 e2e; web (`607efdb`) typecheck/lint/format/build clean, 15 files / 76 unit tests, 64/64 e2e (single serial Chromium pass each; stress runs not repeated). Note: the admin e2e suite rewrites seven tracked screenshots in `docs/screenshots/` on every run. Details: master plan §6.5.
