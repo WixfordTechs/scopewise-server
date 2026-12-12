@@ -9,6 +9,7 @@ import {
     staff_token_ip_window_ms,
 } from "@modules/staff-auth/constants/staff-auth.constants.js";
 import { StaffAuthController } from "@modules/staff-auth/controllers/staff-auth.controller.js";
+import { StaffManagementController } from "@modules/staff-auth/controllers/staff-management.controller.js";
 import { requireBff } from "@modules/staff-auth/middleware/staff-bff.middleware.js";
 import {
     authenticateStaff,
@@ -47,6 +48,11 @@ export const createStaffAuthRouter = (): Router => {
     router.use(requireBff());
     router.post("/login", loginIpLimiter, asyncHandler(StaffAuthController.login));
     router.get("/me", authenticateStaff(), StaffAuthController.me);
+    router.patch(
+        "/me/preferences",
+        authenticateStaff(),
+        asyncHandler(StaffManagementController.updatePreferences),
+    );
     router.post("/logout", authenticateStaff(), asyncHandler(StaffAuthController.logout));
     router.post("/logout-all", authenticateStaff(), asyncHandler(StaffAuthController.logoutAll));
 

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { createHealthRouter } from "@modules/health/health.controller.js";
 import { createStaffAuthRouter } from "@modules/staff-auth/routes/staff-auth.routes.js";
+import { createStaffManagementRouter } from "@modules/staff-auth/routes/staff-management.routes.js";
 
 /**
  * Root router. Every feature module mounts its router here under `/api/v1`
@@ -12,6 +13,7 @@ router.use("/health", createHealthRouter());
 
 const v1 = Router();
 v1.use("/staff/auth", createStaffAuthRouter());
+v1.use("/staff", createStaffManagementRouter());
 router.use("/api/v1", v1);
 
 export { router as apiRouter };

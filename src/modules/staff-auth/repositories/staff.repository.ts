@@ -17,6 +17,13 @@ export class StaffRepository extends BaseRepository<StaffDoc> {
         return this.findOne({ email }, "+passwordHash", options);
     }
 
+    public findByIdWithPassword(
+        id: string,
+        options: RepositoryOptions = {},
+    ): Promise<StaffDoc | null> {
+        return this.findById(id, "+passwordHash", options);
+    }
+
     public countByStatusAndRole(
         status: StaffDoc["status"],
         role: StaffDoc["role"],

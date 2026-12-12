@@ -25,6 +25,20 @@ export class StaffSessionRepository extends BaseRepository<StaffSessionDoc> {
         );
     }
 
+    public listActive(now: Date, limit = 200): Promise<StaffSessionDoc[]> {
+        return this.findMany(
+            { revokedAt: { $exists: false }, expiresAt: { $gt: now } },
+            { sort: "-lastSeenAt", limit },
+        );
+    }
+
+    public async latestActivityByStaff(): Promise<Map<string, Date>> {
+        const rows = await StaffSessionModel.aggregate<{ _id: Types.ObjectId; lastSeenAt: Date }>([
+            { $group: { _id: "$staffId", lastSeenAt: { $max: "$lastSeenAt" } } },
+        ]).exec();
+        return new Map(rows.map((row) => [row._id.toString(), row.lastSeenAt]));
+    }
+
     public revokeById(
         id: Types.ObjectId,
         reason: string,

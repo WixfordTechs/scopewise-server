@@ -51,6 +51,7 @@
     "test:coverage": "vitest run --coverage",
     "typecheck:test": "tsc --noEmit -p tsconfig.test.json",
     "openapi:generate": "tsx scripts/generate-openapi.ts",
+    "seed:staff": "node --env-file-if-exists=.env --import tsx scripts/seed-staff.ts",
     "check:types": "node scripts/check-types.mjs",
     "smoke:health": "node scripts/smoke-health.mjs"
   },
