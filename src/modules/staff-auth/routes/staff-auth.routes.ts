@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { ipKeyGenerator } from "express-rate-limit";
 import { createRateLimiter } from "@shared/rate-limit/rate-limiter.js";
 import { asyncHandler } from "@utils/async.handler.js";
 import {
@@ -19,17 +20,18 @@ import {
 export const createStaffAuthRouter = (): Router => {
     const router = Router();
 
+    const byClientIp = (req: { staffClient?: { ip: string }; ip?: string }): string =>
+        ipKeyGenerator(req.staffClient?.ip ?? req.ip ?? "unknown");
+
     const loginIpLimiter = createRateLimiter({
         name: "staff-login",
         windowMs: login_ip_window_ms,
         limit: login_ip_max_failures,
         shared: true,
         skipSuccessfulRequests: true,
-        keyGenerator: (req) => req.staffClient?.ip ?? req.ip ?? "unknown",
+        keyGenerator: byClientIp,
     });
 
-    const byClientIp = (req: { staffClient?: { ip: string }; ip?: string }): string =>
-        req.staffClient?.ip ?? req.ip ?? "unknown";
     const tokenLimiter = createRateLimiter({
         name: "staff-token",
         windowMs: staff_token_ip_window_ms,
