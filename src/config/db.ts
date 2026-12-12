@@ -61,6 +61,18 @@ const assertTransactionTopology = async (): Promise<void> => {
     );
 };
 
+const assertIndexes = async (): Promise<void> => {
+    const { checkIndexes, hasGaps } = await import("@shared/database/indexes.js");
+    const reports = await checkIndexes();
+    if (!hasGaps(reports)) return;
+    const gaps = reports
+        .filter((report) => report.collectionMissing || report.missing.length > 0)
+        .map((report) => `${report.collection}: ${report.missing.join(", ") || "collection"}`);
+    throw new Error(
+        `MongoDB is missing indexes (${gaps.join("; ")}). Run pnpm indexes:sync as a deploy step, or set INDEX_CHECK_ON_START=false knowingly.`,
+    );
+};
+
 const openConnection = async (): Promise<void> => {
     try {
         await mongoose.connect(env.MONGODB_URI, connection_options);
@@ -71,6 +83,7 @@ const openConnection = async (): Promise<void> => {
     if (env.isProduction) {
         try {
             await assertTransactionTopology();
+            if (env.INDEX_CHECK_ON_START) await assertIndexes();
         } catch (err) {
             await discardClient();
             throw err;

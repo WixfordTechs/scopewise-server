@@ -1,3 +1,4 @@
+import { proxyHint } from "@shared/http/proxy-hint.middleware.js";
 import compression from "compression";
 import cors from "cors";
 import type { CorsOptions } from "cors";
@@ -43,6 +44,7 @@ export class AppFactory {
 
         app.disable("x-powered-by");
         app.set("trust proxy", env.TRUST_PROXY);
+        if (env.isProduction) app.use(proxyHint(env.TRUST_PROXY));
 
         // 1. Request context (must precede logging and error handling).
         app.use(RequestContextMiddleware.handle());

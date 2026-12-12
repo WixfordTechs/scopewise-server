@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isIP } from "node:net";
 import { EnvPrimitives } from "@config/env/primitives.js";
 
 /** True when some, but not all, of a required-together group is present. */
@@ -6,6 +7,37 @@ const isPartiallySet = (values: readonly unknown[]): boolean => {
     const present = values.filter(Boolean).length;
     return present !== 0 && present !== values.length;
 };
+
+const proxy_names = ["loopback", "linklocal", "uniquelocal"];
+
+const isProxyEntry = (entry: string): boolean => {
+    if (proxy_names.includes(entry)) return true;
+    const [address, prefix, ...rest] = entry.split("/");
+    if (rest.length > 0 || !address) return false;
+    const version = isIP(address);
+    if (version === 0) return false;
+    if (prefix === undefined) return true;
+    const bits = Number(prefix);
+    return /^\d+$/.test(prefix) && bits <= (version === 4 ? 32 : 128);
+};
+
+/**
+ * A hop count (`1`) or a list of trusted proxies (`loopback, 10.0.0.0/8`). The list form is the
+ * safer choice when the number of hops can change, such as behind a CDN and a load balancer.
+ */
+const trustProxy = z.preprocess(
+    (raw) => (raw === undefined || raw === "" ? 0 : raw),
+    z.union([
+        z.coerce.number().int().min(0),
+        z
+            .string()
+            .trim()
+            .refine(
+                (value) => value.split(",").every((entry) => isProxyEntry(entry.trim())),
+                "must be a number of hops or a list of IPs, CIDR ranges, loopback, linklocal, uniquelocal",
+            ),
+    ]),
+);
 
 /**
  * The complete, validated contract for process configuration.
@@ -50,8 +82,21 @@ export const envSchema = z
         /** Max JSON body size, e.g. `1mb`. */
         BODY_LIMIT: z.string().trim().min(1).default("1mb"),
 
-        /** Trust N reverse proxies (needed for correct client IPs behind a LB). */
-        TRUST_PROXY: EnvPrimitives.integer(0, { min: 0 }),
+        /**
+         * Refuse to start when a declared index is missing (default on in production, where
+         * indexes are a deploy step). Unique indexes carry data rules, so a gap is not safe.
+         */
+        INDEX_CHECK_ON_START: EnvPrimitives.boolean(
+            (process.env.NODE_ENV ?? "development") === "production",
+        ),
+
+        /**
+         * Which proxies in front of the API are trusted to report the client address
+         * (`X-Forwarded-For`): a number of hops, or a list such as `loopback, 10.0.0.0/8`.
+         * `0` means connected directly. A wrong value either puts every visitor behind one
+         * IP or lets visitors choose their own, so see docs/hosting-and-proxies.md.
+         */
+        TRUST_PROXY: trustProxy,
 
         /**
          * Expose `/metrics` and `/docs`. Both reveal internal structure.

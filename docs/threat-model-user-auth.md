@@ -90,7 +90,7 @@ Attackers considered: an anonymous client calling the API directly; a bot creati
 ## 4. Residual risks and launch blockers
 
 1. **Web BFF and Turnstile widget** must exist before production (D-1, I-5, S-1).
-2. **Production indexes** are created manually (`autoIndex` is off): `users` (email, googleSubject partial), `user_roles`, `user_sessions`, `user_tokens`, `user_verification_codes`, `user_login_attempts`.
+2. **Production indexes** are created by `pnpm indexes:sync` (`autoIndex` is off; production refuses to start without them): `users` (email, googleSubject partial), `user_roles`, `user_sessions`, `user_tokens`, `user_verification_codes`, `user_login_attempts`.
 3. **`TRUST_PROXY`** depends on hosting; wrong values weaken IP limits.
 4. **Terms and Privacy** are drafts (`draft-1`).
 5. **No customer 2FA** and no account deletion or data export (UA-22).
