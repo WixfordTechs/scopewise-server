@@ -183,6 +183,13 @@ export const envSchema = z
         STAFF_2FA_ENCRYPTION_KEY: z.string().min(32).optional(),
 
         /**
+         * Key for the one-way hash that replaces an email address in customer audit events, so a
+         * deleted account leaves no address behind. Required in production; changing it stops
+         * old hashes from matching new ones.
+         */
+        AUDIT_EMAIL_HASH_KEY: z.string().min(32).optional(),
+
+        /**
          * Whether staff without 2FA must enrol at sign-in (SA-25). Defaults on in production
          * and off elsewhere; staff who already enrolled are always asked for a code.
          */
@@ -234,6 +241,14 @@ export const envSchema = z
                 code: "custom",
                 path: ["STAFF_2FA_ENCRYPTION_KEY"],
                 message: "STAFF_2FA_ENCRYPTION_KEY is required in production",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && !data.AUDIT_EMAIL_HASH_KEY) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["AUDIT_EMAIL_HASH_KEY"],
+                message: "AUDIT_EMAIL_HASH_KEY is required in production",
             });
         }
 

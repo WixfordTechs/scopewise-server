@@ -100,3 +100,7 @@ Attackers considered: an anonymous client calling the API directly; a bot creati
 ## 5. Verification summary
 
 Customer tests at this commit: `user-auth-session`, `user-auth-flow` (21), `user-auth-password` (12), `user-auth-google` (9), `google-token-verifier` (8), `captcha` (5), `user-authorization-matrix` (32), `user-audit-read` (1). Run `pnpm test:db` and `pnpm verify`.
+
+## Audit and deletion (DS-05)
+
+Customer audit events never store an email address. A failed sign-in for an unknown or mistyped address keeps `actorEmailHash`, an HMAC-SHA-256 of the lower-cased address keyed by `AUDIT_EMAIL_HASH_KEY` (required in production). Support can hash an address to find its events; nobody can read an address back, so deleting an account leaves no address in the append-only log. Staff events keep the address, because staff are employees. Changing the key stops old hashes from matching new ones, so rotate it only deliberately. Events written before this change may still hold a plain address; they follow the 1-year retention (SA-23).

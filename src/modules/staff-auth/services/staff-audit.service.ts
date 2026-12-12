@@ -125,7 +125,9 @@ export class StaffAuditService {
             ? (people.get(row.actorId.toString()) ?? unknown(row.actorId))
             : row.actorEmail
               ? { id: null, name: null, email: row.actorEmail }
-              : null;
+              : row.actorEmailHash
+                ? { id: null, name: null, email: null }
+                : null;
 
         return {
             id: row._id.toString(),

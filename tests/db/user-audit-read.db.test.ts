@@ -99,7 +99,8 @@ describe("customer events in the admin audit log", () => {
         const success = items.find((i) => i.event === "user.login_succeeded");
         expect(success?.actor).toMatchObject({ name: "Audited Customer", email: customer.email });
         const failure = items.find((i) => i.event === "user.login_failed");
-        expect(failure?.actor?.email).toBe("ghost@example.com");
+        expect(failure?.actor?.email ?? null).toBeNull();
+        expect(JSON.stringify(failure)).not.toContain("ghost@example.com");
 
         const staffOnly = await request(app)
             .get("/api/v1/staff/audit?type=staff")

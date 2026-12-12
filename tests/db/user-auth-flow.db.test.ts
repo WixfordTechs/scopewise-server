@@ -3,6 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuditEvent } from "@shared/audit/audit.events.js";
 import { AuditEventModel } from "@shared/audit/audit.model.js";
+import { hashEmail } from "@shared/audit/audit.service.js";
 import { UserLoginAttemptModel } from "@modules/user-auth/models/user-login-attempt.model.js";
 import { UserRoleModel } from "@modules/user-auth/models/user-role.model.js";
 import { UserSessionModel } from "@modules/user-auth/models/user-session.model.js";
@@ -285,7 +286,7 @@ describe("sign-in", () => {
         expect((await post("/login", { email, password: strong })).status).toBe(429);
     });
 
-    it("audits success and failure, storing the typed email for a failure", async () => {
+    it("audits success and failure, keeping only a hash of the typed email for a failure", async () => {
         const { email } = await verified();
         await post("/login", { email, password: strong });
         const ghost = newEmail();
@@ -294,12 +295,14 @@ describe("sign-in", () => {
         expect(await auditEvents("user.login_succeeded")).not.toHaveLength(0);
         const failed = await AuditEventModel.findOne({
             event: "user.login_failed",
-            actorEmail: ghost,
+            actorEmailHash: hashEmail(ghost.toUpperCase()),
         })
             .lean()
             .exec();
         expect(failed?.metadata).toEqual({ reason: "unknown_account" });
+        expect(failed?.actorEmail).toBeUndefined();
         expect(JSON.stringify(failed)).not.toContain(strong);
+        expect(JSON.stringify(failed)).not.toContain(ghost);
     });
 });
 

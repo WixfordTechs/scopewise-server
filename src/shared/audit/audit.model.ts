@@ -12,6 +12,7 @@ export interface AuditEventDoc {
     event: AuditEvent;
     actorId?: Types.ObjectId;
     actorEmail?: string;
+    actorEmailHash?: string;
     targetType?: AuditTargetType;
     targetId?: Types.ObjectId;
     ip?: string;
@@ -28,6 +29,7 @@ const auditEventSchema = new Schema<AuditEventDoc>(
         event: { ...immutable(String), enum: audit_events, required: true },
         actorId: immutable(Schema.Types.ObjectId),
         actorEmail: immutable(String),
+        actorEmailHash: immutable(String),
         targetType: { ...immutable(String), enum: audit_target_types },
         targetId: immutable(Schema.Types.ObjectId),
         ip: immutable(String),
@@ -47,6 +49,7 @@ auditEventSchema.index({ createdAt: -1 });
 auditEventSchema.index({ event: 1, createdAt: -1 });
 auditEventSchema.index({ actorId: 1, createdAt: -1 });
 auditEventSchema.index({ targetId: 1, createdAt: -1 });
+auditEventSchema.index({ actorEmailHash: 1, createdAt: -1 }, { sparse: true });
 
 const append_only = (): never => {
     throw new Error("Audit events are append-only.");

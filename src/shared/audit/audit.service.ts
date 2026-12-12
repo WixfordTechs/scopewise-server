@@ -1,7 +1,10 @@
+import { createHmac } from "node:crypto";
 import { Types, type ClientSession } from "mongoose";
+import { env } from "@config/env.js";
 import { RequestContextStore } from "@middleware/request-context.middleware.js";
 import {
     audit_event_metadata,
+    categoryOf,
     type AuditEvent,
     type AuditTargetType,
 } from "@shared/audit/audit.events.js";
@@ -10,7 +13,7 @@ import { auditRepository, type AuditRepository } from "@shared/audit/audit.repos
 export interface AuditInput {
     readonly event: AuditEvent;
     readonly actorId?: string | Types.ObjectId;
-    /** Stored only when there is no actor (e.g. a failed sign-in), in plain text. */
+    /** Used only when there is no actor (a failed sign-in). Customer events store a keyed hash, staff events the address. */
     readonly actorEmail?: string;
     readonly targetType?: AuditTargetType;
     readonly targetId?: string | Types.ObjectId;
@@ -43,6 +46,14 @@ export const sanitizeMetadata = (
     return clean;
 };
 
+const dev_hash_key = "scopewise-development-audit-email-hash-key";
+
+/** Keyed, case-insensitive, one-way. Support can hash an address to find its events; nobody can read one back. */
+export const hashEmail = (email: string): string =>
+    createHmac("sha256", env.AUDIT_EMAIL_HASH_KEY ?? dev_hash_key)
+        .update(email.trim().toLowerCase())
+        .digest("hex");
+
 const toId = (id: string | Types.ObjectId): Types.ObjectId =>
     typeof id === "string" ? new Types.ObjectId(id) : id;
 
@@ -61,7 +72,11 @@ export class AuditService {
             {
                 event: input.event,
                 ...(hasActor && { actorId: toId(input.actorId) }),
-                ...(!hasActor && input.actorEmail && { actorEmail: input.actorEmail }),
+                ...(!hasActor &&
+                    input.actorEmail &&
+                    (categoryOf(input.event) === "customer"
+                        ? { actorEmailHash: hashEmail(input.actorEmail) }
+                        : { actorEmail: input.actorEmail })),
                 ...(input.targetType && { targetType: input.targetType }),
                 ...(input.targetId !== undefined && { targetId: toId(input.targetId) }),
                 ...(context?.client?.ip && { ip: context.client.ip }),
