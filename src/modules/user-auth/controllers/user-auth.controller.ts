@@ -6,6 +6,7 @@ import { userGoogleAuthService } from "@modules/user-auth/services/user-google-a
 import { userPasswordService } from "@modules/user-auth/services/user-password.service.js";
 import { userSessionService } from "@modules/user-auth/services/user-session.service.js";
 import { userProfileService } from "@modules/user-auth/services/user-profile.service.js";
+import { userDataService } from "@modules/user-auth/services/user-data.service.js";
 import { userAuthService } from "@modules/user-auth/services/user-auth.service.js";
 import type {
     AuthenticatedUser,
@@ -13,6 +14,8 @@ import type {
 } from "@modules/user-auth/types/user-auth.types.js";
 import {
     changePasswordSchema,
+    deleteAccountSchema,
+    exportDownloadSchema,
     forgotPasswordSchema,
     googleSignInSchema,
     loginSchema,
@@ -92,6 +95,29 @@ export class UserAuthController {
         ApiResponse.ok(res, await userProfileService.update(currentUser(req).id, input), {
             message: "Profile updated",
         });
+    };
+
+    public static requestDeletion = async (req: Request, res: Response): Promise<void> => {
+        const proof = deleteAccountSchema.parse(req.body);
+        ApiResponse.ok(res, await userDataService.requestDeletion(currentUser(req), proof), {
+            message:
+                "Your account will be deleted after the waiting period. Signing in cancels it.",
+        });
+    };
+
+    public static cancelDeletion = async (req: Request, res: Response): Promise<void> => {
+        await userDataService.cancelDeletion(currentUser(req).id);
+        ApiResponse.noContent(res);
+    };
+
+    public static requestExport = async (req: Request, res: Response): Promise<void> => {
+        await userDataService.requestExport(currentUser(req));
+        accepted(res, "If your account can be exported, a download link is on its way.");
+    };
+
+    public static downloadExport = async (req: Request, res: Response): Promise<void> => {
+        const { token } = exportDownloadSchema.parse(req.body);
+        ApiResponse.ok(res, await userDataService.download(currentUser(req), token));
     };
 
     public static logout = async (req: Request, res: Response): Promise<void> => {

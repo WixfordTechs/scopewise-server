@@ -3,11 +3,15 @@ import { logger } from "@utils/logger.js";
 import { mailer } from "@utils/mailer.js";
 import type { MailTransport } from "@modules/staff-auth/services/staff-mail.service.js";
 import {
+    export_link_ttl_ms,
     password_reset_ttl_ms,
     verification_code_ttl_ms,
 } from "@modules/user-auth/constants/user-auth.constants.js";
 import {
     renderAlreadyRegisteredEmail,
+    renderAccountErasedEmail,
+    renderDataExportEmail,
+    renderDeletionScheduledEmail,
     renderGoogleActivatedEmail,
     renderPasswordResetEmail,
     renderVerificationCodeEmail,
@@ -74,6 +78,48 @@ export class UserMailService {
                 name: params.name,
                 link,
                 expiresInMinutes: password_reset_ttl_ms / 60_000,
+            }),
+        );
+    }
+
+    public sendDeletionScheduled(params: {
+        readonly to: string;
+        readonly name: string;
+        readonly scheduledFor: Date;
+    }): Promise<boolean> {
+        return this.deliver(
+            params.to,
+            "deletion_scheduled",
+            renderDeletionScheduledEmail({
+                name: params.name,
+                date: params.scheduledFor.toISOString().slice(0, 10),
+            }),
+        );
+    }
+
+    public sendAccountErased(params: {
+        readonly to: string;
+        readonly name: string;
+    }): Promise<boolean> {
+        return this.deliver(params.to, "account_erased", renderAccountErasedEmail(params));
+    }
+
+    public sendDataExport(params: {
+        readonly to: string;
+        readonly name: string;
+        readonly token: string;
+    }): Promise<boolean> {
+        const url = new URL("/account/export", this.webAppUrl);
+        url.searchParams.set("token", params.token);
+        const link = url.toString();
+        if (this.logSecrets) logger.info({ to: params.to, link }, "data export link (development)");
+        return this.deliver(
+            params.to,
+            "data_export",
+            renderDataExportEmail({
+                name: params.name,
+                link,
+                expiresInHours: export_link_ttl_ms / 3_600_000,
             }),
         );
     }

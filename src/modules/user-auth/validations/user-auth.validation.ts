@@ -111,3 +111,15 @@ export const updateProfileSchema = z
     .refine((value) => Object.keys(value).length > 0, "Send at least one field to change.");
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+export const deleteAccountSchema = z
+    .object({
+        password: z.string().min(1).max(password_max_length).optional(),
+        idToken: z.string().min(20).max(4096).optional(),
+    })
+    .refine(
+        (value) => value.password !== undefined || value.idToken !== undefined,
+        "Confirm with your password or Google.",
+    );
+
+export const exportDownloadSchema = z.object({ token: z.string().trim().min(20).max(200) });

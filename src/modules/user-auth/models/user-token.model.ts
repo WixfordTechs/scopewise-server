@@ -1,6 +1,6 @@
 import { Schema, model, type Types } from "mongoose";
 
-export const user_token_purposes = ["password_reset"] as const;
+export const user_token_purposes = ["password_reset", "data_export"] as const;
 export type UserTokenPurpose = (typeof user_token_purposes)[number];
 
 export interface UserTokenDoc {

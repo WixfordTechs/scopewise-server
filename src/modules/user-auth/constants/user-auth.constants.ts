@@ -39,3 +39,11 @@ export const user_languages = ["en", "bn"] as const;
 export type UserLanguage = (typeof user_languages)[number];
 export const week_starts = ["sat", "sun", "mon"] as const;
 export type WeekStart = (typeof week_starts)[number];
+
+/** DS-03: an account is erased this long after the request unless the user signs in. */
+export const deletion_grace_ms = 14 * 86_400_000;
+export const export_link_ttl_ms = 24 * 3_600_000;
+export const export_request_cooldown_ms = 60_000;
+export const export_activity_limit = 500;
+export const account_ip_max_requests = 10;
+export const erasure_batch_size = 50;

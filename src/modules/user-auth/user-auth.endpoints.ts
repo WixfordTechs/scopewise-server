@@ -6,6 +6,8 @@ import {
 } from "@modules/user-auth/constants/user-auth.constants.js";
 import {
     changePasswordSchema,
+    deleteAccountSchema,
+    exportDownloadSchema,
     forgotPasswordSchema,
     googleSignInSchema,
     loginSchema,
@@ -213,6 +215,44 @@ export const user_endpoints: readonly UserEndpoint[] = [
         body: updateProfileSchema,
         success: { status: 200, description: "Updated profile", data: profileView },
         errors: [400, 401, 503],
+    },
+    {
+        method: "post",
+        path: "/account/deletion",
+        summary: "Schedule deletion of your account (14 days; signing in cancels it)",
+        access: session,
+        body: deleteAccountSchema,
+        success: {
+            status: 200,
+            description: "Deletion scheduled",
+            data: z.object({ scheduledFor: iso }),
+        },
+        errors: [400, 401, 403, 429, 503],
+    },
+    {
+        method: "delete",
+        path: "/account/deletion",
+        summary: "Cancel a pending account deletion",
+        access: session,
+        success: { status: 204, description: "No deletion is pending" },
+        errors: [401, 503],
+    },
+    {
+        method: "post",
+        path: "/account/export",
+        summary: "Email a one-time link to download your data",
+        access: session,
+        success: { status: 202, description: "Link sent" },
+        errors: [401, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/account/export/download",
+        summary: "Download your data with the emailed one-time token",
+        access: session,
+        body: exportDownloadSchema,
+        success: { status: 200, description: "Your data as JSON", data: z.looseObject({}) },
+        errors: [400, 401, 429, 503],
     },
     {
         method: "post",

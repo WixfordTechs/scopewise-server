@@ -126,3 +126,53 @@ export const renderGoogleActivatedEmail = (input: { readonly name: string }): Re
     ].join("\n");
     return { subject, html, text };
 };
+
+const button = (link: string, label: string): string =>
+    `<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td style="border-radius:8px;background:${palette.accent};"><a href="${escapeHtml(link)}" style="display:inline-block;padding:14px 28px;font-size:16px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">${escapeHtml(label)}</a></td></tr></table><p style="margin:20px 0 0;font-size:13px;line-height:20px;word-break:break-all;color:${palette.muted};">${escapeHtml(link)}</p>`;
+
+export const renderDeletionScheduledEmail = (input: {
+    readonly name: string;
+    readonly date: string;
+}): RenderedEmail => {
+    const subject = "Your ScopeWise account will be deleted";
+    const note =
+        "If you did not ask for this, sign in now to cancel it, and change your password with Forgot password.";
+    const message = `Hi ${input.name}, you asked us to delete your ScopeWise account. It will be erased on ${input.date}. Signing in before then cancels the deletion.`;
+    const html = frame(
+        "Account deletion scheduled",
+        "Sign in before the date to keep your account.",
+        paragraph(message),
+        note,
+    );
+    return { subject, html, text: [message, "", note].join("\n") };
+};
+
+export const renderAccountErasedEmail = (input: { readonly name: string }): RenderedEmail => {
+    const subject = "Your ScopeWise account was deleted";
+    const note = "This is the last email we will send to this address.";
+    const message = `Hi ${input.name}, as you asked, your ScopeWise account and personal details have been erased.`;
+    const html = frame(
+        "Your account was deleted",
+        "Your personal details have been erased.",
+        paragraph(message),
+        note,
+    );
+    return { subject, html, text: [message, "", note].join("\n") };
+};
+
+export const renderDataExportEmail = (input: {
+    readonly name: string;
+    readonly link: string;
+    readonly expiresInHours: number;
+}): RenderedEmail => {
+    const subject = "Your ScopeWise data download";
+    const note = `The link works once, for ${input.expiresInHours} hours, and only while you are signed in. If you did not ask for it, ignore this email.`;
+    const message = `Hi ${input.name}, your data is ready. Use the button below while signed in to download it.`;
+    const html = frame(
+        "Your data is ready",
+        "Download a copy of your ScopeWise data.",
+        `${paragraph(message)}${button(input.link, "Download my data")}`,
+        note,
+    );
+    return { subject, html, text: [message, "", input.link, "", note].join("\n") };
+};

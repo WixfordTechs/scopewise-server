@@ -3,6 +3,7 @@ import { ipKeyGenerator } from "express-rate-limit";
 import { createRateLimiter } from "@shared/rate-limit/rate-limiter.js";
 import { asyncHandler } from "@utils/async.handler.js";
 import {
+    account_ip_max_requests,
     forgot_ip_max_requests,
     ip_window_ms,
     login_ip_max_failures,
@@ -81,6 +82,29 @@ export const createUserAuthRouter = (): Router => {
     router.get("/me", authenticateUser(), UserAuthController.me);
     router.get("/profile", authenticateUser(), asyncHandler(UserAuthController.profile));
     router.patch("/profile", authenticateUser(), asyncHandler(UserAuthController.updateProfile));
+    router.post(
+        "/account/deletion",
+        authenticateUser(),
+        limiter("account", account_ip_max_requests),
+        asyncHandler(UserAuthController.requestDeletion),
+    );
+    router.delete(
+        "/account/deletion",
+        authenticateUser(),
+        asyncHandler(UserAuthController.cancelDeletion),
+    );
+    router.post(
+        "/account/export",
+        authenticateUser(),
+        limiter("account", account_ip_max_requests),
+        asyncHandler(UserAuthController.requestExport),
+    );
+    router.post(
+        "/account/export/download",
+        authenticateUser(),
+        limiter("account", account_ip_max_requests),
+        asyncHandler(UserAuthController.downloadExport),
+    );
     router.post("/logout", authenticateUser(), asyncHandler(UserAuthController.logout));
     router.post("/logout-all", authenticateUser(), asyncHandler(UserAuthController.logoutAll));
 

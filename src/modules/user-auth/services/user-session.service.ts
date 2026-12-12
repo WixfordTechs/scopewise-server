@@ -1,3 +1,7 @@
+import {
+    userDataService,
+    type UserDataService,
+} from "@modules/user-auth/services/user-data.service.js";
 import { Types } from "mongoose";
 import type { RepositoryOptions } from "@repositories/base.repository.js";
 import { UnauthorizedError } from "@shared/errors/app.error.js";
@@ -50,6 +54,7 @@ export class UserSessionService {
         private readonly sessions: UserSessionRepository = userSessionRepository,
         private readonly users: UserRepository = userRepository,
         private readonly roles: UserRoleRepository = userRoleRepository,
+        private readonly data: UserDataService = userDataService,
     ) {}
 
     /** `remember` picks 30 days; otherwise 12 hours and the BFF sets a browser-session cookie. */
@@ -74,6 +79,8 @@ export class UserSessionService {
             },
             options,
         );
+        // Signing in cancels a pending account deletion (DS-03).
+        await this.data.cancelOnSignIn(user._id, options);
         return { id: created._id.toString(), token, expiresAt, persistent: remember };
     }
 
