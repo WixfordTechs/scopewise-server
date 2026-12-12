@@ -1,0 +1,273 @@
+import { z } from "zod";
+import {
+    user_languages,
+    user_roles,
+    week_starts,
+} from "@modules/user-auth/constants/user-auth.constants.js";
+import {
+    changePasswordSchema,
+    deleteAccountSchema,
+    exportDownloadSchema,
+    forgotPasswordSchema,
+    googleSignInSchema,
+    loginSchema,
+    resendCodeSchema,
+    resetPasswordSchema,
+    signUpSchema,
+    updateProfileSchema,
+    verifyEmailSchema,
+} from "@modules/user-auth/validations/user-auth.validation.js";
+
+/** Who may call an endpoint. Every customer auth endpoint also requires the BFF key. */
+export type UserEndpointAccess = { readonly kind: "public" } | { readonly kind: "session" };
+
+export interface UserEndpoint {
+    readonly method: "get" | "post" | "patch" | "delete";
+    /** Relative to `/api/v1/auth`, OpenAPI style (`{param}`). */
+    readonly path: string;
+    readonly summary: string;
+    readonly access: UserEndpointAccess;
+    readonly body?: z.ZodType;
+    readonly success: {
+        readonly status: 200 | 202 | 204;
+        readonly data?: z.ZodType;
+        readonly description: string;
+    };
+    readonly errors: readonly (400 | 401 | 403 | 404 | 429 | 503)[];
+}
+
+const iso = z.iso.datetime();
+const role = z.enum(user_roles);
+
+const signedIn = z.object({
+    token: z.string(),
+    sessionExpiresAt: iso,
+    persistent: z.boolean(),
+    user: z.object({ id: z.string(), email: z.string(), name: z.string(), roles: z.array(role) }),
+});
+
+const googleResult = z.union([
+    signedIn.extend({ registrationRequired: z.literal(false) }),
+    z.object({ registrationRequired: z.literal(true), email: z.string(), name: z.string() }),
+]);
+
+const sessionView = z.object({
+    id: z.string(),
+    current: z.boolean(),
+    persistent: z.boolean(),
+    userAgent: z.string().nullable(),
+    createdAt: iso,
+    lastSeenAt: iso,
+    expiresAt: iso,
+});
+
+const profileView = z.object({
+    id: z.string(),
+    email: z.string(),
+    name: z.string(),
+    phone: z.string().nullable(),
+    roles: z.array(role),
+    hasPassword: z.boolean(),
+    hasGoogle: z.boolean(),
+    createdAt: iso,
+    deletionScheduledAt: iso.nullable(),
+    preferences: z.object({
+        language: z.enum(user_languages),
+        outputLanguage: z.enum(user_languages),
+        timezone: z.string(),
+        weekStart: z.enum(week_starts),
+        notifications: z.object({ productUpdates: z.boolean(), marketing: z.boolean() }),
+    }),
+});
+
+const open: UserEndpointAccess = { kind: "public" };
+const session: UserEndpointAccess = { kind: "session" };
+
+export const user_endpoints: readonly UserEndpoint[] = [
+    {
+        method: "post",
+        path: "/signup",
+        summary: "Create an account and email a verification code",
+        access: open,
+        body: signUpSchema,
+        success: {
+            status: 202,
+            description: "Always the same answer, whether or not the email is already registered",
+        },
+        errors: [400, 401, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/verify-email",
+        summary: "Verify the emailed code and sign in",
+        access: open,
+        body: verifyEmailSchema,
+        success: { status: 200, description: "Email verified and signed in", data: signedIn },
+        errors: [400, 401, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/verify-email/resend",
+        summary: "Send a new verification code",
+        access: open,
+        body: resendCodeSchema,
+        success: { status: 202, description: "Same answer for every email" },
+        errors: [400, 401, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/login",
+        summary: "Sign in with email and password",
+        access: open,
+        body: loginSchema,
+        success: { status: 200, description: "Signed in", data: signedIn },
+        errors: [400, 401, 403, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/google",
+        summary: "Sign in or register with a Google ID token",
+        access: open,
+        body: googleSignInSchema,
+        success: {
+            status: 200,
+            description: "Signed in, or `registrationRequired` when a role and terms are needed",
+            data: googleResult,
+        },
+        errors: [400, 401, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/password/forgot",
+        summary: "Email a password reset link",
+        access: open,
+        body: forgotPasswordSchema,
+        success: { status: 202, description: "Same answer for every email" },
+        errors: [400, 401, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/password/reset",
+        summary: "Set a new password with a reset link token",
+        access: open,
+        body: resetPasswordSchema,
+        success: { status: 200, description: "Password updated; every device signed out" },
+        errors: [400, 401, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/password/change",
+        summary: "Change your password",
+        access: session,
+        body: changePasswordSchema,
+        success: { status: 200, description: "Password updated; other devices signed out" },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/sessions",
+        summary: "Your active sessions",
+        access: session,
+        success: { status: 200, description: "Sessions", data: z.array(sessionView) },
+        errors: [401, 503],
+    },
+    {
+        method: "delete",
+        path: "/sessions/{sessionId}",
+        summary: "End one of your sessions",
+        access: session,
+        success: { status: 204, description: "Session ended" },
+        errors: [400, 401, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/me",
+        summary: "Current customer and session expiry",
+        access: session,
+        success: {
+            status: 200,
+            description: "Current profile",
+            data: z.object({
+                id: z.string(),
+                email: z.string(),
+                name: z.string(),
+                roles: z.array(role),
+                persistent: z.boolean(),
+                sessionExpiresAt: iso,
+                idleExpiresAt: iso,
+            }),
+        },
+        errors: [401, 503],
+    },
+    {
+        method: "get",
+        path: "/profile",
+        summary: "Your profile and preferences",
+        access: session,
+        success: { status: 200, description: "Profile", data: profileView },
+        errors: [401, 503],
+    },
+    {
+        method: "patch",
+        path: "/profile",
+        summary: "Change your name, phone or preferences (only the fields you send)",
+        access: session,
+        body: updateProfileSchema,
+        success: { status: 200, description: "Updated profile", data: profileView },
+        errors: [400, 401, 503],
+    },
+    {
+        method: "post",
+        path: "/account/deletion",
+        summary: "Schedule deletion of your account (14 days; signing in cancels it)",
+        access: session,
+        body: deleteAccountSchema,
+        success: {
+            status: 200,
+            description: "Deletion scheduled",
+            data: z.object({ scheduledFor: iso }),
+        },
+        errors: [400, 401, 403, 429, 503],
+    },
+    {
+        method: "delete",
+        path: "/account/deletion",
+        summary: "Cancel a pending account deletion",
+        access: session,
+        success: { status: 204, description: "No deletion is pending" },
+        errors: [401, 503],
+    },
+    {
+        method: "post",
+        path: "/account/export",
+        summary: "Email a one-time link to download your data",
+        access: session,
+        success: { status: 202, description: "Link sent" },
+        errors: [401, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/account/export/download",
+        summary: "Download your data with the emailed one-time token",
+        access: session,
+        body: exportDownloadSchema,
+        success: { status: 200, description: "Your data as JSON", data: z.looseObject({}) },
+        errors: [400, 401, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/logout",
+        summary: "End the current session",
+        access: session,
+        success: { status: 204, description: "Signed out" },
+        errors: [401, 503],
+    },
+    {
+        method: "post",
+        path: "/logout-all",
+        summary: "End every session",
+        access: session,
+        success: { status: 204, description: "Signed out everywhere" },
+        errors: [401, 503],
+    },
+];

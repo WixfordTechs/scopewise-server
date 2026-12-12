@@ -27,6 +27,9 @@ export class MetricsRegistry {
     public readonly httpRequestDuration: Histogram<"method" | "route" | "status_code">;
     public readonly httpRequestsInFlight: Gauge<"method">;
     public readonly processUptime: Gauge<"service">;
+    public readonly jobRunsTotal: Counter<"job" | "status">;
+    public readonly jobDuration: Histogram<"job">;
+    public readonly jobLastSuccess: Gauge<"job">;
 
     private constructor() {
         this.registry.setDefaultLabels({ service: service_name });
@@ -52,6 +55,28 @@ export class MetricsRegistry {
             labelNames: ["method", "route", "status_code"] as const,
             // Tuned for an API: 5ms … 10s.
             buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
+            registers: [this.registry],
+        });
+
+        this.jobRunsTotal = new Counter({
+            name: "job_runs_total",
+            help: "Background job runs by outcome.",
+            labelNames: ["job", "status"] as const,
+            registers: [this.registry],
+        });
+
+        this.jobDuration = new Histogram({
+            name: "job_duration_seconds",
+            help: "Background job run duration in seconds.",
+            labelNames: ["job"] as const,
+            buckets: [0.1, 0.5, 1, 5, 15, 60, 300, 900],
+            registers: [this.registry],
+        });
+
+        this.jobLastSuccess = new Gauge({
+            name: "job_last_success_timestamp_seconds",
+            help: "Unix time of the last successful run of a background job.",
+            labelNames: ["job"] as const,
             registers: [this.registry],
         });
 

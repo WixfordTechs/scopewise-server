@@ -1,0 +1,55 @@
+/** Event name → the only metadata keys that may be stored for it (AUDIT-05). */
+export const audit_event_metadata = {
+    "staff.login_succeeded": ["sessionId", "method"],
+    "staff.login_failed": ["reason"],
+    "staff.two_factor_enabled": [],
+    "staff.two_factor_failed": ["reason"],
+    "staff.two_factor_recovery_used": ["remaining"],
+    "staff.two_factor_reset": ["revokedSessions"],
+    "staff.logout": ["sessionId"],
+    "staff.logout_all_devices": ["revokedSessions"],
+    "staff.session_revoked": ["sessionId"],
+    "staff.invite_sent": ["role"],
+    "staff.invite_resent": ["role"],
+    "staff.invite_expired": ["role"],
+    "staff.invite_accepted": ["role"],
+    "staff.password_reset_requested": [],
+    "staff.password_reset_completed": ["revokedSessions"],
+    "staff.role_changed": ["changedFields", "fromRole", "toRole", "revokedSessions"],
+    "staff.suspended": ["changedFields", "fromStatus", "toStatus", "revokedSessions"],
+    "staff.reactivated": ["changedFields", "fromStatus", "toStatus"],
+    "user.signed_up": ["role", "method"],
+    "user.email_verified": ["sessionId"],
+    "user.login_succeeded": ["sessionId", "remember", "method"],
+    "user.google_linked": [],
+    "user.google_linked_and_activated": ["role"],
+    "user.login_failed": ["reason"],
+    "user.logout": ["sessionId"],
+    "user.logout_all_devices": ["revokedSessions"],
+    "user.password_reset_requested": [],
+    "user.password_reset_completed": ["revokedSessions"],
+    "user.password_changed": ["revokedSessions"],
+    "user.session_revoked": ["sessionId"],
+    "user.profile_updated": ["fields"],
+    "user.deletion_requested": ["method"],
+    "user.deletion_cancelled": ["reason"],
+    "user.account_erased": [],
+    "user.export_requested": [],
+    "user.export_downloaded": [],
+} as const satisfies Record<string, readonly string[]>;
+
+export type AuditEvent = keyof typeof audit_event_metadata;
+
+export const audit_events = Object.keys(audit_event_metadata) as AuditEvent[];
+
+export const audit_categories = ["staff", "customer"] as const;
+export type AuditCategory = (typeof audit_categories)[number];
+
+export const categoryOf = (event: AuditEvent): AuditCategory =>
+    event.startsWith("user.") ? "customer" : "staff";
+
+export const eventsInCategory = (category: AuditCategory): AuditEvent[] =>
+    audit_events.filter((event) => categoryOf(event) === category);
+
+export const audit_target_types = ["staff", "user"] as const;
+export type AuditTargetType = (typeof audit_target_types)[number];

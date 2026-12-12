@@ -51,11 +51,18 @@
     "test:coverage": "vitest run --coverage",
     "typecheck:test": "tsc --noEmit -p tsconfig.test.json",
     "openapi:generate": "tsx scripts/generate-openapi.ts",
+    "seed:staff": "node --env-file-if-exists=.env --import tsx scripts/seed-staff.ts",
+    "indexes:check": "node --env-file-if-exists=.env --import tsx scripts/sync-indexes.ts",
+    "indexes:sync": "node --env-file-if-exists=.env --import tsx scripts/sync-indexes.ts --apply",
+    "db:provision-roles": "node --env-file-if-exists=.env --import tsx scripts/provision-db-roles.ts",
+    "audit:verify-role": "node --env-file-if-exists=.env --import tsx scripts/verify-audit-role.ts",
+    "reset:staff-2fa": "node --env-file-if-exists=.env --import tsx scripts/reset-staff-2fa.ts",
     "check:types": "node scripts/check-types.mjs",
     "smoke:health": "node scripts/smoke-health.mjs"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
+    "@node-rs/argon2": "^2.2.2",
     "cloudinary": "^2.11.0",
     "compression": "^1.8.2",
     "cors": "^2.8.6",

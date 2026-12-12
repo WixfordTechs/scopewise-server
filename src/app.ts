@@ -1,8 +1,8 @@
+import { proxyHint } from "@shared/http/proxy-hint.middleware.js";
 import compression from "compression";
 import cors from "cors";
 import type { CorsOptions } from "cors";
-import express, { type Express, type Request, type RequestHandler, type Response } from "express";
-import rateLimit from "express-rate-limit";
+import express, { type Express, type RequestHandler } from "express";
 import helmet from "helmet";
 import { env } from "@config/env.js";
 import { ErrorMiddleware } from "@middleware/error.middleware.js";
@@ -13,7 +13,7 @@ import { RequestContextMiddleware } from "@middleware/request-context.middleware
 import { RequestTimeoutMiddleware } from "@middleware/request-timeout.middleware.js";
 import { createDocsRouter, isDocsEnabled } from "@routes/docs.routes.js";
 import { apiRouter } from "@routes/index.js";
-import { TooManyRequestsError } from "@shared/errors/app.error.js";
+import { createRateLimiter, isHealthRequest } from "@shared/rate-limit/rate-limiter.js";
 
 /**
  * Builds the Express application with a deliberately ordered middleware stack:
@@ -44,6 +44,7 @@ export class AppFactory {
 
         app.disable("x-powered-by");
         app.set("trust proxy", env.TRUST_PROXY);
+        if (env.isProduction) app.use(proxyHint(env.TRUST_PROXY));
 
         // 1. Request context (must precede logging and error handling).
         app.use(RequestContextMiddleware.handle());
@@ -118,16 +119,11 @@ export class AppFactory {
     }
 
     private static rateLimiter(): RequestHandler {
-        return rateLimit({
+        return createRateLimiter({
+            name: "global",
             windowMs: env.RATE_LIMIT_WINDOW_MS,
             limit: env.RATE_LIMIT_MAX,
-            standardHeaders: "draft-8",
-            legacyHeaders: false,
-            // Health checks must never be throttled.
-            skip: (req: Request) => req.path.startsWith("/health"),
-            handler: (_req: Request, _res: Response, next) => {
-                next(new TooManyRequestsError());
-            },
+            skip: isHealthRequest,
         });
     }
 }

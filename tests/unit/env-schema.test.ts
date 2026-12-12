@@ -125,3 +125,86 @@ describe("envSchema basics", () => {
         expect(parsed.REQUEST_TIMEOUT_MS).toBe(15_000);
     });
 });
+
+describe("envSchema customer auth", () => {
+    const production = {
+        ...base,
+        NODE_ENV: "production",
+        STAFF_ALLOWED_EMAIL_DOMAINS: "scopewise.app",
+        STAFF_BFF_SECRET: "x".repeat(32),
+        USER_BFF_SECRET: "y".repeat(32),
+        STAFF_2FA_ENCRYPTION_KEY: "k".repeat(32),
+        AUDIT_EMAIL_HASH_KEY: "h".repeat(32),
+    };
+
+    it("does not need Turnstile outside production", () => {
+        expect(envSchema.safeParse(base).success).toBe(true);
+    });
+
+    it("requires the Turnstile secret in production", () => {
+        const result = envSchema.safeParse(production);
+        expect(result.success).toBe(false);
+        if (!result.success) {
+            expect(result.error.issues.map((issue) => issue.message)).toContain(
+                "TURNSTILE_SECRET_KEY is required in production",
+            );
+        }
+        expect(envSchema.safeParse({ ...production, TURNSTILE_SECRET_KEY: "secret" }).success).toBe(
+            true,
+        );
+    });
+});
+
+describe("envSchema staff two-factor", () => {
+    const production = {
+        ...base,
+        NODE_ENV: "production",
+        STAFF_BFF_SECRET: "x".repeat(32),
+        USER_BFF_SECRET: "y".repeat(32),
+        TURNSTILE_SECRET_KEY: "secret",
+        STAFF_ALLOWED_EMAIL_DOMAINS: "example.com",
+    };
+    const messages = (input: object) => {
+        const result = envSchema.safeParse(input);
+        return result.success ? [] : result.error.issues.map((issue) => issue.message);
+    };
+
+    it("needs an audit email hash key in production", () => {
+        const full = {
+            ...production,
+            STAFF_2FA_ENCRYPTION_KEY: "k".repeat(32),
+            AUDIT_EMAIL_HASH_KEY: "h".repeat(32),
+        };
+        expect(messages(full)).toEqual([]);
+        expect(messages({ ...full, AUDIT_EMAIL_HASH_KEY: undefined })).toContain(
+            "AUDIT_EMAIL_HASH_KEY is required in production",
+        );
+        expect(messages({ ...full, AUDIT_EMAIL_HASH_KEY: "short" })).not.toEqual([]);
+    });
+
+    it("needs an encryption key in production", () => {
+        expect(messages(production)).toContain(
+            "STAFF_2FA_ENCRYPTION_KEY is required in production",
+        );
+        expect(
+            messages({
+                ...production,
+                STAFF_2FA_ENCRYPTION_KEY: "k".repeat(32),
+                AUDIT_EMAIL_HASH_KEY: "h".repeat(32),
+            }),
+        ).toEqual([]);
+    });
+
+    it("cannot be switched off in production, and is optional elsewhere", () => {
+        const withKey = {
+            ...production,
+            STAFF_2FA_ENCRYPTION_KEY: "k".repeat(32),
+            AUDIT_EMAIL_HASH_KEY: "h".repeat(32),
+        };
+        expect(messages({ ...withKey, STAFF_2FA_REQUIRED: "false" })).toContain(
+            "STAFF_2FA_REQUIRED cannot be false in production",
+        );
+        expect(messages({ ...withKey, STAFF_2FA_REQUIRED: "true" })).toEqual([]);
+        expect(envSchema.safeParse({ ...base, STAFF_2FA_REQUIRED: "" }).success).toBe(true);
+    });
+});

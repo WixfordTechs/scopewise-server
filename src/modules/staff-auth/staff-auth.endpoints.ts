@@ -1,0 +1,392 @@
+import { z } from "zod";
+import {
+    idle_timeout_options_minutes,
+    staff_permissions,
+    staff_roles,
+    staff_statuses,
+    type StaffPermission,
+} from "@modules/staff-auth/constants/staff-auth.constants.js";
+import { audit_categories, audit_events } from "@shared/audit/audit.events.js";
+import { auditQuerySchema } from "@modules/staff-auth/validations/staff-audit.validation.js";
+import {
+    loginSchema,
+    twoFactorCodeSchema,
+    twoFactorStartSchema,
+} from "@modules/staff-auth/validations/staff-auth.validation.js";
+import {
+    changeRoleSchema,
+    preferencesSchema,
+} from "@modules/staff-auth/validations/staff-management.validation.js";
+import {
+    acceptInvitationSchema,
+    forgotPasswordSchema,
+    inspectInvitationSchema,
+    inviteStaffSchema,
+    resetPasswordSchema,
+} from "@modules/staff-auth/validations/staff-token.validation.js";
+
+/** Who may call an endpoint. Every staff endpoint also requires the BFF key. */
+export type EndpointAccess =
+    | { readonly kind: "public" }
+    | { readonly kind: "session" }
+    | { readonly kind: "permission"; readonly permission: StaffPermission };
+
+export interface StaffEndpoint {
+    readonly method: "get" | "post" | "patch" | "delete";
+    /** Relative to `/api/v1/staff`, OpenAPI style (`{param}`). */
+    readonly path: string;
+    readonly tag: "Staff auth" | "Staff management" | "Audit log";
+    readonly summary: string;
+    readonly access: EndpointAccess;
+    readonly body?: z.ZodType;
+    readonly query?: z.ZodObject;
+    readonly success: {
+        readonly status: 200 | 201 | 202 | 204;
+        readonly data?: z.ZodType;
+        readonly description: string;
+    };
+    readonly errors: readonly (400 | 401 | 403 | 404 | 409 | 429 | 503)[];
+}
+
+const iso = z.iso.datetime();
+const role = z.enum(staff_roles);
+const permission = z.enum(staff_permissions);
+
+const profile = z.object({
+    id: z.string(),
+    email: z.string(),
+    name: z.string().nullable(),
+    role,
+    permissions: z.array(permission),
+    sessionIdleMinutes: z.literal([...idle_timeout_options_minutes]),
+    twoFactorEnabled: z.boolean(),
+});
+
+const signedIn = z.object({ token: z.string(), sessionExpiresAt: iso, staff: profile });
+
+const twoFactorChallenge = z.object({
+    twoFactorRequired: z.literal(true),
+    mode: z.enum(["verify", "enroll"]),
+    challengeToken: z.string(),
+});
+
+const member = z.object({
+    id: z.string(),
+    email: z.string(),
+    name: z.string().nullable(),
+    role,
+    status: z.enum(staff_statuses),
+    twoFactorEnabled: z.boolean(),
+    lastLoginAt: iso.nullable(),
+    lastActiveAt: iso.nullable(),
+    createdAt: iso,
+});
+
+const invitation = z.object({
+    id: z.string(),
+    email: z.string(),
+    role,
+    status: z.enum(staff_statuses),
+    emailDelivered: z.boolean(),
+});
+
+const activeSession = z.object({
+    id: z.string(),
+    staffId: z.string(),
+    staffName: z.string().nullable(),
+    staffEmail: z.string(),
+    userAgent: z.string().nullable(),
+    createdAt: iso,
+    lastSeenAt: iso,
+    current: z.boolean(),
+});
+
+const auditPerson = z.object({
+    id: z.string().nullable(),
+    name: z.string().nullable(),
+    email: z.string().nullable(),
+});
+
+const auditEntry = z.object({
+    id: z.string(),
+    at: iso,
+    event: z.enum(audit_events),
+    category: z.enum(audit_categories),
+    actor: auditPerson.nullable(),
+    target: auditPerson.extend({ type: z.string() }).nullable(),
+    ip: z.string().nullable(),
+    userAgent: z.string().nullable(),
+    requestId: z.string().nullable(),
+    metadata: z.record(z.string(), z.unknown()),
+});
+
+const need = (p: StaffPermission): EndpointAccess => ({ kind: "permission", permission: p });
+const session: EndpointAccess = { kind: "session" };
+const open: EndpointAccess = { kind: "public" };
+
+export const staff_endpoints: readonly StaffEndpoint[] = [
+    {
+        method: "post",
+        path: "/auth/login",
+        tag: "Staff auth",
+        summary: "Sign in with email and password",
+        access: open,
+        body: loginSchema,
+        success: {
+            status: 200,
+            description:
+                "Signed in (the BFF stores the token in its session cookie), or a second step is required first",
+            data: z.union([signedIn, twoFactorChallenge]),
+        },
+        errors: [400, 401, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/auth/2fa/enroll/start",
+        tag: "Staff auth",
+        summary: "Get the authenticator secret for first-time two-factor setup",
+        access: open,
+        body: twoFactorStartSchema,
+        success: {
+            status: 200,
+            description: "Secret and otpauth link to add to an authenticator app",
+            data: z.object({ secret: z.string(), otpauthUrl: z.string() }),
+        },
+        errors: [400, 401, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/auth/2fa/enroll/confirm",
+        tag: "Staff auth",
+        summary: "Confirm the first code, turn on two-factor and sign in",
+        access: open,
+        body: twoFactorCodeSchema,
+        success: {
+            status: 200,
+            description: "Signed in; the recovery codes are shown once and never again",
+            data: signedIn.extend({ recoveryCodes: z.array(z.string()) }),
+        },
+        errors: [400, 401, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/auth/2fa/verify",
+        tag: "Staff auth",
+        summary: "Finish sign-in with an authenticator or recovery code",
+        access: open,
+        body: twoFactorCodeSchema,
+        success: { status: 200, description: "Signed in", data: signedIn },
+        errors: [400, 401, 429, 503],
+    },
+    {
+        method: "get",
+        path: "/auth/me",
+        tag: "Staff auth",
+        summary: "Current staff member and session expiry",
+        access: session,
+        success: {
+            status: 200,
+            description: "Current profile",
+            data: profile.extend({ sessionExpiresAt: iso, idleExpiresAt: iso }),
+        },
+        errors: [401, 503],
+    },
+    {
+        method: "patch",
+        path: "/auth/me/preferences",
+        tag: "Staff auth",
+        summary: "Set your own idle timeout",
+        access: session,
+        body: preferencesSchema,
+        success: {
+            status: 200,
+            description: "Saved",
+            data: z.object({ sessionIdleMinutes: z.number() }),
+        },
+        errors: [400, 401, 503],
+    },
+    {
+        method: "post",
+        path: "/auth/logout",
+        tag: "Staff auth",
+        summary: "End the current session",
+        access: session,
+        success: { status: 204, description: "Session ended" },
+        errors: [401, 503],
+    },
+    {
+        method: "post",
+        path: "/auth/logout-all",
+        tag: "Staff auth",
+        summary: "End every session of the current staff member",
+        access: session,
+        success: { status: 204, description: "All sessions ended" },
+        errors: [401, 503],
+    },
+    {
+        method: "post",
+        path: "/auth/invitations",
+        tag: "Staff auth",
+        summary: "Invite a staff member by email",
+        access: need("staff"),
+        body: inviteStaffSchema,
+        success: { status: 201, description: "Invitation created", data: invitation },
+        errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/auth/invitations/{staffId}/resend",
+        tag: "Staff auth",
+        summary: "Resend a pending invitation (invalidates the previous link)",
+        access: need("staff"),
+        success: { status: 200, description: "Invitation resent", data: invitation },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/auth/invitations/inspect",
+        tag: "Staff auth",
+        summary: "Show who an invitation link is for",
+        access: open,
+        body: inspectInvitationSchema,
+        success: {
+            status: 200,
+            description: "Invitation is valid",
+            data: z.object({ email: z.string(), role }),
+        },
+        errors: [400, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/auth/invitations/accept",
+        tag: "Staff auth",
+        summary: "Accept an invitation by choosing a name and password",
+        access: open,
+        body: acceptInvitationSchema,
+        success: {
+            status: 200,
+            description: "Account activated",
+            data: z.object({ email: z.string() }),
+        },
+        errors: [400, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/auth/password/forgot",
+        tag: "Staff auth",
+        summary: "Request a password-reset email",
+        access: open,
+        body: forgotPasswordSchema,
+        success: {
+            status: 202,
+            description: "Always the same answer, whether or not the email exists",
+        },
+        errors: [400, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/auth/password/reset",
+        tag: "Staff auth",
+        summary: "Set a new password from a reset link",
+        access: open,
+        body: resetPasswordSchema,
+        success: { status: 200, description: "Password updated; all sessions ended" },
+        errors: [400, 429, 503],
+    },
+    {
+        method: "get",
+        path: "/members",
+        tag: "Staff management",
+        summary: "List staff members",
+        access: need("staff"),
+        success: { status: 200, description: "Members", data: z.array(member) },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/permissions",
+        tag: "Staff management",
+        summary: "Read-only role to permission matrix",
+        access: need("staff"),
+        success: {
+            status: 200,
+            description: "Fixed matrix",
+            data: z.object({
+                editable: z.literal(false),
+                roles: z.array(role),
+                permissions: z.array(permission),
+                matrix: z.record(z.string(), z.array(permission)),
+            }),
+        },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "patch",
+        path: "/members/{staffId}/role",
+        tag: "Staff management",
+        summary: "Change a member's role (ends their sessions)",
+        access: need("staff"),
+        body: changeRoleSchema,
+        success: { status: 200, description: "Role updated", data: member },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/members/{staffId}/suspend",
+        tag: "Staff management",
+        summary: "Suspend a member (ends their sessions at once)",
+        access: need("staff"),
+        success: { status: 200, description: "Account suspended", data: member },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/members/{staffId}/2fa/reset",
+        tag: "Staff management",
+        summary: "Reset a member's two-factor setup (they enrol again at next sign-in)",
+        access: need("staff"),
+        success: { status: 200, description: "Two-factor reset", data: member },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/members/{staffId}/reactivate",
+        tag: "Staff management",
+        summary: "Reactivate a suspended member",
+        access: need("staff"),
+        success: { status: 200, description: "Account reactivated", data: member },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "get",
+        path: "/sessions",
+        tag: "Staff management",
+        summary: "List live staff sessions",
+        access: need("staff"),
+        success: { status: 200, description: "Sessions", data: z.array(activeSession) },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/audit",
+        tag: "Audit log",
+        summary: "Read audit events, newest first (admin only)",
+        access: need("audit"),
+        query: auditQuerySchema,
+        success: {
+            status: 200,
+            description: "A page of events; `meta.cursor` fetches the next page",
+            data: z.array(auditEntry),
+        },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "delete",
+        path: "/sessions/{sessionId}",
+        tag: "Staff management",
+        summary: "End another session",
+        access: need("staff"),
+        success: { status: 204, description: "Session ended" },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+];

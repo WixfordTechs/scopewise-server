@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isIP } from "node:net";
 import { EnvPrimitives } from "@config/env/primitives.js";
 
 /** True when some, but not all, of a required-together group is present. */
@@ -6,6 +7,37 @@ const isPartiallySet = (values: readonly unknown[]): boolean => {
     const present = values.filter(Boolean).length;
     return present !== 0 && present !== values.length;
 };
+
+const proxy_names = ["loopback", "linklocal", "uniquelocal"];
+
+const isProxyEntry = (entry: string): boolean => {
+    if (proxy_names.includes(entry)) return true;
+    const [address, prefix, ...rest] = entry.split("/");
+    if (rest.length > 0 || !address) return false;
+    const version = isIP(address);
+    if (version === 0) return false;
+    if (prefix === undefined) return true;
+    const bits = Number(prefix);
+    return /^\d+$/.test(prefix) && bits <= (version === 4 ? 32 : 128);
+};
+
+/**
+ * A hop count (`1`) or a list of trusted proxies (`loopback, 10.0.0.0/8`). The list form is the
+ * safer choice when the number of hops can change, such as behind a CDN and a load balancer.
+ */
+const trustProxy = z.preprocess(
+    (raw) => (raw === undefined || raw === "" ? 0 : raw),
+    z.union([
+        z.coerce.number().int().min(0),
+        z
+            .string()
+            .trim()
+            .refine(
+                (value) => value.split(",").every((entry) => isProxyEntry(entry.trim())),
+                "must be a number of hops or a list of IPs, CIDR ranges, loopback, linklocal, uniquelocal",
+            ),
+    ]),
+);
 
 /**
  * The complete, validated contract for process configuration.
@@ -44,11 +76,27 @@ export const envSchema = z
         RATE_LIMIT_WINDOW_MS: EnvPrimitives.duration(60_000),
         RATE_LIMIT_MAX: EnvPrimitives.integer(120, { min: 1 }),
 
+        /** Backing store for per-route limiters; use `mongo` when running several instances. */
+        RATE_LIMIT_STORE: z.enum(["memory", "mongo"]).default("memory"),
+
         /** Max JSON body size, e.g. `1mb`. */
         BODY_LIMIT: z.string().trim().min(1).default("1mb"),
 
-        /** Trust N reverse proxies (needed for correct client IPs behind a LB). */
-        TRUST_PROXY: EnvPrimitives.integer(0, { min: 0 }),
+        /**
+         * Refuse to start when a declared index is missing (default on in production, where
+         * indexes are a deploy step). Unique indexes carry data rules, so a gap is not safe.
+         */
+        INDEX_CHECK_ON_START: EnvPrimitives.boolean(
+            (process.env.NODE_ENV ?? "development") === "production",
+        ),
+
+        /**
+         * Which proxies in front of the API are trusted to report the client address
+         * (`X-Forwarded-For`): a number of hops, or a list such as `loopback, 10.0.0.0/8`.
+         * `0` means connected directly. A wrong value either puts every visitor behind one
+         * IP or lets visitors choose their own, so see docs/hosting-and-proxies.md.
+         */
+        TRUST_PROXY: trustProxy,
 
         /**
          * Expose `/metrics` and `/docs`. Both reveal internal structure.
@@ -111,8 +159,123 @@ export const envSchema = z
          * read.
          */
         FIREBASE_PRIVATE_KEY: z.string().min(1).optional(),
+
+        /**
+         * Email domains staff may be invited with (comma-separated, e.g.
+         * `scopewise.app`, `@gmail.com`, or `*` for any). Required in production;
+         * any domain is accepted elsewhere.
+         */
+        STAFF_ALLOWED_EMAIL_DOMAINS: EnvPrimitives.stringList([]),
+
+        /** Admin app base URL used to build invite and reset links. */
+        ADMIN_APP_URL: z.string().trim().url().default("http://localhost:5015"),
+
+        /**
+         * Shared secret the admin BFF sends on every staff API call. Required in
+         * production; when unset elsewhere the staff routes refuse all requests.
+         */
+        STAFF_BFF_SECRET: z.string().min(32).optional(),
+
+        /**
+         * Key that encrypts staff TOTP secrets at rest (SA-27). Required in production;
+         * development and tests fall back to a fixed key.
+         */
+        STAFF_2FA_ENCRYPTION_KEY: z.string().min(32).optional(),
+
+        /**
+         * Key for the one-way hash that replaces an email address in customer audit events, so a
+         * deleted account leaves no address behind. Required in production; changing it stops
+         * old hashes from matching new ones.
+         */
+        AUDIT_EMAIL_HASH_KEY: z.string().min(32).optional(),
+
+        /**
+         * Whether staff without 2FA must enrol at sign-in (SA-25). Defaults on in production
+         * and off elsewhere; staff who already enrolled are always asked for a code.
+         */
+        STAFF_2FA_REQUIRED: z.preprocess(
+            (v) => (v === "" ? undefined : v),
+            z.stringbool().optional(),
+        ),
+
+        /** Google OAuth client id. Google sign-in answers 503 until it is set. */
+        GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
+
+        /** Customer web app base URL used to build password-reset links. */
+        WEB_APP_URL: z.string().trim().url().default("http://localhost:5014"),
+
+        /**
+         * Shared secret the web BFF sends on every customer auth call. Required in
+         * production; when unset elsewhere the customer routes refuse all requests.
+         */
+        USER_BFF_SECRET: z.string().min(32).optional(),
+
+        /**
+         * Cloudflare Turnstile secret for public customer sign-up (UA-09). Checks are
+         * skipped outside production and required in production.
+         */
+        TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
+
+        /** Password for the dev/test staff seed. Never read outside the seed command. */
+        SEED_STAFF_PASSWORD: z.string().min(1).optional(),
     })
     .superRefine((data, ctx) => {
+        if (data.NODE_ENV === "production" && data.STAFF_ALLOWED_EMAIL_DOMAINS.length === 0) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["STAFF_ALLOWED_EMAIL_DOMAINS"],
+                message: "STAFF_ALLOWED_EMAIL_DOMAINS is required in production",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && !data.STAFF_BFF_SECRET) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["STAFF_BFF_SECRET"],
+                message: "STAFF_BFF_SECRET is required in production",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && !data.STAFF_2FA_ENCRYPTION_KEY) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["STAFF_2FA_ENCRYPTION_KEY"],
+                message: "STAFF_2FA_ENCRYPTION_KEY is required in production",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && !data.AUDIT_EMAIL_HASH_KEY) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["AUDIT_EMAIL_HASH_KEY"],
+                message: "AUDIT_EMAIL_HASH_KEY is required in production",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && data.STAFF_2FA_REQUIRED === false) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["STAFF_2FA_REQUIRED"],
+                message: "STAFF_2FA_REQUIRED cannot be false in production",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && !data.USER_BFF_SECRET) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["USER_BFF_SECRET"],
+                message: "USER_BFF_SECRET is required in production",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && !data.TURNSTILE_SECRET_KEY) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["TURNSTILE_SECRET_KEY"],
+                message: "TURNSTILE_SECRET_KEY is required in production",
+            });
+        }
+
         if (isPartiallySet([data.SMTP_HOST, data.SMTP_USERNAME, data.SMTP_PASSWORD])) {
             ctx.addIssue({
                 code: "custom",

@@ -5,7 +5,10 @@ import { env } from "@config/env.js";
 import { logger } from "@utils/logger.js";
 import { closeServer, listenServer } from "@utils/http.server.js";
 import { mailer } from "@utils/mailer.js";
-import { mediaCleanup } from "@modules/media/services/media-cleanup.service.js";
+import { userErasureJob } from "@modules/user-auth/services/user-erasure.job.js";
+import { mediaCleanupJob } from "@modules/media/services/media-cleanup.service.js";
+import { staffInviteExpiryJob } from "@modules/staff-auth/services/staff-invite-expiry.job.js";
+import { jobScheduler } from "@shared/jobs/job.scheduler.js";
 import { PushService } from "@modules/notifications/services/push.service.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { beginShutdown, isShuttingDown } from "@shared/lifecycle.js";
@@ -136,7 +139,7 @@ const shutdown = async (reason: string, exitCode: number): Promise<void> => {
         void exitAfterFlush(1);
     }, shutdownTimeout);
 
-    await runCleanupStep(["media cleanup job", () => mediaCleanup.stop()]);
+    await runCleanupStep(["job scheduler", () => jobScheduler.stop()]);
     await runCleanupStep(["HTTP server", closeHttpServer]);
     await runCleanupStep(["database connection", disconnectDb]);
     await runCleanupStep(["smtp transport", () => mailer.close()]);
@@ -201,8 +204,10 @@ const attachProcessHandlers = (): void => {
 const startServer = async (): Promise<void> => {
     await connectDb();
     if (isShuttingDown()) return;
-    // Runs an immediate pass (downtime leftovers) and then on an interval.
-    mediaCleanup.start();
+    jobScheduler.register(mediaCleanupJob);
+    jobScheduler.register(userErasureJob);
+    jobScheduler.register(staffInviteExpiryJob);
+    jobScheduler.start();
     const httpServer = createServer(
         {
             connectionsCheckingInterval: connections_checking_interval,
