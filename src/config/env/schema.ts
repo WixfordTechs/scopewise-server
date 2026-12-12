@@ -117,7 +117,8 @@ export const envSchema = z
 
         /**
          * Email domains staff may be invited with (comma-separated, e.g.
-         * `scopewise.app`). Required in production; any domain is accepted elsewhere.
+         * `scopewise.app`, `@gmail.com`, or `*` for any). Required in production;
+         * any domain is accepted elsewhere.
          */
         STAFF_ALLOWED_EMAIL_DOMAINS: EnvPrimitives.stringList([]),
 

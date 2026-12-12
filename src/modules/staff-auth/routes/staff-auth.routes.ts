@@ -4,10 +4,16 @@ import { asyncHandler } from "@utils/async.handler.js";
 import {
     login_ip_max_failures,
     login_ip_window_ms,
+    password_forgot_ip_max_requests,
+    staff_token_ip_max_requests,
+    staff_token_ip_window_ms,
 } from "@modules/staff-auth/constants/staff-auth.constants.js";
 import { StaffAuthController } from "@modules/staff-auth/controllers/staff-auth.controller.js";
 import { requireBff } from "@modules/staff-auth/middleware/staff-bff.middleware.js";
-import { authenticateStaff } from "@modules/staff-auth/middleware/staff-authenticate.middleware.js";
+import {
+    authenticateStaff,
+    requirePermission,
+} from "@modules/staff-auth/middleware/staff-authenticate.middleware.js";
 
 export const createStaffAuthRouter = (): Router => {
     const router = Router();
@@ -21,11 +27,52 @@ export const createStaffAuthRouter = (): Router => {
         keyGenerator: (req) => req.staffClient?.ip ?? req.ip ?? "unknown",
     });
 
+    const byClientIp = (req: { staffClient?: { ip: string }; ip?: string }): string =>
+        req.staffClient?.ip ?? req.ip ?? "unknown";
+    const tokenLimiter = createRateLimiter({
+        name: "staff-token",
+        windowMs: staff_token_ip_window_ms,
+        limit: staff_token_ip_max_requests,
+        shared: true,
+        keyGenerator: byClientIp,
+    });
+    const forgotLimiter = createRateLimiter({
+        name: "staff-forgot-password",
+        windowMs: staff_token_ip_window_ms,
+        limit: password_forgot_ip_max_requests,
+        shared: true,
+        keyGenerator: byClientIp,
+    });
+
     router.use(requireBff());
     router.post("/login", loginIpLimiter, asyncHandler(StaffAuthController.login));
     router.get("/me", authenticateStaff(), StaffAuthController.me);
     router.post("/logout", authenticateStaff(), asyncHandler(StaffAuthController.logout));
     router.post("/logout-all", authenticateStaff(), asyncHandler(StaffAuthController.logoutAll));
+
+    const canManageStaff = [authenticateStaff(), requirePermission("staff")];
+    router.post("/invitations", ...canManageStaff, asyncHandler(StaffAuthController.invite));
+    router.post(
+        "/invitations/:staffId/resend",
+        ...canManageStaff,
+        asyncHandler(StaffAuthController.resendInvitation),
+    );
+    router.post(
+        "/invitations/inspect",
+        tokenLimiter,
+        asyncHandler(StaffAuthController.inspectInvitation),
+    );
+    router.post(
+        "/invitations/accept",
+        tokenLimiter,
+        asyncHandler(StaffAuthController.acceptInvitation),
+    );
+    router.post(
+        "/password/forgot",
+        forgotLimiter,
+        asyncHandler(StaffAuthController.forgotPassword),
+    );
+    router.post("/password/reset", tokenLimiter, asyncHandler(StaffAuthController.resetPassword));
 
     return router;
 };

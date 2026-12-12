@@ -34,6 +34,21 @@ export class StaffTokenRepository extends BaseRepository<StaffTokenDoc> {
         return modifiedCount === 1;
     }
 
+    public async releaseUsed(id: Types.ObjectId): Promise<void> {
+        await this.updateMany({ _id: id }, { $unset: { usedAt: "" } });
+    }
+
+    public async findLatestForStaff(
+        staffId: Types.ObjectId,
+        purpose: StaffTokenPurpose,
+    ): Promise<StaffTokenDoc | null> {
+        const [latest] = await this.findMany(
+            { staffId, purpose },
+            { sort: "-createdAt", limit: 1 },
+        );
+        return latest ?? null;
+    }
+
     public deleteForStaff(
         staffId: Types.ObjectId,
         purpose: StaffTokenPurpose,

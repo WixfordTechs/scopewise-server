@@ -50,3 +50,16 @@ export const login_attempt_memory_ms = 3_600_000;
 
 export const login_ip_window_ms = 15 * 60_000;
 export const login_ip_max_failures = 5;
+
+export const role_labels: Readonly<Record<StaffRole, string>> = {
+    admin: "Admin",
+    analyst: "Analyst",
+    finance: "Finance",
+    support: "Support",
+};
+
+export const password_reset_cooldown_ms = 60_000;
+
+export const staff_token_ip_window_ms = 15 * 60_000;
+export const staff_token_ip_max_requests = 10;
+export const password_forgot_ip_max_requests = 5;

@@ -119,6 +119,24 @@ describe("staff email policy", () => {
         expect(isStaffEmailAllowed("no-at-sign", config)).toBe(false);
     });
 
+    it("accepts a leading @ and a wildcard in the allow-list", () => {
+        expect(
+            isStaffEmailAllowed("a@gmail.com", {
+                isProduction: true,
+                allowedDomains: ["@Gmail.com"],
+            }),
+        ).toBe(true);
+        expect(
+            isStaffEmailAllowed("a@anything.io", { isProduction: true, allowedDomains: ["*"] }),
+        ).toBe(true);
+        expect(
+            isStaffEmailAllowed("a@evil.io", {
+                isProduction: true,
+                allowedDomains: ["@gmail.com"],
+            }),
+        ).toBe(false);
+    });
+
     it("rejects everyone in production when no domain is configured", () => {
         expect(
             isStaffEmailAllowed("a@scopewise.app", { isProduction: true, allowedDomains: [] }),
