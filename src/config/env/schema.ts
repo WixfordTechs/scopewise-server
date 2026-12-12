@@ -44,6 +44,9 @@ export const envSchema = z
         RATE_LIMIT_WINDOW_MS: EnvPrimitives.duration(60_000),
         RATE_LIMIT_MAX: EnvPrimitives.integer(120, { min: 1 }),
 
+        /** Backing store for per-route limiters; use `mongo` when running several instances. */
+        RATE_LIMIT_STORE: z.enum(["memory", "mongo"]).default("memory"),
+
         /** Max JSON body size, e.g. `1mb`. */
         BODY_LIMIT: z.string().trim().min(1).default("1mb"),
 
