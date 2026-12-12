@@ -6,6 +6,8 @@ import {
     staff_statuses,
     type StaffPermission,
 } from "@modules/staff-auth/constants/staff-auth.constants.js";
+import { audit_categories, audit_events } from "@shared/audit/audit.events.js";
+import { auditQuerySchema } from "@modules/staff-auth/validations/staff-audit.validation.js";
 import { loginSchema } from "@modules/staff-auth/validations/staff-auth.validation.js";
 import {
     changeRoleSchema,
@@ -29,10 +31,11 @@ export interface StaffEndpoint {
     readonly method: "get" | "post" | "patch" | "delete";
     /** Relative to `/api/v1/staff`, OpenAPI style (`{param}`). */
     readonly path: string;
-    readonly tag: "Staff auth" | "Staff management";
+    readonly tag: "Staff auth" | "Staff management" | "Audit log";
     readonly summary: string;
     readonly access: EndpointAccess;
     readonly body?: z.ZodType;
+    readonly query?: z.ZodObject;
     readonly success: {
         readonly status: 200 | 201 | 202 | 204;
         readonly data?: z.ZodType;
@@ -84,6 +87,25 @@ const activeSession = z.object({
     createdAt: iso,
     lastSeenAt: iso,
     current: z.boolean(),
+});
+
+const auditPerson = z.object({
+    id: z.string().nullable(),
+    name: z.string().nullable(),
+    email: z.string().nullable(),
+});
+
+const auditEntry = z.object({
+    id: z.string(),
+    at: iso,
+    event: z.enum(audit_events),
+    category: z.enum(audit_categories),
+    actor: auditPerson.nullable(),
+    target: auditPerson.extend({ type: z.string() }).nullable(),
+    ip: z.string().nullable(),
+    userAgent: z.string().nullable(),
+    requestId: z.string().nullable(),
+    metadata: z.record(z.string(), z.unknown()),
 });
 
 const need = (p: StaffPermission): EndpointAccess => ({ kind: "permission", permission: p });
@@ -283,6 +305,20 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         access: need("staff"),
         success: { status: 200, description: "Sessions", data: z.array(activeSession) },
         errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/audit",
+        tag: "Audit log",
+        summary: "Read audit events, newest first (admin only)",
+        access: need("audit"),
+        query: auditQuerySchema,
+        success: {
+            status: 200,
+            description: "A page of events; `meta.cursor` fetches the next page",
+            data: z.array(auditEntry),
+        },
+        errors: [400, 401, 403, 503],
     },
     {
         method: "delete",

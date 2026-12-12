@@ -8,6 +8,8 @@ import {
     staff_roles,
 } from "@modules/staff-auth/constants/staff-auth.constants.js";
 import { staffManagementService } from "@modules/staff-auth/services/staff-management.service.js";
+import { staffAuditService } from "@modules/staff-auth/services/staff-audit.service.js";
+import { auditQuerySchema } from "@modules/staff-auth/validations/staff-audit.validation.js";
 import {
     changeRoleSchema,
     preferencesSchema,
@@ -48,6 +50,14 @@ export class StaffManagementController {
             roles: staff_roles,
             permissions: staff_permissions,
             matrix: role_permissions,
+        });
+    };
+
+    public static listAudit = async (req: Request, res: Response): Promise<void> => {
+        const query = auditQuerySchema.parse(req.query);
+        const page = await staffAuditService.list(query);
+        ApiResponse.ok(res, page.items, {
+            meta: { limit: query.limit, hasNext: page.hasNext, cursor: page.cursor },
         });
     };
 

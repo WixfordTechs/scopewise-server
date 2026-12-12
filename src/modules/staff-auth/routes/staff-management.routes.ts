@@ -35,5 +35,13 @@ export const createStaffManagementRouter = (): Router => {
         asyncHandler(StaffManagementController.revokeSession),
     );
 
+    router.get(
+        "/audit",
+        requireBff(),
+        authenticateStaff(),
+        requirePermission("audit"),
+        asyncHandler(StaffManagementController.listAudit),
+    );
+
     return router;
 };

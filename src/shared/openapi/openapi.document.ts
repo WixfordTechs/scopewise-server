@@ -133,6 +133,7 @@ export class OpenApiDocument {
                     name: "Staff management",
                     description: "Staff members, roles, suspension, live sessions",
                 },
+                { name: "Audit log", description: "Append-only record of staff security events" },
             ],
         });
     }

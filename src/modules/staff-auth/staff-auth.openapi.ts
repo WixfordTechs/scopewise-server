@@ -49,6 +49,7 @@ export const registerStaffAuthPaths = (doc: OpenApiDocument): void => {
                     : [{ staffBffKey: [], staffSession: [] }],
             request: {
                 ...(params && { params }),
+                ...(endpoint.query && { query: endpoint.query }),
                 ...(endpoint.body && {
                     body: { content: { "application/json": { schema: endpoint.body } } },
                 }),
