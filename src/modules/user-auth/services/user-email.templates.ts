@@ -1,0 +1,86 @@
+import { email_font as font, email_palette as palette, escapeHtml } from "@shared/email/html.js";
+
+export interface RenderedEmail {
+    readonly subject: string;
+    readonly html: string;
+    readonly text: string;
+}
+
+const frame = (
+    heading: string,
+    preheader: string,
+    body: string,
+    note: string,
+): string => `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(heading)}</title>
+</head>
+<body style="margin:0;padding:0;background:${palette.canvas};">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(preheader)}</div>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:${palette.canvas};">
+<tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;font-family:${font};">
+<tr><td style="background:${palette.frame};border-radius:12px 12px 0 0;padding:24px 32px;">
+<span style="font-size:20px;font-weight:700;letter-spacing:-0.01em;color:#f2f1ee;">ScopeWise</span>
+</td></tr>
+<tr><td style="background:${palette.surface};padding:36px 32px;border:1px solid ${palette.line};border-top:0;border-radius:0 0 12px 12px;">
+<h1 style="margin:0 0 20px;font-size:24px;line-height:32px;font-weight:700;color:${palette.text};">${escapeHtml(heading)}</h1>
+${body}
+<p style="margin:20px 0 0;font-size:14px;line-height:22px;color:${palette.muted};">${escapeHtml(note)}</p>
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>`;
+
+const paragraph = (text: string): string =>
+    `<p style="margin:0 0 16px;font-size:16px;line-height:26px;color:${palette.text};">${escapeHtml(text)}</p>`;
+
+export const renderVerificationCodeEmail = (input: {
+    readonly name: string;
+    readonly code: string;
+    readonly expiresInMinutes: number;
+}): RenderedEmail => {
+    const subject = `${input.code} is your ScopeWise verification code`;
+    const note = `The code expires in ${input.expiresInMinutes} minutes. If you did not create a ScopeWise account, ignore this email.`;
+    const html = frame(
+        "Verify your email",
+        `Your ScopeWise code is ${input.code}.`,
+        `${paragraph(`Hi ${input.name}, enter this code to finish creating your account.`)}<p style="margin:0 0 8px;font-size:36px;line-height:44px;font-weight:700;letter-spacing:0.3em;font-family:'Courier New',monospace;color:${palette.accent};">${escapeHtml(input.code)}</p>`,
+        note,
+    );
+    const text = [
+        `Hi ${input.name},`,
+        "",
+        `Your ScopeWise verification code is ${input.code}.`,
+        "",
+        note,
+    ].join("\n");
+    return { subject, html, text };
+};
+
+export const renderAlreadyRegisteredEmail = (input: { readonly name: string }): RenderedEmail => {
+    const subject = "You already have a ScopeWise account";
+    const note =
+        "If this was not you, you can ignore this email. Nothing about your account has changed.";
+    const html = frame(
+        "You already have an account",
+        "Someone tried to sign up with this email.",
+        paragraph(
+            `Hi ${input.name}, someone tried to create a ScopeWise account with this email address, but you already have one. Sign in, or use Forgot password if you do not remember it.`,
+        ),
+        note,
+    );
+    const text = [
+        `Hi ${input.name},`,
+        "",
+        "Someone tried to create a ScopeWise account with this email address, but you already have one. Sign in, or use Forgot password if you do not remember it.",
+        "",
+        note,
+    ].join("\n");
+    return { subject, html, text };
+};

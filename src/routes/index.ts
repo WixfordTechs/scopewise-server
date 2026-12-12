@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { createHealthRouter } from "@modules/health/health.controller.js";
+import { createUserAuthRouter } from "@modules/user-auth/routes/user-auth.routes.js";
 import { createStaffAuthRouter } from "@modules/staff-auth/routes/staff-auth.routes.js";
 import { createStaffManagementRouter } from "@modules/staff-auth/routes/staff-management.routes.js";
 
@@ -12,6 +13,7 @@ const router = Router();
 router.use("/health", createHealthRouter());
 
 const v1 = Router();
+v1.use("/auth", createUserAuthRouter());
 v1.use("/staff/auth", createStaffAuthRouter());
 v1.use("/staff", createStaffManagementRouter());
 router.use("/api/v1", v1);

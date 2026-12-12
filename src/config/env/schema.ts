@@ -132,6 +132,12 @@ export const envSchema = z
         STAFF_BFF_SECRET: z.string().min(32).optional(),
 
         /**
+         * Shared secret the web BFF sends on every customer auth call. Required in
+         * production; when unset elsewhere the customer routes refuse all requests.
+         */
+        USER_BFF_SECRET: z.string().min(32).optional(),
+
+        /**
          * Cloudflare Turnstile secret for public customer sign-up (UA-09). Checks are
          * skipped outside production and required in production.
          */
@@ -154,6 +160,14 @@ export const envSchema = z
                 code: "custom",
                 path: ["STAFF_BFF_SECRET"],
                 message: "STAFF_BFF_SECRET is required in production",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && !data.USER_BFF_SECRET) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["USER_BFF_SECRET"],
+                message: "USER_BFF_SECRET is required in production",
             });
         }
 

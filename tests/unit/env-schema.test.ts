@@ -132,6 +132,7 @@ describe("envSchema customer auth", () => {
         NODE_ENV: "production",
         STAFF_ALLOWED_EMAIL_DOMAINS: "scopewise.app",
         STAFF_BFF_SECRET: "x".repeat(32),
+        USER_BFF_SECRET: "y".repeat(32),
     };
 
     it("does not need Turnstile outside production", () => {

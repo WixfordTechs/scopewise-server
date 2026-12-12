@@ -12,3 +12,20 @@ export const session_last_seen_write_interval_ms = 60_000;
 
 /** Draft documents: the label changes when legal approves the real texts. */
 export const current_terms_version = "draft-1";
+
+export const verification_code_length = 6;
+export const verification_code_ttl_ms = 10 * 60_000;
+export const verification_max_attempts = 5;
+export const verification_resend_cooldown_ms = 30_000;
+export const verification_max_sends_per_window = 5;
+export const verification_window_ms = 3_600_000;
+
+export const login_failures_before_delay = 3;
+export const login_max_delay_ms = 30_000;
+export const login_attempt_memory_ms = 3_600_000;
+
+export const ip_window_ms = 15 * 60_000;
+export const login_ip_max_failures = 5;
+export const signup_ip_max_requests = 10;
+export const verify_ip_max_requests = 10;
+export const resend_ip_max_requests = 5;

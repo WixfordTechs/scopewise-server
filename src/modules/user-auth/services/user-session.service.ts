@@ -118,3 +118,5 @@ export class UserSessionService {
         return this.sessions.revokeAllForUser(id, reason, options);
     }
 }
+
+export const userSessionService = new UserSessionService();

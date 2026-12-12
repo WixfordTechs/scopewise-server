@@ -14,6 +14,12 @@ export const audit_event_metadata = {
     "staff.role_changed": ["changedFields", "fromRole", "toRole", "revokedSessions"],
     "staff.suspended": ["changedFields", "fromStatus", "toStatus", "revokedSessions"],
     "staff.reactivated": ["changedFields", "fromStatus", "toStatus"],
+    "user.signed_up": ["role"],
+    "user.email_verified": ["sessionId"],
+    "user.login_succeeded": ["sessionId", "remember"],
+    "user.login_failed": ["reason"],
+    "user.logout": ["sessionId"],
+    "user.logout_all_devices": ["revokedSessions"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type AuditEvent = keyof typeof audit_event_metadata;
@@ -29,5 +35,5 @@ export const categoryOf = (event: AuditEvent): AuditCategory =>
 export const eventsInCategory = (category: AuditCategory): AuditEvent[] =>
     audit_events.filter((event) => categoryOf(event) === category);
 
-export const audit_target_types = ["staff"] as const;
+export const audit_target_types = ["staff", "user"] as const;
 export type AuditTargetType = (typeof audit_target_types)[number];

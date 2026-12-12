@@ -2,7 +2,7 @@ import type { UserRole } from "@modules/user-auth/constants/user-auth.constants.
 
 export interface UserClientInfo {
     readonly ip: string;
-    readonly userAgent: string;
+    readonly userAgent?: string;
 }
 
 export interface AuthenticatedUser {
@@ -14,4 +14,14 @@ export interface AuthenticatedUser {
     readonly persistent: boolean;
     readonly sessionExpiresAt: Date;
     readonly idleExpiresAt: Date;
+}
+
+declare global {
+    // eslint-disable-next-line @typescript-eslint/no-namespace
+    namespace Express {
+        interface Request {
+            customerClient?: UserClientInfo;
+            customer?: AuthenticatedUser;
+        }
+    }
 }
