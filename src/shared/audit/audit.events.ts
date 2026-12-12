@@ -1,7 +1,11 @@
 /** Event name → the only metadata keys that may be stored for it (AUDIT-05). */
 export const audit_event_metadata = {
-    "staff.login_succeeded": ["sessionId"],
+    "staff.login_succeeded": ["sessionId", "method"],
     "staff.login_failed": ["reason"],
+    "staff.two_factor_enabled": [],
+    "staff.two_factor_failed": ["reason"],
+    "staff.two_factor_recovery_used": ["remaining"],
+    "staff.two_factor_reset": ["revokedSessions"],
     "staff.logout": ["sessionId"],
     "staff.logout_all_devices": ["revokedSessions"],
     "staff.session_revoked": ["sessionId"],

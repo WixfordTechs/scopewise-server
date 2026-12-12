@@ -17,7 +17,10 @@ export interface StaffDoc {
     passwordHash?: string;
     sessionIdleMinutes: number;
     twoFactorEnabled: boolean;
+    /** AES-256-GCM sealed TOTP secret (SA-27). */
     twoFactorSecret: string | null;
+    twoFactorLastStep?: number;
+    twoFactorRecoveryHashes?: string[];
     lastLoginAt?: Date;
     passwordChangedAt?: Date;
     suspendedAt?: Date;
@@ -38,10 +41,10 @@ const staffSchema = new Schema<StaffDoc>(
             enum: idle_timeout_options_minutes,
             default: default_idle_timeout_minutes,
         },
-        // TODO: TOTP 2FA, required for production (developer notes §11).
-        // Fields are reserved now so no migration is needed later.
         twoFactorEnabled: { type: Boolean, default: false },
         twoFactorSecret: { type: String, default: null, select: false },
+        twoFactorLastStep: { type: Number, select: false },
+        twoFactorRecoveryHashes: { type: [String], select: false, default: undefined },
         lastLoginAt: Date,
         passwordChangedAt: Date,
         suspendedAt: Date,

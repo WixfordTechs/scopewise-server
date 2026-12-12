@@ -133,6 +133,7 @@ describe("envSchema customer auth", () => {
         STAFF_ALLOWED_EMAIL_DOMAINS: "scopewise.app",
         STAFF_BFF_SECRET: "x".repeat(32),
         USER_BFF_SECRET: "y".repeat(32),
+        STAFF_2FA_ENCRYPTION_KEY: "k".repeat(32),
     };
 
     it("does not need Turnstile outside production", () => {
@@ -150,5 +151,36 @@ describe("envSchema customer auth", () => {
         expect(envSchema.safeParse({ ...production, TURNSTILE_SECRET_KEY: "secret" }).success).toBe(
             true,
         );
+    });
+});
+
+describe("envSchema staff two-factor", () => {
+    const production = {
+        ...base,
+        NODE_ENV: "production",
+        STAFF_BFF_SECRET: "x".repeat(32),
+        USER_BFF_SECRET: "y".repeat(32),
+        TURNSTILE_SECRET_KEY: "secret",
+        STAFF_ALLOWED_EMAIL_DOMAINS: "example.com",
+    };
+    const messages = (input: object) => {
+        const result = envSchema.safeParse(input);
+        return result.success ? [] : result.error.issues.map((issue) => issue.message);
+    };
+
+    it("needs an encryption key in production", () => {
+        expect(messages(production)).toContain(
+            "STAFF_2FA_ENCRYPTION_KEY is required in production",
+        );
+        expect(messages({ ...production, STAFF_2FA_ENCRYPTION_KEY: "k".repeat(32) })).toEqual([]);
+    });
+
+    it("cannot be switched off in production, and is optional elsewhere", () => {
+        const withKey = { ...production, STAFF_2FA_ENCRYPTION_KEY: "k".repeat(32) };
+        expect(messages({ ...withKey, STAFF_2FA_REQUIRED: "false" })).toContain(
+            "STAFF_2FA_REQUIRED cannot be false in production",
+        );
+        expect(messages({ ...withKey, STAFF_2FA_REQUIRED: "true" })).toEqual([]);
+        expect(envSchema.safeParse({ ...base, STAFF_2FA_REQUIRED: "" }).success).toBe(true);
     });
 });

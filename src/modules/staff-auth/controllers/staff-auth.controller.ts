@@ -6,7 +6,12 @@ import { role_permissions } from "@modules/staff-auth/constants/staff-auth.const
 import { staffAuthService } from "@modules/staff-auth/services/staff-auth.service.js";
 import { staffInvitationService } from "@modules/staff-auth/services/staff-invitation.service.js";
 import { staffPasswordResetService } from "@modules/staff-auth/services/staff-password-reset.service.js";
-import { loginSchema } from "@modules/staff-auth/validations/staff-auth.validation.js";
+import { staffTwoFactorService } from "@modules/staff-auth/services/staff-two-factor.service.js";
+import {
+    loginSchema,
+    twoFactorCodeSchema,
+    twoFactorStartSchema,
+} from "@modules/staff-auth/validations/staff-auth.validation.js";
 import {
     acceptInvitationSchema,
     forgotPasswordSchema,
@@ -45,6 +50,54 @@ export class StaffAuthController {
         const client = req.staffClient ?? { ip: req.ip ?? "unknown" };
         const result = await staffAuthService.login(input, client);
 
+        if (result.status === "two_factor_required") {
+            ApiResponse.ok(
+                res,
+                {
+                    twoFactorRequired: true,
+                    mode: result.mode,
+                    challengeToken: result.challengeToken,
+                },
+                { message: "Second step required" },
+            );
+            return;
+        }
+        ApiResponse.ok(
+            res,
+            {
+                token: result.token,
+                sessionExpiresAt: result.sessionExpiresAt,
+                staff: toProfile(result.staff),
+            },
+            { message: "Signed in" },
+        );
+    };
+
+    public static twoFactorStart = async (req: Request, res: Response): Promise<void> => {
+        const { challengeToken } = twoFactorStartSchema.parse(req.body);
+        ApiResponse.ok(res, await staffTwoFactorService.startEnrollment(challengeToken));
+    };
+
+    public static twoFactorConfirm = async (req: Request, res: Response): Promise<void> => {
+        const input = twoFactorCodeSchema.parse(req.body);
+        const client = req.staffClient ?? { ip: req.ip ?? "unknown" };
+        const result = await staffTwoFactorService.confirmEnrollment(input, client);
+        ApiResponse.ok(
+            res,
+            {
+                token: result.token,
+                sessionExpiresAt: result.sessionExpiresAt,
+                staff: { ...toProfile(result.staff), twoFactorEnabled: true },
+                recoveryCodes: result.recoveryCodes ?? [],
+            },
+            { message: "Two-factor authentication enabled" },
+        );
+    };
+
+    public static twoFactorVerify = async (req: Request, res: Response): Promise<void> => {
+        const input = twoFactorCodeSchema.parse(req.body);
+        const client = req.staffClient ?? { ip: req.ip ?? "unknown" };
+        const result = await staffTwoFactorService.verify(input, client);
         ApiResponse.ok(
             res,
             {

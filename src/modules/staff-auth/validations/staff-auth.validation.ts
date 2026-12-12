@@ -9,3 +9,12 @@ export const loginSchema = z.object({
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
+
+const challengeToken = z.string().min(20).max(200);
+
+export const twoFactorStartSchema = z.object({ challengeToken });
+
+export const twoFactorCodeSchema = z.object({
+    challengeToken,
+    code: z.string().trim().min(6).max(32),
+});

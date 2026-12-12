@@ -1,5 +1,9 @@
 import type { ClientSession } from "mongoose";
 import { withTransaction } from "@shared/database/transaction.js";
+import {
+    staffTwoFactorChallengeRepository,
+    type StaffTwoFactorChallengeRepository,
+} from "@modules/staff-auth/repositories/staff-two-factor-challenge.repository.js";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import { ConflictError, NotFoundError } from "@shared/errors/app.error.js";
 import type {
@@ -51,6 +55,7 @@ export class StaffManagementService {
         private readonly tokens: StaffTokenRepository = staffTokenRepository,
         private readonly sessionService: StaffSessionService = staffSessionService,
         private readonly audit: AuditService = auditService,
+        private readonly challenges: StaffTwoFactorChallengeRepository = staffTwoFactorChallengeRepository,
     ) {}
 
     public async list(): Promise<StaffMemberView[]> {
@@ -188,6 +193,45 @@ export class StaffManagementService {
         minutes: IdleTimeoutMinutes,
     ): Promise<void> {
         await this.staff.updateById(actor.id, { $set: { sessionIdleMinutes: minutes } });
+    }
+
+    /** Lets a colleague who lost their phone and recovery codes enrol again at next sign-in. */
+    public resetTwoFactor(actor: AuthenticatedStaff, staffId: string): Promise<StaffDoc> {
+        return withTransaction(async (session) => {
+            const target = await this.load(staffId, session);
+            this.assertNotSelf(actor, target, "You cannot reset your own two-factor setup.");
+            if (!target.twoFactorEnabled) {
+                throw new ConflictError(
+                    "Two-factor authentication is not enabled for this account.",
+                );
+            }
+
+            const updated = await this.staff.updateById(
+                target._id,
+                {
+                    $set: { twoFactorEnabled: false, twoFactorSecret: null },
+                    $unset: { twoFactorLastStep: "", twoFactorRecoveryHashes: "" },
+                },
+                { session },
+            );
+            await this.challenges.deleteForStaff(target._id, { session });
+            const revokedSessions = await this.sessionService.revokeAllForStaff(
+                target._id,
+                "two_factor_reset",
+                { session },
+            );
+            await this.audit.record(
+                {
+                    event: "staff.two_factor_reset",
+                    actorId: actor.id,
+                    targetType: "staff",
+                    targetId: target._id,
+                    metadata: { revokedSessions },
+                },
+                { session },
+            );
+            return updated ?? target;
+        });
     }
 
     public async listSessions(actor: AuthenticatedStaff): Promise<ActiveSessionView[]> {

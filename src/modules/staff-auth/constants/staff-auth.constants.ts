@@ -65,3 +65,9 @@ export const password_reset_cooldown_ms = 60_000;
 export const staff_token_ip_window_ms = 15 * 60_000;
 export const staff_token_ip_max_requests = 10;
 export const password_forgot_ip_max_requests = 5;
+
+export const two_factor_issuer = "ScopeWise Admin";
+export const two_factor_verify_challenge_ttl_ms = 5 * 60_000;
+export const two_factor_enroll_challenge_ttl_ms = 15 * 60_000;
+export const two_factor_max_attempts = 5;
+export const recovery_code_count = 10;

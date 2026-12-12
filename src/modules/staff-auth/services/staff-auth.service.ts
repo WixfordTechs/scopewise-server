@@ -18,13 +18,25 @@ import {
     staffSessionService,
     type StaffSessionService,
 } from "@modules/staff-auth/services/staff-session.service.js";
+import {
+    staffTwoFactorService,
+    type PendingChallenge,
+    type StaffTwoFactorService,
+} from "@modules/staff-auth/services/staff-two-factor.service.js";
 import type { StaffClientInfo } from "@modules/staff-auth/types/staff-auth.types.js";
 
-export interface LoginResult {
+export interface SignedIn {
+    readonly status: "signed_in";
     readonly token: string;
     readonly sessionExpiresAt: Date;
     readonly staff: StaffDoc;
 }
+
+export interface TwoFactorRequired extends PendingChallenge {
+    readonly status: "two_factor_required";
+}
+
+export type LoginResult = SignedIn | TwoFactorRequired;
 
 const invalidCredentials = (): UnauthorizedError =>
     new UnauthorizedError("Invalid email or password", { code: ErrorCode.INVALID_CREDENTIALS });
@@ -35,6 +47,7 @@ export class StaffAuthService {
         private readonly sessions: StaffSessionService = staffSessionService,
         private readonly throttle: LoginThrottleService = loginThrottle,
         private readonly audit: AuditService = auditService,
+        private readonly twoFactor: StaffTwoFactorService = staffTwoFactorService,
     ) {}
 
     public async login(
@@ -57,6 +70,12 @@ export class StaffAuthService {
         }
 
         await this.throttle.reset(key);
+
+        const mode = this.twoFactor.modeFor(staff);
+        if (mode) {
+            return { status: "two_factor_required", ...(await this.twoFactor.issue(staff, mode)) };
+        }
+
         const session = await withTransaction(async (txn) => {
             await this.staff.updateById(
                 staff._id,
@@ -77,7 +96,12 @@ export class StaffAuthService {
             return created;
         });
 
-        return { token: session.token, sessionExpiresAt: session.expiresAt, staff };
+        return {
+            status: "signed_in",
+            token: session.token,
+            sessionExpiresAt: session.expiresAt,
+            staff,
+        };
     }
 
     public logout(actorId: string, sessionId: string): Promise<void> {

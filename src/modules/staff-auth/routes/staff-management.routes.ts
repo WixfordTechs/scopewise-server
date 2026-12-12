@@ -28,6 +28,11 @@ export const createStaffManagementRouter = (): Router => {
         ...guards,
         asyncHandler(StaffManagementController.reactivate),
     );
+    router.post(
+        "/members/:staffId/2fa/reset",
+        ...guards,
+        asyncHandler(StaffManagementController.resetTwoFactor),
+    );
     router.get("/sessions", ...guards, asyncHandler(StaffManagementController.listSessions));
     router.delete(
         "/sessions/:sessionId",

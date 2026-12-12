@@ -8,7 +8,11 @@ import {
 } from "@modules/staff-auth/constants/staff-auth.constants.js";
 import { audit_categories, audit_events } from "@shared/audit/audit.events.js";
 import { auditQuerySchema } from "@modules/staff-auth/validations/staff-audit.validation.js";
-import { loginSchema } from "@modules/staff-auth/validations/staff-auth.validation.js";
+import {
+    loginSchema,
+    twoFactorCodeSchema,
+    twoFactorStartSchema,
+} from "@modules/staff-auth/validations/staff-auth.validation.js";
 import {
     changeRoleSchema,
     preferencesSchema,
@@ -56,6 +60,14 @@ const profile = z.object({
     permissions: z.array(permission),
     sessionIdleMinutes: z.literal([...idle_timeout_options_minutes]),
     twoFactorEnabled: z.boolean(),
+});
+
+const signedIn = z.object({ token: z.string(), sessionExpiresAt: iso, staff: profile });
+
+const twoFactorChallenge = z.object({
+    twoFactorRequired: z.literal(true),
+    mode: z.enum(["verify", "enroll"]),
+    challengeToken: z.string(),
 });
 
 const member = z.object({
@@ -122,9 +134,48 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         body: loginSchema,
         success: {
             status: 200,
-            description: "Signed in; the BFF stores the returned token in its session cookie",
-            data: z.object({ token: z.string(), sessionExpiresAt: iso, staff: profile }),
+            description:
+                "Signed in (the BFF stores the token in its session cookie), or a second step is required first",
+            data: z.union([signedIn, twoFactorChallenge]),
         },
+        errors: [400, 401, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/auth/2fa/enroll/start",
+        tag: "Staff auth",
+        summary: "Get the authenticator secret for first-time two-factor setup",
+        access: open,
+        body: twoFactorStartSchema,
+        success: {
+            status: 200,
+            description: "Secret and otpauth link to add to an authenticator app",
+            data: z.object({ secret: z.string(), otpauthUrl: z.string() }),
+        },
+        errors: [400, 401, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/auth/2fa/enroll/confirm",
+        tag: "Staff auth",
+        summary: "Confirm the first code, turn on two-factor and sign in",
+        access: open,
+        body: twoFactorCodeSchema,
+        success: {
+            status: 200,
+            description: "Signed in; the recovery codes are shown once and never again",
+            data: signedIn.extend({ recoveryCodes: z.array(z.string()) }),
+        },
+        errors: [400, 401, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/auth/2fa/verify",
+        tag: "Staff auth",
+        summary: "Finish sign-in with an authenticator or recovery code",
+        access: open,
+        body: twoFactorCodeSchema,
+        success: { status: 200, description: "Signed in", data: signedIn },
         errors: [400, 401, 429, 503],
     },
     {
@@ -286,6 +337,15 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         summary: "Suspend a member (ends their sessions at once)",
         access: need("staff"),
         success: { status: 200, description: "Account suspended", data: member },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/members/{staffId}/2fa/reset",
+        tag: "Staff management",
+        summary: "Reset a member's two-factor setup (they enrol again at next sign-in)",
+        access: need("staff"),
+        success: { status: 200, description: "Two-factor reset", data: member },
         errors: [400, 401, 403, 404, 409, 503],
     },
     {

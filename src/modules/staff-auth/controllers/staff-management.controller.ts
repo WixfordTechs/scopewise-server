@@ -72,6 +72,11 @@ export class StaffManagementController {
         ApiResponse.ok(res, toMember(staff), { message: "Account suspended" });
     };
 
+    public static resetTwoFactor = async (req: Request, res: Response): Promise<void> => {
+        const staff = await staffManagementService.resetTwoFactor(actorOf(req), staffIdOf(req));
+        ApiResponse.ok(res, toMember(staff), { message: "Two-factor authentication reset" });
+    };
+
     public static reactivate = async (req: Request, res: Response): Promise<void> => {
         const staff = await staffManagementService.reactivate(actorOf(req), staffIdOf(req));
         ApiResponse.ok(res, toMember(staff), { message: "Account reactivated" });

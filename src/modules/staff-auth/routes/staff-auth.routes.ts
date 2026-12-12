@@ -49,6 +49,24 @@ export const createStaffAuthRouter = (): Router => {
 
     router.use(requireBff());
     router.post("/login", loginIpLimiter, asyncHandler(StaffAuthController.login));
+    const twoFactorLimiter = createRateLimiter({
+        name: "staff-two-factor",
+        windowMs: login_ip_window_ms,
+        limit: login_ip_max_failures * 4,
+        shared: true,
+        keyGenerator: byClientIp,
+    });
+    router.post(
+        "/2fa/enroll/start",
+        twoFactorLimiter,
+        asyncHandler(StaffAuthController.twoFactorStart),
+    );
+    router.post(
+        "/2fa/enroll/confirm",
+        twoFactorLimiter,
+        asyncHandler(StaffAuthController.twoFactorConfirm),
+    );
+    router.post("/2fa/verify", twoFactorLimiter, asyncHandler(StaffAuthController.twoFactorVerify));
     router.get("/me", authenticateStaff(), StaffAuthController.me);
     router.patch(
         "/me/preferences",

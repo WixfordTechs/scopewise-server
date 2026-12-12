@@ -131,6 +131,21 @@ export const envSchema = z
          */
         STAFF_BFF_SECRET: z.string().min(32).optional(),
 
+        /**
+         * Key that encrypts staff TOTP secrets at rest (SA-27). Required in production;
+         * development and tests fall back to a fixed key.
+         */
+        STAFF_2FA_ENCRYPTION_KEY: z.string().min(32).optional(),
+
+        /**
+         * Whether staff without 2FA must enrol at sign-in (SA-25). Defaults on in production
+         * and off elsewhere; staff who already enrolled are always asked for a code.
+         */
+        STAFF_2FA_REQUIRED: z.preprocess(
+            (v) => (v === "" ? undefined : v),
+            z.stringbool().optional(),
+        ),
+
         /** Google OAuth client id. Google sign-in answers 503 until it is set. */
         GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
 
@@ -166,6 +181,22 @@ export const envSchema = z
                 code: "custom",
                 path: ["STAFF_BFF_SECRET"],
                 message: "STAFF_BFF_SECRET is required in production",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && !data.STAFF_2FA_ENCRYPTION_KEY) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["STAFF_2FA_ENCRYPTION_KEY"],
+                message: "STAFF_2FA_ENCRYPTION_KEY is required in production",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && data.STAFF_2FA_REQUIRED === false) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["STAFF_2FA_REQUIRED"],
+                message: "STAFF_2FA_REQUIRED cannot be false in production",
             });
         }
 
