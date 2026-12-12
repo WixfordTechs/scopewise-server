@@ -131,6 +131,9 @@ export const envSchema = z
          */
         STAFF_BFF_SECRET: z.string().min(32).optional(),
 
+        /** Customer web app base URL used to build password-reset links. */
+        WEB_APP_URL: z.string().trim().url().default("http://localhost:5014"),
+
         /**
          * Shared secret the web BFF sends on every customer auth call. Required in
          * production; when unset elsewhere the customer routes refuse all requests.

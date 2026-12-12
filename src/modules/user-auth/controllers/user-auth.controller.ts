@@ -2,13 +2,18 @@ import type { Request, Response } from "express";
 import { ApiResponse } from "@shared/http/api-response.js";
 import { UnauthorizedError } from "@shared/errors/app.error.js";
 import { assertCaptcha } from "@shared/security/captcha.js";
+import { userPasswordService } from "@modules/user-auth/services/user-password.service.js";
+import { userSessionService } from "@modules/user-auth/services/user-session.service.js";
 import { userAuthService } from "@modules/user-auth/services/user-auth.service.js";
 import type {
     AuthenticatedUser,
     UserClientInfo,
 } from "@modules/user-auth/types/user-auth.types.js";
 import {
+    changePasswordSchema,
+    forgotPasswordSchema,
     loginSchema,
+    resetPasswordSchema,
     resendCodeSchema,
     signUpSchema,
     verifyEmailSchema,
@@ -75,6 +80,33 @@ export class UserAuthController {
 
     public static logoutAll = async (req: Request, res: Response): Promise<void> => {
         await userAuthService.logoutAll(currentUser(req).id);
+        ApiResponse.noContent(res);
+    };
+
+    public static forgotPassword = async (req: Request, res: Response): Promise<void> => {
+        const { email, captchaToken } = forgotPasswordSchema.parse(req.body);
+        await assertCaptcha(captchaToken, clientOf(req).ip);
+        await userPasswordService.requestReset(email);
+        accepted(res, "If that email has an account, a reset link is on its way.");
+    };
+
+    public static resetPassword = async (req: Request, res: Response): Promise<void> => {
+        await userPasswordService.reset(resetPasswordSchema.parse(req.body));
+        ApiResponse.ok(res, null, { message: "Password updated. Sign in with your new password." });
+    };
+
+    public static changePassword = async (req: Request, res: Response): Promise<void> => {
+        await userPasswordService.change(currentUser(req), changePasswordSchema.parse(req.body));
+        ApiResponse.ok(res, null, { message: "Password updated. Other devices were signed out." });
+    };
+
+    public static listSessions = async (req: Request, res: Response): Promise<void> => {
+        const user = currentUser(req);
+        ApiResponse.ok(res, await userSessionService.listForUser(user.id, user.sessionId));
+    };
+
+    public static revokeSession = async (req: Request, res: Response): Promise<void> => {
+        await userAuthService.revokeSession(currentUser(req).id, String(req.params.sessionId));
         ApiResponse.noContent(res);
     };
 }

@@ -84,3 +84,23 @@ export const renderAlreadyRegisteredEmail = (input: { readonly name: string }): 
     ].join("\n");
     return { subject, html, text };
 };
+
+export const renderPasswordResetEmail = (input: {
+    readonly name: string;
+    readonly link: string;
+    readonly expiresInMinutes: number;
+}): RenderedEmail => {
+    const subject = "Reset your ScopeWise password";
+    const link = escapeHtml(input.link);
+    const note = `This link expires in ${input.expiresInMinutes} minutes and can be used once. If you did not ask for this, ignore this email and your password stays the same.`;
+    const html = frame(
+        "Choose a new password",
+        "Use this link to set a new ScopeWise password.",
+        `${paragraph(`Hi ${input.name}, use the button below to choose a new password. You will be signed out everywhere once you do.`)}<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td style="border-radius:8px;background:${palette.accent};"><a href="${link}" style="display:inline-block;padding:14px 28px;font-size:16px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">Choose a new password</a></td></tr></table><p style="margin:20px 0 0;font-size:13px;line-height:20px;word-break:break-all;color:${palette.muted};">${link}</p>`,
+        note,
+    );
+    const text = [`Hi ${input.name},`, "", "Choose a new password:", input.link, "", note].join(
+        "\n",
+    );
+    return { subject, html, text };
+};

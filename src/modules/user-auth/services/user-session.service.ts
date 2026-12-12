@@ -33,6 +33,16 @@ export interface CreatedUserSession {
     readonly persistent: boolean;
 }
 
+export interface UserSessionView {
+    readonly id: string;
+    readonly current: boolean;
+    readonly persistent: boolean;
+    readonly userAgent: string | null;
+    readonly createdAt: Date;
+    readonly lastSeenAt: Date;
+    readonly expiresAt: Date;
+}
+
 const invalid = (): UnauthorizedError => new UnauthorizedError("Authentication required");
 
 export class UserSessionService {
@@ -99,6 +109,38 @@ export class UserSessionService {
                     ? new Date(now.getTime() + session_idle_timeout_ms)
                     : idleExpiresAt,
         };
+    }
+
+    public async listForUser(
+        userId: string | Types.ObjectId,
+        currentSessionId: string,
+        now = new Date(),
+    ): Promise<UserSessionView[]> {
+        const id = typeof userId === "string" ? new Types.ObjectId(userId) : userId;
+        const sessions = await this.sessions.listActiveForUser(id, now);
+        return sessions
+            .filter((s) => s.lastSeenAt.getTime() + session_idle_timeout_ms > now.getTime())
+            .map((s) => ({
+                id: s._id.toString(),
+                current: s._id.toString() === currentSessionId,
+                persistent: s.persistent,
+                userAgent: s.userAgent ?? null,
+                createdAt: s.createdAt,
+                lastSeenAt: s.lastSeenAt,
+                expiresAt: s.expiresAt,
+            }));
+    }
+
+    /** False when the session is not this user's, so one account cannot probe another's ids. */
+    public async revokeOwned(
+        userId: string,
+        sessionId: string,
+        options: RepositoryOptions = {},
+    ): Promise<boolean> {
+        const found = await this.sessions.findById(sessionId, undefined, options);
+        if (found?.userId.toString() !== userId || found.revokedAt) return false;
+        await this.sessions.revokeById(found._id, "revoked_by_user", options);
+        return true;
     }
 
     public async revoke(

@@ -4,6 +4,7 @@ import {
     BadRequestError,
     ErrorCode,
     ForbiddenError,
+    NotFoundError,
     UnauthorizedError,
 } from "@shared/errors/app.error.js";
 import {
@@ -243,6 +244,24 @@ export class UserAuthService {
                 { session },
             );
         });
+    }
+
+    public async revokeSession(userId: string, sessionId: string): Promise<void> {
+        const revoked = await withTransaction(async (session) => {
+            if (!(await this.sessions.revokeOwned(userId, sessionId, { session }))) return false;
+            await this.audit.record(
+                {
+                    event: "user.session_revoked",
+                    actorId: userId,
+                    targetType: "user",
+                    targetId: userId,
+                    metadata: { sessionId },
+                },
+                { session },
+            );
+            return true;
+        });
+        if (!revoked) throw new NotFoundError("Session not found");
     }
 
     public logoutAll(userId: string): Promise<number> {

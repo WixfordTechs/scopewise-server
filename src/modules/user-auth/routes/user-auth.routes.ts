@@ -3,9 +3,11 @@ import { ipKeyGenerator } from "express-rate-limit";
 import { createRateLimiter } from "@shared/rate-limit/rate-limiter.js";
 import { asyncHandler } from "@utils/async.handler.js";
 import {
+    forgot_ip_max_requests,
     ip_window_ms,
     login_ip_max_failures,
     resend_ip_max_requests,
+    reset_ip_max_requests,
     signup_ip_max_requests,
     verify_ip_max_requests,
 } from "@modules/user-auth/constants/user-auth.constants.js";
@@ -49,6 +51,27 @@ export const createUserAuthRouter = (): Router => {
         "/login",
         limiter("login", login_ip_max_failures, true),
         asyncHandler(UserAuthController.login),
+    );
+    router.post(
+        "/password/forgot",
+        limiter("forgot-password", forgot_ip_max_requests),
+        asyncHandler(UserAuthController.forgotPassword),
+    );
+    router.post(
+        "/password/reset",
+        limiter("reset-password", reset_ip_max_requests),
+        asyncHandler(UserAuthController.resetPassword),
+    );
+    router.post(
+        "/password/change",
+        authenticateUser(),
+        asyncHandler(UserAuthController.changePassword),
+    );
+    router.get("/sessions", authenticateUser(), asyncHandler(UserAuthController.listSessions));
+    router.delete(
+        "/sessions/:sessionId",
+        authenticateUser(),
+        asyncHandler(UserAuthController.revokeSession),
     );
     router.get("/me", authenticateUser(), UserAuthController.me);
     router.post("/logout", authenticateUser(), asyncHandler(UserAuthController.logout));

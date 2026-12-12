@@ -2,9 +2,13 @@ import { env } from "@config/env.js";
 import { logger } from "@utils/logger.js";
 import { mailer } from "@utils/mailer.js";
 import type { MailTransport } from "@modules/staff-auth/services/staff-mail.service.js";
-import { verification_code_ttl_ms } from "@modules/user-auth/constants/user-auth.constants.js";
+import {
+    password_reset_ttl_ms,
+    verification_code_ttl_ms,
+} from "@modules/user-auth/constants/user-auth.constants.js";
 import {
     renderAlreadyRegisteredEmail,
+    renderPasswordResetEmail,
     renderVerificationCodeEmail,
     type RenderedEmail,
 } from "@modules/user-auth/services/user-email.templates.js";
@@ -14,6 +18,7 @@ export class UserMailService {
     constructor(
         private readonly transport: MailTransport = mailer,
         private readonly logSecrets = !env.isProduction,
+        private readonly webAppUrl: string = env.WEB_APP_URL,
     ) {}
 
     public sendVerificationCode(params: {
@@ -41,6 +46,28 @@ export class UserMailService {
         readonly name: string;
     }): Promise<boolean> {
         return this.deliver(params.to, "already_registered", renderAlreadyRegisteredEmail(params));
+    }
+
+    public sendPasswordReset(params: {
+        readonly to: string;
+        readonly name: string;
+        readonly token: string;
+    }): Promise<boolean> {
+        const url = new URL("/reset-password", this.webAppUrl);
+        url.searchParams.set("token", params.token);
+        const link = url.toString();
+        // Development only: sign-up addresses are often fake, so the log is the way in.
+        if (this.logSecrets)
+            logger.info({ to: params.to, link }, "password reset link (development)");
+        return this.deliver(
+            params.to,
+            "password_reset",
+            renderPasswordResetEmail({
+                name: params.name,
+                link,
+                expiresInMinutes: password_reset_ttl_ms / 60_000,
+            }),
+        );
     }
 
     private async deliver(to: string, kind: string, email: RenderedEmail): Promise<boolean> {

@@ -29,3 +29,8 @@ export const login_ip_max_failures = 5;
 export const signup_ip_max_requests = 10;
 export const verify_ip_max_requests = 10;
 export const resend_ip_max_requests = 5;
+
+export const password_reset_ttl_ms = 3_600_000;
+export const password_reset_cooldown_ms = 60_000;
+export const forgot_ip_max_requests = 5;
+export const reset_ip_max_requests = 10;
