@@ -131,6 +131,9 @@ export const envSchema = z
          */
         STAFF_BFF_SECRET: z.string().min(32).optional(),
 
+        /** Google OAuth client id. Google sign-in answers 503 until it is set. */
+        GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
+
         /** Customer web app base URL used to build password-reset links. */
         WEB_APP_URL: z.string().trim().url().default("http://localhost:5014"),
 

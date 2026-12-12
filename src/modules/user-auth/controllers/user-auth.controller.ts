@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { ApiResponse } from "@shared/http/api-response.js";
 import { UnauthorizedError } from "@shared/errors/app.error.js";
 import { assertCaptcha } from "@shared/security/captcha.js";
+import { userGoogleAuthService } from "@modules/user-auth/services/user-google-auth.service.js";
 import { userPasswordService } from "@modules/user-auth/services/user-password.service.js";
 import { userSessionService } from "@modules/user-auth/services/user-session.service.js";
 import { userAuthService } from "@modules/user-auth/services/user-auth.service.js";
@@ -12,6 +13,7 @@ import type {
 import {
     changePasswordSchema,
     forgotPasswordSchema,
+    googleSignInSchema,
     loginSchema,
     resetPasswordSchema,
     resendCodeSchema,
@@ -55,6 +57,13 @@ export class UserAuthController {
     public static login = async (req: Request, res: Response): Promise<void> => {
         const input = loginSchema.parse(req.body);
         ApiResponse.ok(res, await userAuthService.login(input, clientOf(req)), {
+            message: "Signed in",
+        });
+    };
+
+    public static google = async (req: Request, res: Response): Promise<void> => {
+        const input = googleSignInSchema.parse(req.body);
+        ApiResponse.ok(res, await userGoogleAuthService.signIn(input, clientOf(req)), {
             message: "Signed in",
         });
     };

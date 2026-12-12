@@ -10,6 +10,7 @@ export interface UserDoc {
     name: string;
     status: UserStatus;
     passwordHash?: string;
+    googleSubject?: string;
     emailVerifiedAt?: Date;
     phone?: string;
     termsVersion: string;
@@ -28,6 +29,7 @@ const userSchema = new Schema<UserDoc>(
         name: { type: String, required: true, trim: true, maxlength: 120 },
         status: { type: String, enum: user_statuses, required: true, default: "pending" },
         passwordHash: { type: String, select: false },
+        googleSubject: { type: String, trim: true, maxlength: 64 },
         emailVerifiedAt: Date,
         phone: { type: String, trim: true, maxlength: 32 },
         termsVersion: { type: String, required: true, maxlength: 40 },
@@ -37,6 +39,11 @@ const userSchema = new Schema<UserDoc>(
         suspendedAt: Date,
     },
     { collection: "users", timestamps: true, versionKey: false },
+);
+
+userSchema.index(
+    { googleSubject: 1 },
+    { unique: true, partialFilterExpression: { googleSubject: { $type: "string" } } },
 );
 
 export const UserModel = model<UserDoc>("User", userSchema);

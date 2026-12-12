@@ -53,6 +53,11 @@ export const createUserAuthRouter = (): Router => {
         asyncHandler(UserAuthController.login),
     );
     router.post(
+        "/google",
+        limiter("google", verify_ip_max_requests),
+        asyncHandler(UserAuthController.google),
+    );
+    router.post(
         "/password/forgot",
         limiter("forgot-password", forgot_ip_max_requests),
         asyncHandler(UserAuthController.forgotPassword),

@@ -47,6 +47,14 @@ export type SignUpInput = z.infer<typeof signUpSchema>;
 export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 
+export const googleSignInSchema = z.object({
+    idToken: z.string().min(20).max(4096),
+    remember: z.boolean().default(false),
+    role: z.enum(user_roles).optional(),
+    acceptTerms: z.boolean().optional(),
+    name: z.string().trim().min(2).max(120).optional(),
+});
+
 export const forgotPasswordSchema = z.object({ email, captchaToken });
 
 export const resetPasswordSchema = z.object({

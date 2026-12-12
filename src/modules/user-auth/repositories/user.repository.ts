@@ -10,6 +10,10 @@ export class UserRepository extends BaseRepository<UserDoc> {
         return this.findOne({ email: email.trim().toLowerCase() }, undefined, options);
     }
 
+    public findByGoogleSubject(subject: string): Promise<UserDoc | null> {
+        return this.findOne({ googleSubject: subject });
+    }
+
     /** Includes the password hash, which is otherwise never selected. */
     public findByEmailWithPassword(email: string): Promise<UserDoc | null> {
         return this.findOne({ email: email.trim().toLowerCase() }, "+passwordHash");

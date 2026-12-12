@@ -32,6 +32,7 @@ export default defineConfig({
             LOG_LEVEL: "fatal",
             STAFF_BFF_SECRET: "test-bff-secret-0123456789-abcdefghijkl",
             USER_BFF_SECRET: "test-user-bff-secret-0123456789-abcdefgh",
+            GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com",
             RATE_LIMIT_MAX: "10000",
         },
         setupFiles: ["./tests/setup.ts"],
