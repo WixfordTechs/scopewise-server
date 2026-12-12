@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { passwordPolicyIssues, password_max_length } from "@shared/security/password.service.js";
 import {
+    user_languages,
     user_roles,
+    week_starts,
     verification_code_length,
 } from "@modules/user-auth/constants/user-auth.constants.js";
 
@@ -66,3 +68,46 @@ export const changePasswordSchema = z.object({
     currentPassword: z.string().min(1).max(password_max_length),
     newPassword,
 });
+
+const timezone = z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .refine((value) => {
+        try {
+            new Intl.DateTimeFormat("en", { timeZone: value });
+            return true;
+        } catch {
+            return false;
+        }
+    }, "Choose a valid time zone.");
+
+const phone = z
+    .string()
+    .trim()
+    .regex(/^\+?[0-9 ()-]{6,32}$/, "Enter a valid phone number.");
+
+export const updateProfileSchema = z
+    .object({
+        name: z.string().trim().min(2).max(120),
+        phone: phone.nullable(),
+        preferences: z
+            .object({
+                language: z.enum(user_languages),
+                outputLanguage: z.enum(user_languages).nullable(),
+                timezone,
+                weekStart: z.enum(week_starts),
+                notifications: z
+                    .object({ productUpdates: z.boolean(), marketing: z.boolean() })
+                    .partial()
+                    .strict(),
+            })
+            .partial()
+            .strict(),
+    })
+    .partial()
+    .strict()
+    .refine((value) => Object.keys(value).length > 0, "Send at least one field to change.");
+
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

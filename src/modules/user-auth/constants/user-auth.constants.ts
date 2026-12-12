@@ -1,7 +1,7 @@
 export const user_roles = ["client", "agency"] as const;
 export type UserRole = (typeof user_roles)[number];
 
-export const user_statuses = ["pending", "active", "suspended"] as const;
+export const user_statuses = ["pending", "active", "suspended", "deleted"] as const;
 export type UserStatus = (typeof user_statuses)[number];
 
 /** Remember me: 30 days. Otherwise the session ends with the browser, at most 12 hours. */
@@ -34,3 +34,8 @@ export const password_reset_ttl_ms = 3_600_000;
 export const password_reset_cooldown_ms = 60_000;
 export const forgot_ip_max_requests = 5;
 export const reset_ip_max_requests = 10;
+
+export const user_languages = ["en", "bn"] as const;
+export type UserLanguage = (typeof user_languages)[number];
+export const week_starts = ["sat", "sun", "mon"] as const;
+export type WeekStart = (typeof week_starts)[number];

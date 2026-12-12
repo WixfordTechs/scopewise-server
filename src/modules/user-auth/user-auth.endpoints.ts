@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { user_roles } from "@modules/user-auth/constants/user-auth.constants.js";
+import {
+    user_languages,
+    user_roles,
+    week_starts,
+} from "@modules/user-auth/constants/user-auth.constants.js";
 import {
     changePasswordSchema,
     forgotPasswordSchema,
@@ -8,6 +12,7 @@ import {
     resendCodeSchema,
     resetPasswordSchema,
     signUpSchema,
+    updateProfileSchema,
     verifyEmailSchema,
 } from "@modules/user-auth/validations/user-auth.validation.js";
 
@@ -15,7 +20,7 @@ import {
 export type UserEndpointAccess = { readonly kind: "public" } | { readonly kind: "session" };
 
 export interface UserEndpoint {
-    readonly method: "get" | "post" | "delete";
+    readonly method: "get" | "post" | "patch" | "delete";
     /** Relative to `/api/v1/auth`, OpenAPI style (`{param}`). */
     readonly path: string;
     readonly summary: string;
@@ -52,6 +57,25 @@ const sessionView = z.object({
     createdAt: iso,
     lastSeenAt: iso,
     expiresAt: iso,
+});
+
+const profileView = z.object({
+    id: z.string(),
+    email: z.string(),
+    name: z.string(),
+    phone: z.string().nullable(),
+    roles: z.array(role),
+    hasPassword: z.boolean(),
+    hasGoogle: z.boolean(),
+    createdAt: iso,
+    deletionScheduledAt: iso.nullable(),
+    preferences: z.object({
+        language: z.enum(user_languages),
+        outputLanguage: z.enum(user_languages),
+        timezone: z.string(),
+        weekStart: z.enum(week_starts),
+        notifications: z.object({ productUpdates: z.boolean(), marketing: z.boolean() }),
+    }),
 });
 
 const open: UserEndpointAccess = { kind: "public" };
@@ -172,6 +196,23 @@ export const user_endpoints: readonly UserEndpoint[] = [
             }),
         },
         errors: [401, 503],
+    },
+    {
+        method: "get",
+        path: "/profile",
+        summary: "Your profile and preferences",
+        access: session,
+        success: { status: 200, description: "Profile", data: profileView },
+        errors: [401, 503],
+    },
+    {
+        method: "patch",
+        path: "/profile",
+        summary: "Change your name, phone or preferences (only the fields you send)",
+        access: session,
+        body: updateProfileSchema,
+        success: { status: 200, description: "Updated profile", data: profileView },
+        errors: [400, 401, 503],
     },
     {
         method: "post",

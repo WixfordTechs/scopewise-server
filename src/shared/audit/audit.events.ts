@@ -30,6 +30,12 @@ export const audit_event_metadata = {
     "user.password_reset_completed": ["revokedSessions"],
     "user.password_changed": ["revokedSessions"],
     "user.session_revoked": ["sessionId"],
+    "user.profile_updated": ["fields"],
+    "user.deletion_requested": ["method"],
+    "user.deletion_cancelled": ["reason"],
+    "user.account_erased": [],
+    "user.export_requested": [],
+    "user.export_downloaded": [],
 } as const satisfies Record<string, readonly string[]>;
 
 export type AuditEvent = keyof typeof audit_event_metadata;

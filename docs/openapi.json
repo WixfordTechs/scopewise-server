@@ -3570,7 +3570,13 @@
                               "user.password_reset_requested",
                               "user.password_reset_completed",
                               "user.password_changed",
-                              "user.session_revoked"
+                              "user.session_revoked",
+                              "user.profile_updated",
+                              "user.deletion_requested",
+                              "user.deletion_cancelled",
+                              "user.account_erased",
+                              "user.export_requested",
+                              "user.export_downloaded"
                             ]
                           },
                           "category": {
@@ -5255,6 +5261,449 @@
                     "message",
                     "data"
                   ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/profile": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Your profile and preferences",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "phone": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "roles": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "client",
+                              "agency"
+                            ]
+                          }
+                        },
+                        "hasPassword": {
+                          "type": "boolean"
+                        },
+                        "hasGoogle": {
+                          "type": "boolean"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "deletionScheduledAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "preferences": {
+                          "type": "object",
+                          "properties": {
+                            "language": {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "bn"
+                              ]
+                            },
+                            "outputLanguage": {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "bn"
+                              ]
+                            },
+                            "timezone": {
+                              "type": "string"
+                            },
+                            "weekStart": {
+                              "type": "string",
+                              "enum": [
+                                "sat",
+                                "sun",
+                                "mon"
+                              ]
+                            },
+                            "notifications": {
+                              "type": "object",
+                              "properties": {
+                                "productUpdates": {
+                                  "type": "boolean"
+                                },
+                                "marketing": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "productUpdates",
+                                "marketing"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "language",
+                            "outputLanguage",
+                            "timezone",
+                            "weekStart",
+                            "notifications"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "email",
+                        "name",
+                        "phone",
+                        "roles",
+                        "hasPassword",
+                        "hasGoogle",
+                        "createdAt",
+                        "deletionScheduledAt",
+                        "preferences"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Change your name, phone or preferences (only the fields you send)",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "phone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^\\+?[0-9 ()-]{6,32}$"
+                  },
+                  "preferences": {
+                    "type": "object",
+                    "properties": {
+                      "language": {
+                        "type": "string",
+                        "enum": [
+                          "en",
+                          "bn"
+                        ]
+                      },
+                      "outputLanguage": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "en",
+                          "bn",
+                          null
+                        ]
+                      },
+                      "timezone": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "weekStart": {
+                        "type": "string",
+                        "enum": [
+                          "sat",
+                          "sun",
+                          "mon"
+                        ]
+                      },
+                      "notifications": {
+                        "type": "object",
+                        "properties": {
+                          "productUpdates": {
+                            "type": "boolean"
+                          },
+                          "marketing": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "phone": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "roles": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "client",
+                              "agency"
+                            ]
+                          }
+                        },
+                        "hasPassword": {
+                          "type": "boolean"
+                        },
+                        "hasGoogle": {
+                          "type": "boolean"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "deletionScheduledAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "preferences": {
+                          "type": "object",
+                          "properties": {
+                            "language": {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "bn"
+                              ]
+                            },
+                            "outputLanguage": {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "bn"
+                              ]
+                            },
+                            "timezone": {
+                              "type": "string"
+                            },
+                            "weekStart": {
+                              "type": "string",
+                              "enum": [
+                                "sat",
+                                "sun",
+                                "mon"
+                              ]
+                            },
+                            "notifications": {
+                              "type": "object",
+                              "properties": {
+                                "productUpdates": {
+                                  "type": "boolean"
+                                },
+                                "marketing": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "productUpdates",
+                                "marketing"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "language",
+                            "outputLanguage",
+                            "timezone",
+                            "weekStart",
+                            "notifications"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "email",
+                        "name",
+                        "phone",
+                        "roles",
+                        "hasPassword",
+                        "hasGoogle",
+                        "createdAt",
+                        "deletionScheduledAt",
+                        "preferences"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }

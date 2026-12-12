@@ -5,6 +5,7 @@ import { assertCaptcha } from "@shared/security/captcha.js";
 import { userGoogleAuthService } from "@modules/user-auth/services/user-google-auth.service.js";
 import { userPasswordService } from "@modules/user-auth/services/user-password.service.js";
 import { userSessionService } from "@modules/user-auth/services/user-session.service.js";
+import { userProfileService } from "@modules/user-auth/services/user-profile.service.js";
 import { userAuthService } from "@modules/user-auth/services/user-auth.service.js";
 import type {
     AuthenticatedUser,
@@ -18,6 +19,7 @@ import {
     resetPasswordSchema,
     resendCodeSchema,
     signUpSchema,
+    updateProfileSchema,
     verifyEmailSchema,
 } from "@modules/user-auth/validations/user-auth.validation.js";
 
@@ -78,6 +80,17 @@ export class UserAuthController {
             persistent: user.persistent,
             sessionExpiresAt: user.sessionExpiresAt,
             idleExpiresAt: user.idleExpiresAt,
+        });
+    };
+
+    public static profile = async (req: Request, res: Response): Promise<void> => {
+        ApiResponse.ok(res, await userProfileService.get(currentUser(req).id));
+    };
+
+    public static updateProfile = async (req: Request, res: Response): Promise<void> => {
+        const input = updateProfileSchema.parse(req.body);
+        ApiResponse.ok(res, await userProfileService.update(currentUser(req).id, input), {
+            message: "Profile updated",
         });
     };
 

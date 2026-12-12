@@ -1,8 +1,21 @@
 import { Schema, model, type Types } from "mongoose";
 import {
+    user_languages,
     user_statuses,
+    week_starts,
+    type UserLanguage,
     type UserStatus,
+    type WeekStart,
 } from "@modules/user-auth/constants/user-auth.constants.js";
+
+export interface UserPreferences {
+    language?: UserLanguage;
+    /** Language of generated output; follows `language` when unset. */
+    outputLanguage?: UserLanguage;
+    timezone?: string;
+    weekStart?: WeekStart;
+    notifications?: { productUpdates?: boolean; marketing?: boolean };
+}
 
 export interface UserDoc {
     readonly _id: Types.ObjectId;
@@ -18,6 +31,9 @@ export interface UserDoc {
     lastLoginAt?: Date;
     passwordChangedAt?: Date;
     suspendedAt?: Date;
+    preferences?: UserPreferences;
+    deletionScheduledAt?: Date;
+    erasedAt?: Date;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -37,10 +53,24 @@ const userSchema = new Schema<UserDoc>(
         lastLoginAt: Date,
         passwordChangedAt: Date,
         suspendedAt: Date,
+        // Nested paths without defaults: a partial update must not fill in the rest.
+        preferences: {
+            language: { type: String, enum: user_languages },
+            outputLanguage: { type: String, enum: user_languages },
+            timezone: { type: String, maxlength: 64 },
+            weekStart: { type: String, enum: week_starts },
+            notifications: {
+                productUpdates: Boolean,
+                marketing: Boolean,
+            },
+        },
+        deletionScheduledAt: Date,
+        erasedAt: Date,
     },
     { collection: "users", timestamps: true, versionKey: false },
 );
 
+userSchema.index({ deletionScheduledAt: 1 }, { sparse: true });
 userSchema.index(
     { googleSubject: 1 },
     { unique: true, partialFilterExpression: { googleSubject: { $type: "string" } } },

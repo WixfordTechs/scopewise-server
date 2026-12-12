@@ -79,6 +79,8 @@ export const createUserAuthRouter = (): Router => {
         asyncHandler(UserAuthController.revokeSession),
     );
     router.get("/me", authenticateUser(), UserAuthController.me);
+    router.get("/profile", authenticateUser(), asyncHandler(UserAuthController.profile));
+    router.patch("/profile", authenticateUser(), asyncHandler(UserAuthController.updateProfile));
     router.post("/logout", authenticateUser(), asyncHandler(UserAuthController.logout));
     router.post("/logout-all", authenticateUser(), asyncHandler(UserAuthController.logoutAll));
 
