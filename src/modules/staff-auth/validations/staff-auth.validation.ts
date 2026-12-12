@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { password_max_length } from "@modules/staff-auth/services/password.service.js";
+import { password_max_length } from "@shared/security/password.service.js";
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 

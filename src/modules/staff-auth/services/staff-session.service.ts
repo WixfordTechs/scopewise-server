@@ -15,7 +15,7 @@ import {
     staffSessionRepository,
     type StaffSessionRepository,
 } from "@modules/staff-auth/repositories/staff-session.repository.js";
-import { hashToken, issueToken } from "@modules/staff-auth/services/token.service.js";
+import { hashToken, issueToken } from "@shared/security/token.service.js";
 import type {
     AuthenticatedStaff,
     StaffClientInfo,

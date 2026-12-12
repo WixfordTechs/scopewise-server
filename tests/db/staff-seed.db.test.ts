@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { StaffModel } from "@modules/staff-auth/models/staff.model.js";
 import { staffRepository } from "@modules/staff-auth/repositories/staff.repository.js";
-import { verifyPassword } from "@modules/staff-auth/services/password.service.js";
+import { verifyPassword } from "@shared/security/password.service.js";
 import {
     assertSeedAllowed,
     seed_staff,

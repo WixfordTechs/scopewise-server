@@ -131,6 +131,12 @@ export const envSchema = z
          */
         STAFF_BFF_SECRET: z.string().min(32).optional(),
 
+        /**
+         * Cloudflare Turnstile secret for public customer sign-up (UA-09). Checks are
+         * skipped outside production and required in production.
+         */
+        TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
+
         /** Password for the dev/test staff seed. Never read outside the seed command. */
         SEED_STAFF_PASSWORD: z.string().min(1).optional(),
     })
@@ -148,6 +154,14 @@ export const envSchema = z
                 code: "custom",
                 path: ["STAFF_BFF_SECRET"],
                 message: "STAFF_BFF_SECRET is required in production",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && !data.TURNSTILE_SECRET_KEY) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["TURNSTILE_SECRET_KEY"],
+                message: "TURNSTILE_SECRET_KEY is required in production",
             });
         }
 

@@ -7,8 +7,8 @@ import { StaffSessionModel } from "@modules/staff-auth/models/staff-session.mode
 import { StaffTokenModel } from "@modules/staff-auth/models/staff-token.model.js";
 import { StaffModel } from "@modules/staff-auth/models/staff.model.js";
 import { staffRepository } from "@modules/staff-auth/repositories/staff.repository.js";
-import { hashPassword } from "@modules/staff-auth/services/password.service.js";
-import { hashToken } from "@modules/staff-auth/services/token.service.js";
+import { hashPassword } from "@shared/security/password.service.js";
+import { hashToken } from "@shared/security/token.service.js";
 import type { StaffRole, StaffStatus } from "@modules/staff-auth/constants/staff-auth.constants.js";
 import { connectIsolatedDb } from "./helpers.js";
 

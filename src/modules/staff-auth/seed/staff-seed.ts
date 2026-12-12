@@ -1,9 +1,6 @@
 import type { StaffRole } from "@modules/staff-auth/constants/staff-auth.constants.js";
 import type { StaffRepository } from "@modules/staff-auth/repositories/staff.repository.js";
-import {
-    hashPassword,
-    passwordPolicyIssues,
-} from "@modules/staff-auth/services/password.service.js";
+import { hashPassword, passwordPolicyIssues } from "@shared/security/password.service.js";
 
 export const seed_staff: readonly { email: string; name: string; role: StaffRole }[] = [
     { email: "admin.wixford@gmail.test", name: "Admin Wixford", role: "admin" },

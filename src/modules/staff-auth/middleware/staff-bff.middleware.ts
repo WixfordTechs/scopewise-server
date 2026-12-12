@@ -4,7 +4,7 @@ import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { env } from "@config/env.js";
 import { RequestContextStore } from "@middleware/request-context.middleware.js";
 import { ServiceUnavailableError, UnauthorizedError } from "@shared/errors/app.error.js";
-import { hashToken } from "@modules/staff-auth/services/token.service.js";
+import { hashToken } from "@shared/security/token.service.js";
 
 export const bff_key_header = "x-staff-bff-key";
 export const bff_client_ip_header = "x-staff-client-ip";

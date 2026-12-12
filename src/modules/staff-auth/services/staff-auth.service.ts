@@ -12,10 +12,7 @@ import {
     loginThrottle,
     type LoginThrottleService,
 } from "@modules/staff-auth/services/login-throttle.service.js";
-import {
-    verifyAgainstDummy,
-    verifyPassword,
-} from "@modules/staff-auth/services/password.service.js";
+import { verifyAgainstDummy, verifyPassword } from "@shared/security/password.service.js";
 import { normalizeEmail } from "@modules/staff-auth/services/staff-email.policy.js";
 import {
     staffSessionService,

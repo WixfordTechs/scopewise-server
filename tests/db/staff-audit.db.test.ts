@@ -11,9 +11,9 @@ import { StaffTokenModel } from "@modules/staff-auth/models/staff-token.model.js
 import { StaffModel } from "@modules/staff-auth/models/staff.model.js";
 import { staffRepository } from "@modules/staff-auth/repositories/staff.repository.js";
 import { staffTokenRepository } from "@modules/staff-auth/repositories/staff-token.repository.js";
-import { hashPassword } from "@modules/staff-auth/services/password.service.js";
+import { hashPassword } from "@shared/security/password.service.js";
 import { StaffInviteExpiryService } from "@modules/staff-auth/services/staff-invite-expiry.job.js";
-import { hashToken } from "@modules/staff-auth/services/token.service.js";
+import { hashToken } from "@shared/security/token.service.js";
 import type { StaffRole, StaffStatus } from "@modules/staff-auth/constants/staff-auth.constants.js";
 import { connectIsolatedDb } from "./helpers.js";
 

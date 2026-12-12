@@ -125,3 +125,29 @@ describe("envSchema basics", () => {
         expect(parsed.REQUEST_TIMEOUT_MS).toBe(15_000);
     });
 });
+
+describe("envSchema customer auth", () => {
+    const production = {
+        ...base,
+        NODE_ENV: "production",
+        STAFF_ALLOWED_EMAIL_DOMAINS: "scopewise.app",
+        STAFF_BFF_SECRET: "x".repeat(32),
+    };
+
+    it("does not need Turnstile outside production", () => {
+        expect(envSchema.safeParse(base).success).toBe(true);
+    });
+
+    it("requires the Turnstile secret in production", () => {
+        const result = envSchema.safeParse(production);
+        expect(result.success).toBe(false);
+        if (!result.success) {
+            expect(result.error.issues.map((issue) => issue.message)).toContain(
+                "TURNSTILE_SECRET_KEY is required in production",
+            );
+        }
+        expect(envSchema.safeParse({ ...production, TURNSTILE_SECRET_KEY: "secret" }).success).toBe(
+            true,
+        );
+    });
+});

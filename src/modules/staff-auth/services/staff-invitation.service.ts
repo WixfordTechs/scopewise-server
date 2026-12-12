@@ -22,7 +22,7 @@ import {
     staffTokenRepository,
     type StaffTokenRepository,
 } from "@modules/staff-auth/repositories/staff-token.repository.js";
-import { hashPassword } from "@modules/staff-auth/services/password.service.js";
+import { hashPassword } from "@shared/security/password.service.js";
 import {
     isStaffEmailAllowed,
     normalizeEmail,
@@ -32,7 +32,7 @@ import {
     staffMailService,
     type StaffMailService,
 } from "@modules/staff-auth/services/staff-mail.service.js";
-import { hashToken, issueToken } from "@modules/staff-auth/services/token.service.js";
+import { hashToken, issueToken } from "@shared/security/token.service.js";
 
 const duplicate_key_code = 11_000;
 

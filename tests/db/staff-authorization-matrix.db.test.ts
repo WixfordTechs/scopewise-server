@@ -9,7 +9,7 @@ import { StaffModel } from "@modules/staff-auth/models/staff.model.js";
 import { staffRepository } from "@modules/staff-auth/repositories/staff.repository.js";
 import { createStaffAuthRouter } from "@modules/staff-auth/routes/staff-auth.routes.js";
 import { createStaffManagementRouter } from "@modules/staff-auth/routes/staff-management.routes.js";
-import { hashPassword } from "@modules/staff-auth/services/password.service.js";
+import { hashPassword } from "@shared/security/password.service.js";
 import { staff_endpoints, type StaffEndpoint } from "@modules/staff-auth/staff-auth.endpoints.js";
 import {
     role_permissions,

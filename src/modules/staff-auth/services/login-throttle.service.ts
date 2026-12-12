@@ -5,7 +5,7 @@ import {
     login_max_delay_ms,
 } from "@modules/staff-auth/constants/staff-auth.constants.js";
 import { StaffLoginAttemptModel } from "@modules/staff-auth/models/staff-login-attempt.model.js";
-import { hashToken } from "@modules/staff-auth/services/token.service.js";
+import { hashToken } from "@shared/security/token.service.js";
 
 export const loginDelayMs = (failures: number): number => {
     if (failures < login_failures_before_delay) return 0;

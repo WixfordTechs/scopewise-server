@@ -17,7 +17,7 @@ import {
     loginThrottle,
     type LoginThrottleService,
 } from "@modules/staff-auth/services/login-throttle.service.js";
-import { hashPassword } from "@modules/staff-auth/services/password.service.js";
+import { hashPassword } from "@shared/security/password.service.js";
 import { invalidTokenError } from "@modules/staff-auth/services/staff-invitation.service.js";
 import { normalizeEmail } from "@modules/staff-auth/services/staff-email.policy.js";
 import {
@@ -28,7 +28,7 @@ import {
     staffSessionService,
     type StaffSessionService,
 } from "@modules/staff-auth/services/staff-session.service.js";
-import { hashToken, issueToken } from "@modules/staff-auth/services/token.service.js";
+import { hashToken, issueToken } from "@shared/security/token.service.js";
 
 export class StaffPasswordResetService {
     constructor(

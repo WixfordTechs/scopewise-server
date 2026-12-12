@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { staff_roles } from "@modules/staff-auth/constants/staff-auth.constants.js";
-import { passwordPolicyIssues } from "@modules/staff-auth/services/password.service.js";
+import { passwordPolicyIssues } from "@shared/security/password.service.js";
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 const token = z.string().trim().min(20).max(200);

@@ -15,8 +15,8 @@ import {
     passwordPolicyIssues,
     verifyAgainstDummy,
     verifyPassword,
-} from "@modules/staff-auth/services/password.service.js";
-import { hashToken, issueToken } from "@modules/staff-auth/services/token.service.js";
+} from "@shared/security/password.service.js";
+import { hashToken, issueToken } from "@shared/security/token.service.js";
 
 describe("password policy", () => {
     it("accepts a strong password", () => {
