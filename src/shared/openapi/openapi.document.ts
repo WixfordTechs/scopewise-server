@@ -39,6 +39,8 @@ export class OpenApiDocument {
     private static shared: OpenApiDocument | undefined;
 
     public readonly registry = new OpenAPIRegistry();
+    /** Registered error envelope, reusable as a `$ref` in any path. */
+    public errorEnvelope!: ReturnType<typeof z.object>;
 
     /** Registers reusable error/success envelopes and security schemes. */
     public static getShared(): OpenApiDocument {
@@ -68,7 +70,19 @@ export class OpenApiDocument {
             message: z.string(),
         });
 
-        doc.registry.register(
+        doc.registry.registerComponent("securitySchemes", "staffBffKey", {
+            type: "apiKey",
+            in: "header",
+            name: "x-staff-bff-key",
+            description: "Shared secret held only by the admin BFF.",
+        });
+        doc.registry.registerComponent("securitySchemes", "staffSession", {
+            type: "http",
+            scheme: "bearer",
+            description: "Opaque staff session token returned by sign-in.",
+        });
+
+        doc.errorEnvelope = doc.registry.register(
             "ErrorEnvelope",
             z.object({
                 success: z.literal(false),
@@ -111,6 +125,14 @@ export class OpenApiDocument {
             tags: [
                 { name: "Health", description: "Liveness and readiness probes" },
                 { name: "System", description: "Operational endpoints" },
+                {
+                    name: "Staff auth",
+                    description: "Staff sign-in, sessions, invitations, password reset",
+                },
+                {
+                    name: "Staff management",
+                    description: "Staff members, roles, suspension, live sessions",
+                },
             ],
         });
     }
