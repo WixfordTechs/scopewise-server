@@ -38,6 +38,8 @@ export const default_idle_timeout_minutes: IdleTimeoutMinutes = 30;
 export const session_absolute_lifetime_ms = 12 * 3_600_000;
 export const invite_token_ttl_ms = 72 * 3_600_000;
 export const password_reset_token_ttl_ms = 3_600_000;
+/** Spent and expired tokens linger this long so expiry can be audited before the TTL index removes them. */
+export const staff_token_retention_seconds = 7 * 86_400;
 
 export const staff_token_purposes = ["invite", "password_reset"] as const;
 export type StaffTokenPurpose = (typeof staff_token_purposes)[number];

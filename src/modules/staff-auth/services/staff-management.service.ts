@@ -1,3 +1,6 @@
+import type { ClientSession } from "mongoose";
+import { withTransaction } from "@shared/database/transaction.js";
+import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import { ConflictError, NotFoundError } from "@shared/errors/app.error.js";
 import type {
     IdleTimeoutMinutes,
@@ -47,6 +50,7 @@ export class StaffManagementService {
         private readonly sessions: StaffSessionRepository = staffSessionRepository,
         private readonly tokens: StaffTokenRepository = staffTokenRepository,
         private readonly sessionService: StaffSessionService = staffSessionService,
+        private readonly audit: AuditService = auditService,
     ) {}
 
     public async list(): Promise<StaffMemberView[]> {
@@ -60,67 +64,123 @@ export class StaffManagementService {
         }));
     }
 
-    public async changeRole(
+    public changeRole(
         actor: AuthenticatedStaff,
         staffId: string,
         role: StaffRole,
     ): Promise<StaffDoc> {
-        const target = await this.load(staffId);
-        this.assertNotSelf(actor, target, "You cannot change your own role.");
-        if (target.role === role) return target;
+        return withTransaction(async (session) => {
+            const target = await this.load(staffId, session);
+            this.assertNotSelf(actor, target, "You cannot change your own role.");
+            if (target.role === role) return target;
 
-        const demotesAdmin = target.role === "admin" && target.status === "active";
-        if (demotesAdmin) await this.assertAnotherActiveAdmin();
+            if (target.role === "admin" && target.status === "active") {
+                await this.assertAnotherActiveAdmin(target, session);
+            }
 
-        const updated = await this.staff.updateById(target._id, { $set: { role } });
-        if (demotesAdmin && (await this.activeAdmins()) === 0) {
-            await this.staff.updateById(target._id, { $set: { role: target.role } });
-            throw lastAdminError();
-        }
-
-        await this.sessionService.revokeAllForStaff(target._id, "role_changed");
-        return updated ?? target;
+            const updated = await this.staff.updateById(
+                target._id,
+                { $set: { role } },
+                { session },
+            );
+            const revokedSessions = await this.sessionService.revokeAllForStaff(
+                target._id,
+                "role_changed",
+                { session },
+            );
+            await this.audit.record(
+                {
+                    event: "staff.role_changed",
+                    actorId: actor.id,
+                    targetType: "staff",
+                    targetId: target._id,
+                    metadata: {
+                        changedFields: ["role"],
+                        fromRole: target.role,
+                        toRole: role,
+                        revokedSessions,
+                    },
+                },
+                { session },
+            );
+            return updated ?? target;
+        });
     }
 
-    public async suspend(actor: AuthenticatedStaff, staffId: string): Promise<StaffDoc> {
-        const target = await this.load(staffId);
-        this.assertNotSelf(actor, target, "You cannot suspend your own account.");
-        if (target.status === "suspended")
-            throw new ConflictError("This account is already suspended.");
+    public suspend(actor: AuthenticatedStaff, staffId: string): Promise<StaffDoc> {
+        return withTransaction(async (session) => {
+            const target = await this.load(staffId, session);
+            this.assertNotSelf(actor, target, "You cannot suspend your own account.");
+            if (target.status === "suspended") {
+                throw new ConflictError("This account is already suspended.");
+            }
 
-        const wasActiveAdmin = target.role === "admin" && target.status === "active";
-        if (wasActiveAdmin) await this.assertAnotherActiveAdmin();
+            if (target.role === "admin" && target.status === "active") {
+                await this.assertAnotherActiveAdmin(target, session);
+            }
 
-        const updated = await this.staff.updateById(target._id, {
-            $set: { status: "suspended", suspendedAt: new Date() },
+            const updated = await this.staff.updateById(
+                target._id,
+                { $set: { status: "suspended", suspendedAt: new Date() } },
+                { session },
+            );
+            const revokedSessions = await this.sessionService.revokeAllForStaff(
+                target._id,
+                "suspended",
+                { session },
+            );
+            await this.tokens.deleteForStaff(target._id, "invite", { session });
+            await this.tokens.deleteForStaff(target._id, "password_reset", { session });
+            await this.audit.record(
+                {
+                    event: "staff.suspended",
+                    actorId: actor.id,
+                    targetType: "staff",
+                    targetId: target._id,
+                    metadata: {
+                        changedFields: ["status"],
+                        fromStatus: target.status,
+                        toStatus: "suspended",
+                        revokedSessions,
+                    },
+                },
+                { session },
+            );
+            return updated ?? target;
         });
-        if (wasActiveAdmin && (await this.activeAdmins()) === 0) {
-            await this.staff.updateById(target._id, {
-                $set: { status: target.status },
-                $unset: { suspendedAt: "" },
-            });
-            throw lastAdminError();
-        }
-
-        await this.sessionService.revokeAllForStaff(target._id, "suspended");
-        await this.tokens.deleteForStaff(target._id, "invite");
-        await this.tokens.deleteForStaff(target._id, "password_reset");
-        return updated ?? target;
     }
 
     /** Restores `active` when a password exists; otherwise back to `invited` (resend the invitation). */
-    public async reactivate(staffId: string): Promise<StaffDoc> {
-        const target = await this.staff.findByIdWithPassword(staffId);
-        if (!target) throw new NotFoundError("Staff member not found");
-        if (target.status !== "suspended") {
-            throw new ConflictError("Only suspended accounts can be reactivated.");
-        }
+    public reactivate(actor: AuthenticatedStaff, staffId: string): Promise<StaffDoc> {
+        return withTransaction(async (session) => {
+            const target = await this.staff.findByIdWithPassword(staffId, { session });
+            if (!target) throw new NotFoundError("Staff member not found");
+            if (target.status !== "suspended") {
+                throw new ConflictError("Only suspended accounts can be reactivated.");
+            }
 
-        const updated = await this.staff.updateById(target._id, {
-            $set: { status: target.passwordHash ? "active" : "invited" },
-            $unset: { suspendedAt: "" },
+            const toStatus = target.passwordHash ? "active" : "invited";
+            const updated = await this.staff.updateById(
+                target._id,
+                { $set: { status: toStatus }, $unset: { suspendedAt: "" } },
+                { session },
+            );
+            await this.audit.record(
+                {
+                    event: "staff.reactivated",
+                    actorId: actor.id,
+                    targetType: "staff",
+                    targetId: target._id,
+                    metadata: {
+                        changedFields: ["status"],
+                        fromStatus: "suspended",
+                        toStatus,
+                    },
+                },
+                { session },
+            );
+            return updated ?? target;
         });
-        return updated ?? target;
     }
 
     public async setOwnIdleTimeout(
@@ -163,13 +223,26 @@ export class StaffManagementService {
         if (sessionId === actor.sessionId) {
             throw new ConflictError("Use sign out to end your current session.");
         }
-        const session = await this.sessions.findById(sessionId);
-        if (!session || session.revokedAt) throw new NotFoundError("Session not found");
-        await this.sessions.revokeById(session._id, "revoked_by_admin");
+        await withTransaction(async (session) => {
+            const found = await this.sessions.findById(sessionId, undefined, { session });
+            if (!found || found.revokedAt) throw new NotFoundError("Session not found");
+
+            await this.sessions.revokeById(found._id, "revoked_by_admin", { session });
+            await this.audit.record(
+                {
+                    event: "staff.session_revoked",
+                    actorId: actor.id,
+                    targetType: "staff",
+                    targetId: found.staffId,
+                    metadata: { sessionId: found._id.toString() },
+                },
+                { session },
+            );
+        });
     }
 
-    private async load(staffId: string): Promise<StaffDoc> {
-        const staff = await this.staff.findById(staffId);
+    private async load(staffId: string, session: ClientSession): Promise<StaffDoc> {
+        const staff = await this.staff.findById(staffId, undefined, { session });
         if (!staff) throw new NotFoundError("Staff member not found");
         return staff;
     }
@@ -178,12 +251,14 @@ export class StaffManagementService {
         if (target._id.toString() === actor.id) throw new ConflictError(message);
     }
 
-    private activeAdmins(): Promise<number> {
-        return this.staff.countByStatusAndRole("active", "admin");
-    }
-
-    private async assertAnotherActiveAdmin(): Promise<void> {
-        if ((await this.activeAdmins()) <= 1) throw lastAdminError();
+    private async assertAnotherActiveAdmin(
+        target: StaffDoc,
+        session: ClientSession,
+    ): Promise<void> {
+        await this.staff.lockActiveAdmins({ session });
+        if ((await this.staff.countActiveAdminsExcept(target._id, { session })) === 0) {
+            throw lastAdminError();
+        }
     }
 }
 

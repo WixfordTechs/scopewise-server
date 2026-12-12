@@ -72,7 +72,8 @@ export class StaffAuthController {
     };
 
     public static logout = async (req: Request, res: Response): Promise<void> => {
-        await staffAuthService.logout(currentStaff(req).sessionId);
+        const staff = currentStaff(req);
+        await staffAuthService.logout(staff.id, staff.sessionId);
         ApiResponse.noContent(res);
     };
 

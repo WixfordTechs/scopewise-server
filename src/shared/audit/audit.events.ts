@@ -1,0 +1,24 @@
+/** Event name → the only metadata keys that may be stored for it (AUDIT-05). */
+export const audit_event_metadata = {
+    "staff.login_succeeded": ["sessionId"],
+    "staff.login_failed": ["reason"],
+    "staff.logout": ["sessionId"],
+    "staff.logout_all_devices": ["revokedSessions"],
+    "staff.session_revoked": ["sessionId"],
+    "staff.invite_sent": ["role"],
+    "staff.invite_resent": ["role"],
+    "staff.invite_expired": ["role"],
+    "staff.invite_accepted": ["role"],
+    "staff.password_reset_requested": [],
+    "staff.password_reset_completed": ["revokedSessions"],
+    "staff.role_changed": ["changedFields", "fromRole", "toRole", "revokedSessions"],
+    "staff.suspended": ["changedFields", "fromStatus", "toStatus", "revokedSessions"],
+    "staff.reactivated": ["changedFields", "fromStatus", "toStatus"],
+} as const satisfies Record<string, readonly string[]>;
+
+export type AuditEvent = keyof typeof audit_event_metadata;
+
+export const audit_events = Object.keys(audit_event_metadata) as AuditEvent[];
+
+export const audit_target_types = ["staff"] as const;
+export type AuditTargetType = (typeof audit_target_types)[number];

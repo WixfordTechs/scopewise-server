@@ -1,3 +1,5 @@
+import { withTransaction } from "@shared/database/transaction.js";
+import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import { logger } from "@utils/logger.js";
 import {
     password_reset_cooldown_ms,
@@ -35,6 +37,7 @@ export class StaffPasswordResetService {
         private readonly sessions: StaffSessionService = staffSessionService,
         private readonly mail: StaffMailService = staffMailService,
         private readonly throttle: LoginThrottleService = loginThrottle,
+        private readonly audit: AuditService = auditService,
     ) {}
 
     /** Always resolves the same way, so the response never reveals whether the email exists. */
@@ -49,12 +52,25 @@ export class StaffPasswordResetService {
         }
 
         const { token, tokenHash } = issueToken();
-        await this.tokens.deleteForStaff(staff._id, "password_reset");
-        await this.tokens.create({
-            staffId: staff._id,
-            purpose: "password_reset",
-            tokenHash,
-            expiresAt: new Date(now.getTime() + password_reset_token_ttl_ms),
+        await withTransaction(async (session) => {
+            await this.tokens.deleteForStaff(staff._id, "password_reset", { session });
+            await this.tokens.create(
+                {
+                    staffId: staff._id,
+                    purpose: "password_reset",
+                    tokenHash,
+                    expiresAt: new Date(now.getTime() + password_reset_token_ttl_ms),
+                },
+                { session },
+            );
+            await this.audit.record(
+                {
+                    event: "staff.password_reset_requested",
+                    targetType: "staff",
+                    targetId: staff._id,
+                },
+                { session },
+            );
         });
 
         void this.mail.sendPasswordReset({ to: staff.email, token }).catch((err: unknown) => {
@@ -74,25 +90,33 @@ export class StaffPasswordResetService {
         const staff = token ? await this.staff.findById(token.staffId) : null;
         if (!token || staff?.status !== "active") throw invalidTokenError();
 
-        if (!(await this.tokens.markUsed(token._id))) throw invalidTokenError();
+        const passwordHash = await hashPassword(input.password);
+        await withTransaction(async (session) => {
+            if (!(await this.tokens.markUsed(token._id, { session }))) throw invalidTokenError();
 
-        try {
             const { modifiedCount } = await this.staff.updateMany(
                 { _id: staff._id, status: "active" },
-                {
-                    $set: {
-                        passwordHash: await hashPassword(input.password),
-                        passwordChangedAt: new Date(),
-                    },
-                },
+                { $set: { passwordHash, passwordChangedAt: new Date() } },
+                { session },
             );
             if (modifiedCount !== 1) throw invalidTokenError();
-        } catch (err) {
-            await this.tokens.releaseUsed(token._id);
-            throw err;
-        }
 
-        await this.sessions.revokeAllForStaff(staff._id, "password_reset");
+            const revokedSessions = await this.sessions.revokeAllForStaff(
+                staff._id,
+                "password_reset",
+                { session },
+            );
+            await this.audit.record(
+                {
+                    event: "staff.password_reset_completed",
+                    actorId: staff._id,
+                    targetType: "staff",
+                    targetId: staff._id,
+                    metadata: { revokedSessions },
+                },
+                { session },
+            );
+        });
         await this.throttle.reset(this.throttle.keyFor(staff.email));
     }
 }

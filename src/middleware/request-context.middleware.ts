@@ -8,6 +8,7 @@ export interface RequestContext {
     readonly requestId: string;
     readonly startedAt: number;
     userId?: string;
+    client?: { readonly ip: string; readonly userAgent?: string };
 }
 
 /** Header used to accept a caller-supplied correlation id. */
@@ -40,6 +41,12 @@ export class RequestContextStore {
     public static setUserId(userId: string): void {
         const context = RequestContextStore.storage.getStore();
         if (context) context.userId = userId;
+    }
+
+    /** Records where the request came from, for audit trails. */
+    public static setClient(client: { readonly ip: string; readonly userAgent?: string }): void {
+        const context = RequestContextStore.storage.getStore();
+        if (context) context.client = client;
     }
 }
 

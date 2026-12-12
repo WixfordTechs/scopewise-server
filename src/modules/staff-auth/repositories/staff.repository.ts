@@ -24,6 +24,22 @@ export class StaffRepository extends BaseRepository<StaffDoc> {
         return this.findById(id, "+passwordHash", options);
     }
 
+    /** Writing every active admin makes concurrent demotions conflict instead of both passing the guard. */
+    public async lockActiveAdmins(options: RepositoryOptions = {}): Promise<void> {
+        await this.updateMany(
+            { role: "admin", status: "active" },
+            { $set: { updatedAt: new Date() } },
+            options,
+        );
+    }
+
+    public countActiveAdminsExcept(
+        id: StaffDoc["_id"],
+        options: RepositoryOptions = {},
+    ): Promise<number> {
+        return this.count({ role: "admin", status: "active", _id: { $ne: id } }, options);
+    }
+
     public countByStatusAndRole(
         status: StaffDoc["status"],
         role: StaffDoc["role"],

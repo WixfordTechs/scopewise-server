@@ -63,7 +63,7 @@ export class StaffManagementController {
     };
 
     public static reactivate = async (req: Request, res: Response): Promise<void> => {
-        const staff = await staffManagementService.reactivate(staffIdOf(req));
+        const staff = await staffManagementService.reactivate(actorOf(req), staffIdOf(req));
         ApiResponse.ok(res, toMember(staff), { message: "Account reactivated" });
     };
 

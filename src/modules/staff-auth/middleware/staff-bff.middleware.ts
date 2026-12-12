@@ -2,6 +2,7 @@ import { isIP } from "node:net";
 import { timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { env } from "@config/env.js";
+import { RequestContextStore } from "@middleware/request-context.middleware.js";
 import { ServiceUnavailableError, UnauthorizedError } from "@shared/errors/app.error.js";
 import { hashToken } from "@modules/staff-auth/services/token.service.js";
 
@@ -35,5 +36,6 @@ export const requireBff =
             ip: forwardedIp && isIP(forwardedIp) ? forwardedIp : (req.ip ?? "unknown"),
             ...(userAgent && { userAgent: userAgent.slice(0, 200) }),
         };
+        RequestContextStore.setClient(req.staffClient);
         next();
     };

@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import type { RepositoryOptions } from "@repositories/base.repository.js";
 import { UnauthorizedError } from "@shared/errors/app.error.js";
 import {
     role_permissions,
@@ -21,6 +22,7 @@ import type {
 } from "@modules/staff-auth/types/staff-auth.types.js";
 
 export interface CreatedSession {
+    readonly id: string;
     readonly token: string;
     readonly expiresAt: Date;
 }
@@ -37,17 +39,21 @@ export class StaffSessionService {
         staff: Pick<StaffDoc, "_id">,
         client: Partial<StaffClientInfo> = {},
         now = new Date(),
+        options: RepositoryOptions = {},
     ): Promise<CreatedSession> {
         const { token, tokenHash } = issueToken();
         const expiresAt = new Date(now.getTime() + session_absolute_lifetime_ms);
-        await this.sessions.create({
-            staffId: staff._id,
-            tokenHash,
-            lastSeenAt: now,
-            expiresAt,
-            ...(client.userAgent && { userAgent: client.userAgent.slice(0, 200) }),
-        });
-        return { token, expiresAt };
+        const created = await this.sessions.create(
+            {
+                staffId: staff._id,
+                tokenHash,
+                lastSeenAt: now,
+                expiresAt,
+                ...(client.userAgent && { userAgent: client.userAgent.slice(0, 200) }),
+            },
+            options,
+        );
+        return { id: created._id.toString(), token, expiresAt };
     }
 
     /** The cookie is never extended: idle expiry is tracked here, absolute expiry is fixed. */
@@ -86,12 +92,20 @@ export class StaffSessionService {
         };
     }
 
-    public async revoke(sessionId: string, reason: string): Promise<void> {
-        await this.sessions.revokeById(this.toId(sessionId), reason);
+    public async revoke(
+        sessionId: string,
+        reason: string,
+        options: RepositoryOptions = {},
+    ): Promise<void> {
+        await this.sessions.revokeById(this.toId(sessionId), reason, options);
     }
 
-    public revokeAllForStaff(staffId: string | Types.ObjectId, reason: string): Promise<number> {
-        return this.sessions.revokeAllForStaff(this.toId(staffId), reason);
+    public revokeAllForStaff(
+        staffId: string | Types.ObjectId,
+        reason: string,
+        options: RepositoryOptions = {},
+    ): Promise<number> {
+        return this.sessions.revokeAllForStaff(this.toId(staffId), reason, options);
     }
 
     private async touch(id: Types.ObjectId, idleMinutes: number, now: Date): Promise<Date> {

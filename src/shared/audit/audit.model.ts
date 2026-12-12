@@ -1,0 +1,75 @@
+import { Schema, model, type Types } from "mongoose";
+import {
+    audit_event_metadata,
+    audit_events,
+    audit_target_types,
+    type AuditEvent,
+    type AuditTargetType,
+} from "@shared/audit/audit.events.js";
+
+export interface AuditEventDoc {
+    readonly _id: Types.ObjectId;
+    event: AuditEvent;
+    actorId?: Types.ObjectId;
+    actorEmail?: string;
+    targetType?: AuditTargetType;
+    targetId?: Types.ObjectId;
+    ip?: string;
+    userAgent?: string;
+    requestId?: string;
+    metadata: Record<string, unknown>;
+    createdAt: Date;
+}
+
+const immutable = <T>(type: T) => ({ type, immutable: true });
+
+const auditEventSchema = new Schema<AuditEventDoc>(
+    {
+        event: { ...immutable(String), enum: audit_events, required: true },
+        actorId: immutable(Schema.Types.ObjectId),
+        actorEmail: immutable(String),
+        targetType: { ...immutable(String), enum: audit_target_types },
+        targetId: immutable(Schema.Types.ObjectId),
+        ip: immutable(String),
+        userAgent: immutable(String),
+        requestId: immutable(String),
+        metadata: { ...immutable(Schema.Types.Mixed), default: {} },
+    },
+    {
+        collection: "audit_events",
+        timestamps: { createdAt: true, updatedAt: false },
+        versionKey: false,
+        minimize: false,
+    },
+);
+
+auditEventSchema.index({ createdAt: -1 });
+auditEventSchema.index({ event: 1, createdAt: -1 });
+auditEventSchema.index({ actorId: 1, createdAt: -1 });
+auditEventSchema.index({ targetId: 1, createdAt: -1 });
+
+const append_only = (): never => {
+    throw new Error("Audit events are append-only.");
+};
+
+auditEventSchema.pre(
+    [
+        "updateOne",
+        "updateMany",
+        "replaceOne",
+        "findOneAndUpdate",
+        "findOneAndReplace",
+        "findOneAndDelete",
+        "deleteOne",
+        "deleteMany",
+    ],
+    append_only,
+);
+auditEventSchema.pre("save", function () {
+    if (!this.isNew) append_only();
+});
+
+export const allowedMetadataKeys = (event: AuditEvent): readonly string[] =>
+    audit_event_metadata[event];
+
+export const AuditEventModel = model<AuditEventDoc>("AuditEvent", auditEventSchema);

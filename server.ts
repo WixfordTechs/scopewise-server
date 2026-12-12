@@ -6,6 +6,7 @@ import { logger } from "@utils/logger.js";
 import { closeServer, listenServer } from "@utils/http.server.js";
 import { mailer } from "@utils/mailer.js";
 import { mediaCleanupJob } from "@modules/media/services/media-cleanup.service.js";
+import { staffInviteExpiryJob } from "@modules/staff-auth/services/staff-invite-expiry.job.js";
 import { jobScheduler } from "@shared/jobs/job.scheduler.js";
 import { PushService } from "@modules/notifications/services/push.service.js";
 import { setTimeout as delay } from "node:timers/promises";
@@ -203,6 +204,7 @@ const startServer = async (): Promise<void> => {
     await connectDb();
     if (isShuttingDown()) return;
     jobScheduler.register(mediaCleanupJob);
+    jobScheduler.register(staffInviteExpiryJob);
     jobScheduler.start();
     const httpServer = createServer(
         {

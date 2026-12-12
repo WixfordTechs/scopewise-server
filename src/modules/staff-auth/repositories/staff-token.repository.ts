@@ -34,8 +34,29 @@ export class StaffTokenRepository extends BaseRepository<StaffTokenDoc> {
         return modifiedCount === 1;
     }
 
-    public async releaseUsed(id: Types.ObjectId): Promise<void> {
-        await this.updateMany({ _id: id }, { $unset: { usedAt: "" } });
+    public findUnauditedExpiredInvites(now: Date, limit = 100): Promise<StaffTokenDoc[]> {
+        return this.findMany(
+            {
+                purpose: "invite",
+                expiresAt: { $lte: now },
+                usedAt: { $exists: false },
+                expiryAuditedAt: { $exists: false },
+            },
+            { sort: "expiresAt", limit },
+        );
+    }
+
+    /** Claims the expiry audit for this token; false when another run already did. */
+    public async markExpiryAudited(
+        id: Types.ObjectId,
+        options: RepositoryOptions = {},
+    ): Promise<boolean> {
+        const { modifiedCount } = await this.updateMany(
+            { _id: id, expiryAuditedAt: { $exists: false } },
+            { $set: { expiryAuditedAt: new Date() } },
+            options,
+        );
+        return modifiedCount === 1;
     }
 
     public async findLatestForStaff(
