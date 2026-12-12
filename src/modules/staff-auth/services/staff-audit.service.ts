@@ -12,6 +12,10 @@ import {
     staffRepository,
     type StaffRepository,
 } from "@modules/staff-auth/repositories/staff.repository.js";
+import {
+    userRepository,
+    type UserRepository,
+} from "@modules/user-auth/repositories/user.repository.js";
 
 export interface AuditPerson {
     readonly id: string | null;
@@ -61,6 +65,7 @@ export class StaffAuditService {
     constructor(
         private readonly audit: AuditRepository = auditRepository,
         private readonly staff: StaffRepository = staffRepository,
+        private readonly users: UserRepository = userRepository,
     ) {}
 
     public async list(query: {
@@ -97,14 +102,15 @@ export class StaffAuditService {
         }
         if (ids.size === 0) return new Map();
 
-        const found = await this.staff.findMany(
-            { _id: { $in: [...ids].map((id) => new Types.ObjectId(id)) } },
-            { limit: 1_000 },
-        );
+        const filter = { _id: { $in: [...ids].map((id) => new Types.ObjectId(id)) } };
+        const [staff, customers] = await Promise.all([
+            this.staff.findMany(filter, { limit: 1_000 }),
+            this.users.findMany(filter, { limit: 1_000 }),
+        ]);
         return new Map(
-            found.map((member) => [
-                member._id.toString(),
-                { id: member._id.toString(), name: member.name ?? null, email: member.email },
+            [...staff, ...customers].map((person) => [
+                person._id.toString(),
+                { id: person._id.toString(), name: person.name ?? null, email: person.email },
             ]),
         );
     }

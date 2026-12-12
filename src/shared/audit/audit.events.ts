@@ -31,11 +31,11 @@ export type AuditEvent = keyof typeof audit_event_metadata;
 
 export const audit_events = Object.keys(audit_event_metadata) as AuditEvent[];
 
-export const audit_categories = ["staff"] as const;
+export const audit_categories = ["staff", "customer"] as const;
 export type AuditCategory = (typeof audit_categories)[number];
 
 export const categoryOf = (event: AuditEvent): AuditCategory =>
-    event.split(".")[0] as AuditCategory;
+    event.startsWith("user.") ? "customer" : "staff";
 
 export const eventsInCategory = (category: AuditCategory): AuditEvent[] =>
     audit_events.filter((event) => categoryOf(event) === category);

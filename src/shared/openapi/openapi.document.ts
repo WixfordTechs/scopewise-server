@@ -82,6 +82,18 @@ export class OpenApiDocument {
             description: "Opaque staff session token returned by sign-in.",
         });
 
+        doc.registry.registerComponent("securitySchemes", "userBffKey", {
+            type: "apiKey",
+            in: "header",
+            name: "x-user-bff-key",
+            description: "Shared secret held only by the customer web BFF.",
+        });
+        doc.registry.registerComponent("securitySchemes", "userSession", {
+            type: "http",
+            scheme: "bearer",
+            description: "Opaque customer session token returned by sign-in.",
+        });
+
         doc.errorEnvelope = doc.registry.register(
             "ErrorEnvelope",
             z.object({
@@ -132,6 +144,11 @@ export class OpenApiDocument {
                 {
                     name: "Staff management",
                     description: "Staff members, roles, suspension, live sessions",
+                },
+                {
+                    name: "Customer auth",
+                    description:
+                        "Customer sign-up, email verification, sign-in, Google, password reset, sessions",
                 },
                 { name: "Audit log", description: "Append-only record of staff security events" },
             ],
