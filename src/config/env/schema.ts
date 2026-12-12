@@ -114,8 +114,28 @@ export const envSchema = z
          * read.
          */
         FIREBASE_PRIVATE_KEY: z.string().min(1).optional(),
+
+        /**
+         * Email domains staff may be invited with (comma-separated, e.g.
+         * `scopewise.app`). Required in production; any domain is accepted elsewhere.
+         */
+        STAFF_ALLOWED_EMAIL_DOMAINS: EnvPrimitives.stringList([]),
+
+        /** Admin app base URL used to build invite and reset links. */
+        ADMIN_APP_URL: z.string().trim().url().default("http://localhost:5015"),
+
+        /** Password for the dev/test staff seed. Never read outside the seed command. */
+        SEED_STAFF_PASSWORD: z.string().min(1).optional(),
     })
     .superRefine((data, ctx) => {
+        if (data.NODE_ENV === "production" && data.STAFF_ALLOWED_EMAIL_DOMAINS.length === 0) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["STAFF_ALLOWED_EMAIL_DOMAINS"],
+                message: "STAFF_ALLOWED_EMAIL_DOMAINS is required in production",
+            });
+        }
+
         if (isPartiallySet([data.SMTP_HOST, data.SMTP_USERNAME, data.SMTP_PASSWORD])) {
             ctx.addIssue({
                 code: "custom",
