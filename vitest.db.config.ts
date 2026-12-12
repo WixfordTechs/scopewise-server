@@ -19,6 +19,7 @@ export default defineConfig({
             PORT: "5001",
             MONGODB_URI: "mongodb://127.0.0.1:1/never_connected",
             LOG_LEVEL: "fatal",
+            STAFF_BFF_SECRET: "test-bff-secret-0123456789-abcdefghijkl",
         },
         setupFiles: ["./tests/setup.ts"],
         include: ["tests/db/**/*.db.test.ts"],

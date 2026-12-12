@@ -18,8 +18,6 @@ export interface StaffDoc {
     sessionIdleMinutes: number;
     twoFactorEnabled: boolean;
     twoFactorSecret: string | null;
-    failedLoginCount: number;
-    lastFailedLoginAt?: Date;
     lastLoginAt?: Date;
     passwordChangedAt?: Date;
     suspendedAt?: Date;
@@ -44,8 +42,6 @@ const staffSchema = new Schema<StaffDoc>(
         // Fields are reserved now so no migration is needed later.
         twoFactorEnabled: { type: Boolean, default: false },
         twoFactorSecret: { type: String, default: null, select: false },
-        failedLoginCount: { type: Number, default: 0, min: 0 },
-        lastFailedLoginAt: Date,
         lastLoginAt: Date,
         passwordChangedAt: Date,
         suspendedAt: Date,

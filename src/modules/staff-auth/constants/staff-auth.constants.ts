@@ -41,3 +41,12 @@ export const password_reset_token_ttl_ms = 3_600_000;
 
 export const staff_token_purposes = ["invite", "password_reset"] as const;
 export type StaffTokenPurpose = (typeof staff_token_purposes)[number];
+
+export const session_last_seen_write_interval_ms = 60_000;
+
+export const login_failures_before_delay = 3;
+export const login_max_delay_ms = 30_000;
+export const login_attempt_memory_ms = 3_600_000;
+
+export const login_ip_window_ms = 15 * 60_000;
+export const login_ip_max_failures = 5;

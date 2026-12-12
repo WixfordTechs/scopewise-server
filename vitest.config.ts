@@ -30,6 +30,7 @@ export default defineConfig({
             PORT: "5001",
             MONGODB_URI: "mongodb://127.0.0.1:27017/scopewise_test",
             LOG_LEVEL: "fatal",
+            STAFF_BFF_SECRET: "test-bff-secret-0123456789-abcdefghijkl",
             RATE_LIMIT_MAX: "10000",
         },
         setupFiles: ["./tests/setup.ts"],

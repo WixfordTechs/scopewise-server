@@ -9,6 +9,7 @@ export interface RateLimiterOptions {
     readonly windowMs: number;
     readonly limit: number;
     readonly shared?: boolean;
+    readonly skipSuccessfulRequests?: boolean;
     readonly keyGenerator?: (req: Request) => string;
     readonly skip?: (req: Request) => boolean;
 }
@@ -25,6 +26,7 @@ export const createRateLimiter = (options: RateLimiterOptions): RequestHandler =
         limit: options.limit,
         standardHeaders: "draft-8",
         legacyHeaders: false,
+        skipSuccessfulRequests: options.skipSuccessfulRequests ?? false,
         keyGenerator: options.keyGenerator ?? clientIpKey,
         ...(options.skip && { skip: options.skip }),
         ...(store && { store }),

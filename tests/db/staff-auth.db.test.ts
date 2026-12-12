@@ -32,7 +32,6 @@ describe("staff model", () => {
         expect(found?.status).toBe("invited");
         expect(found?.sessionIdleMinutes).toBe(30);
         expect(found?.twoFactorEnabled).toBe(false);
-        expect(found?.failedLoginCount).toBe(0);
     });
 
     it("enforces unique emails regardless of case", async () => {

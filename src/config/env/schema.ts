@@ -124,6 +124,12 @@ export const envSchema = z
         /** Admin app base URL used to build invite and reset links. */
         ADMIN_APP_URL: z.string().trim().url().default("http://localhost:5015"),
 
+        /**
+         * Shared secret the admin BFF sends on every staff API call. Required in
+         * production; when unset elsewhere the staff routes refuse all requests.
+         */
+        STAFF_BFF_SECRET: z.string().min(32).optional(),
+
         /** Password for the dev/test staff seed. Never read outside the seed command. */
         SEED_STAFF_PASSWORD: z.string().min(1).optional(),
     })
@@ -133,6 +139,14 @@ export const envSchema = z
                 code: "custom",
                 path: ["STAFF_ALLOWED_EMAIL_DOMAINS"],
                 message: "STAFF_ALLOWED_EMAIL_DOMAINS is required in production",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && !data.STAFF_BFF_SECRET) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["STAFF_BFF_SECRET"],
+                message: "STAFF_BFF_SECRET is required in production",
             });
         }
 
