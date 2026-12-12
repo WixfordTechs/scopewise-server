@@ -9,3 +9,4 @@ allowBuilds:
   # Only downloads a mongod binary at install time. Tests fetch/reuse the binary
   # lazily (see tests/helpers/mongo-replset.ts), so keep installs script-free.
   mongodb-memory-server: false
+  argon2: true
