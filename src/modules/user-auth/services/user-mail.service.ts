@@ -8,6 +8,7 @@ import {
 } from "@modules/user-auth/constants/user-auth.constants.js";
 import {
     renderAlreadyRegisteredEmail,
+    renderGoogleActivatedEmail,
     renderPasswordResetEmail,
     renderVerificationCodeEmail,
     type RenderedEmail,
@@ -46,6 +47,13 @@ export class UserMailService {
         readonly name: string;
     }): Promise<boolean> {
         return this.deliver(params.to, "already_registered", renderAlreadyRegisteredEmail(params));
+    }
+
+    public sendGoogleActivated(params: {
+        readonly to: string;
+        readonly name: string;
+    }): Promise<boolean> {
+        return this.deliver(params.to, "google_activated", renderGoogleActivatedEmail(params));
     }
 
     public sendPasswordReset(params: {

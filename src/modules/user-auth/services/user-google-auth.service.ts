@@ -1,6 +1,7 @@
 import { withTransaction } from "@shared/database/transaction.js";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import { ErrorCode, ServiceUnavailableError, UnauthorizedError } from "@shared/errors/app.error.js";
+import { logger } from "@utils/logger.js";
 import { current_terms_version } from "@modules/user-auth/constants/user-auth.constants.js";
 import type { UserDoc } from "@modules/user-auth/models/user.model.js";
 import {
@@ -15,6 +16,12 @@ import {
     googleTokenVerifier,
     type GoogleTokenVerifier,
 } from "@modules/user-auth/services/google-token.verifier.js";
+import {
+    userMailService,
+    type UserMailService,
+} from "@modules/user-auth/services/user-mail.service.js";
+import { UserTokenModel } from "@modules/user-auth/models/user-token.model.js";
+import { UserVerificationCodeModel } from "@modules/user-auth/models/user-verification-code.model.js";
 import type { SignInResult } from "@modules/user-auth/services/user-auth.service.js";
 import {
     userSessionService,
@@ -49,11 +56,14 @@ export class UserGoogleAuthService {
         private readonly roles: UserRoleRepository = userRoleRepository,
         private readonly sessions: UserSessionService = userSessionService,
         private readonly audit: AuditService = auditService,
+        private readonly mail: UserMailService = userMailService,
     ) {}
 
     /**
      * Existing Google link, else link by a verified email (UA-13), else a new account
-     * once the person has chosen a role and accepted the terms (UA-12).
+     * once the person has chosen a role and accepted the terms (UA-12). An unfinished
+     * sign-up is taken over the same way: Google proves the mailbox, so the old
+     * password is dropped (UA-13a).
      */
     public async signIn(
         input: GoogleSignInInput,
@@ -71,11 +81,10 @@ export class UserGoogleAuthService {
         if (byEmail) {
             if (byEmail.status === "suspended") throw failed();
             if (byEmail.status === "pending") {
-                // An unverified sign-up is never trusted or merged (UA-13).
-                throw new UnauthorizedError(
-                    "This email has an unfinished sign-up. Enter the code we emailed, or ask for a new one.",
-                    { code: ErrorCode.EMAIL_NOT_VERIFIED },
-                );
+                if (!input.role || input.acceptTerms !== true) {
+                    return { registrationRequired: true, email: profile.email, name: profile.name };
+                }
+                return this.takeOverPending(byEmail, profile, input, client, input.role);
             }
             return this.finish(byEmail, input, client, true, profile.subject);
         }
@@ -127,6 +136,68 @@ export class UserGoogleAuthService {
             );
             return created;
         });
+        return this.result(user, session);
+    }
+
+    /** Nothing the earlier sign-up set (password, name, role, terms) survives. */
+    private async takeOverPending(
+        pending: UserDoc,
+        profile: { subject: string; email: string; name: string },
+        input: GoogleSignInInput,
+        client: UserClientInfo,
+        role: UserRole,
+    ): Promise<GoogleSignInResult> {
+        const now = new Date();
+        const { user, session } = await withTransaction(async (txn) => {
+            const user = await this.users.updateById(
+                pending._id,
+                {
+                    $set: {
+                        status: "active",
+                        name: input.name ?? profile.name,
+                        googleSubject: profile.subject,
+                        emailVerifiedAt: now,
+                        termsVersion: current_terms_version,
+                        termsAcceptedAt: now,
+                        lastLoginAt: now,
+                    },
+                    $unset: { passwordHash: "", passwordChangedAt: "" },
+                },
+                { session: txn },
+            );
+            if (!user) throw failed();
+            await this.roles.deleteMany({ userId: pending._id }, { session: txn });
+            await this.roles.create({ userId: pending._id, role }, { session: txn });
+            await UserVerificationCodeModel.deleteOne({ _id: pending._id }, { session: txn });
+            await UserTokenModel.deleteMany({ userId: pending._id }, { session: txn });
+            const created = await this.sessions.create(user, input.remember, client, now, {
+                session: txn,
+            });
+            await this.audit.record(
+                {
+                    event: "user.google_linked_and_activated",
+                    actorId: pending._id,
+                    targetType: "user",
+                    targetId: pending._id,
+                    metadata: { role },
+                },
+                { session: txn },
+            );
+            await this.audit.record(
+                {
+                    event: "user.login_succeeded",
+                    actorId: pending._id,
+                    targetType: "user",
+                    targetId: pending._id,
+                    metadata: { sessionId: created.id, remember: input.remember, method: "google" },
+                },
+                { session: txn },
+            );
+            return { user, session: created };
+        });
+        void this.mail
+            .sendGoogleActivated({ to: user.email, name: user.name })
+            .catch((error: unknown) => logger.warn({ error }, "google activation email failed"));
         return this.result(user, session);
     }
 

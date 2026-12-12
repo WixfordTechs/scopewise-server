@@ -18,6 +18,7 @@ export const audit_event_metadata = {
     "user.email_verified": ["sessionId"],
     "user.login_succeeded": ["sessionId", "remember", "method"],
     "user.google_linked": [],
+    "user.google_linked_and_activated": ["role"],
     "user.login_failed": ["reason"],
     "user.logout": ["sessionId"],
     "user.logout_all_devices": ["revokedSessions"],

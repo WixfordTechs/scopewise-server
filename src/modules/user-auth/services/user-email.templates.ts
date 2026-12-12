@@ -104,3 +104,25 @@ export const renderPasswordResetEmail = (input: {
     );
     return { subject, html, text };
 };
+
+export const renderGoogleActivatedEmail = (input: { readonly name: string }): RenderedEmail => {
+    const subject = "Your ScopeWise account is active";
+    const note =
+        "If this was not you, use Forgot password right away to set a new password, then check your Google account security.";
+    const html = frame(
+        "Your account is active",
+        "Google confirmed your email, so your account is now active.",
+        paragraph(
+            `Hi ${input.name}, your ScopeWise account was activated with Google. An unfinished sign-up with this email had a password; it has been removed. You can keep signing in with Google, or set a new password with Forgot password.`,
+        ),
+        note,
+    );
+    const text = [
+        `Hi ${input.name},`,
+        "",
+        "Your ScopeWise account was activated with Google. An unfinished sign-up with this email had a password; it has been removed. You can keep signing in with Google, or set a new password with Forgot password.",
+        "",
+        note,
+    ].join("\n");
+    return { subject, html, text };
+};
