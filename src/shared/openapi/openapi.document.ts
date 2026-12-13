@@ -250,7 +250,7 @@ export const registerHealthPaths = (doc: OpenApiDocument): void => {
         tags: ["Health"],
         summary: "Readiness probe",
         description:
-            "Pings MongoDB. Returns 503 when the database is unreachable so load balancers stop routing traffic here.",
+            "Ready only when startup completed, shutdown has not begun, the scheduler is started and MongoDB answers a ping on the existing connection. Returns 503 otherwise so load balancers stop routing traffic here. Optional subsystems are reported in `dependencies` (notifications stays `not_configured` until M2-T07) but do not block readiness.",
         responses: {
             200: {
                 description: "Ready to serve traffic",
@@ -263,6 +263,21 @@ export const registerHealthPaths = (doc: OpenApiDocument): void => {
                             data: z.object({
                                 status: z.enum(["ok", "degraded"]),
                                 database: z.enum(["up", "down"]),
+                                dependencies: z.object({
+                                    database: z.enum(["up", "down"]),
+                                    scheduler: z.enum([
+                                        "healthy",
+                                        "degraded",
+                                        "unavailable",
+                                        "not_configured",
+                                    ]),
+                                    notifications: z.enum([
+                                        "healthy",
+                                        "degraded",
+                                        "unavailable",
+                                        "not_configured",
+                                    ]),
+                                }),
                                 uptimeSeconds: z.number(),
                                 environment: z.string(),
                                 version: z.string(),

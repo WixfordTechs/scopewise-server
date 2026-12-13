@@ -1,31 +1,75 @@
 import mongoose from "mongoose";
 import { env } from "@config/env.js";
+import { jobScheduler } from "@shared/jobs/job.scheduler.js";
+import { isShuttingDown, isStartupComplete } from "@shared/lifecycle.js";
+
+/** Dependency status vocabulary shared by every probe surface. */
+export type DependencyStatus = "healthy" | "degraded" | "unavailable" | "not_configured";
+
+export interface HealthDependencies {
+    /** Mandatory: the app cannot serve its workload without MongoDB. */
+    readonly database: "up" | "down";
+    /** Mandatory after startup (bootstrap order starts it before listening). */
+    readonly scheduler: DependencyStatus;
+    /**
+     * Notification/outbox (M2-T07, X-NOT-01 OPEN): the subsystem does not
+     * exist yet, so it is honestly `not_configured` — never healthy, and
+     * never a reason to mark the whole instance unready, because it is an
+     * optional subsystem the current workload does not depend on.
+     */
+    readonly notifications: DependencyStatus;
+}
 
 /** Snapshot returned by the readiness probe. */
 export interface HealthStatus {
     readonly status: "ok" | "degraded";
+    /** Backward-compatible top-level database field. */
     readonly database: "up" | "down";
+    readonly dependencies: HealthDependencies;
     readonly uptimeSeconds: number;
     readonly environment: string;
     readonly version: string;
 }
 
+const ping_database_timeout_ms = 2_000;
+
 /**
  * Readiness logic, isolated from HTTP so it can be unit-tested directly and
  * reused by other transports (gRPC probes, CLI checks).
+ *
+ * Ready means: startup completed, shutdown has not begun, and MongoDB
+ * answers a ping on the existing connection (no new connection is ever
+ * opened for a probe). Optional subsystems are reported, not hidden and
+ * not fabricated healthy.
  */
 export class GetHealthStatusQuery {
-    /** Pings MongoDB with a short timeout; never throws. */
+    /** Never throws; a failed ping degrades rather than errors the probe. */
     public static async execute(): Promise<HealthStatus> {
         const database = await GetHealthStatusQuery.pingDatabase();
+        const scheduler: DependencyStatus = jobScheduler.isStarted() ? "healthy" : "not_configured";
+        const ready =
+            isStartupComplete() &&
+            !isShuttingDown() &&
+            database === "up" &&
+            scheduler === "healthy";
 
         return {
-            status: database === "up" ? "ok" : "degraded",
+            status: ready ? "ok" : "degraded",
             database,
+            dependencies: {
+                database,
+                scheduler,
+                notifications: "not_configured",
+            },
             uptimeSeconds: Math.round(process.uptime()),
             environment: env.NODE_ENV,
             version: process.env.npm_package_version ?? "0.0.0",
         };
+    }
+
+    /** True when the instance may accept its expected workload. */
+    public static async isReady(): Promise<boolean> {
+        return (await GetHealthStatusQuery.execute()).status === "ok";
     }
 
     private static async pingDatabase(): Promise<"up" | "down"> {
@@ -34,7 +78,9 @@ export class GetHealthStatusQuery {
         if (connection.readyState !== mongoose.ConnectionStates.connected) return "down";
 
         try {
-            await connection.db?.admin().command({ ping: 1 }, { timeoutMS: 2_000 });
+            await connection.db
+                ?.admin()
+                .command({ ping: 1 }, { timeoutMS: ping_database_timeout_ms });
             return "up";
         } catch {
             return "down";

@@ -398,7 +398,7 @@
           "Health"
         ],
         "summary": "Readiness probe",
-        "description": "Pings MongoDB. Returns 503 when the database is unreachable so load balancers stop routing traffic here.",
+        "description": "Ready only when startup completed, shutdown has not begun, the scheduler is started and MongoDB answers a ping on the existing connection. Returns 503 otherwise so load balancers stop routing traffic here. Optional subsystems are reported in `dependencies` (notifications stays `not_configured` until M2-T07) but do not block readiness.",
         "responses": {
           "200": {
             "description": "Ready to serve traffic",
@@ -439,6 +439,41 @@
                             "down"
                           ]
                         },
+                        "dependencies": {
+                          "type": "object",
+                          "properties": {
+                            "database": {
+                              "type": "string",
+                              "enum": [
+                                "up",
+                                "down"
+                              ]
+                            },
+                            "scheduler": {
+                              "type": "string",
+                              "enum": [
+                                "healthy",
+                                "degraded",
+                                "unavailable",
+                                "not_configured"
+                              ]
+                            },
+                            "notifications": {
+                              "type": "string",
+                              "enum": [
+                                "healthy",
+                                "degraded",
+                                "unavailable",
+                                "not_configured"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "database",
+                            "scheduler",
+                            "notifications"
+                          ]
+                        },
                         "uptimeSeconds": {
                           "type": "number"
                         },
@@ -452,6 +487,7 @@
                       "required": [
                         "status",
                         "database",
+                        "dependencies",
                         "uptimeSeconds",
                         "environment",
                         "version"

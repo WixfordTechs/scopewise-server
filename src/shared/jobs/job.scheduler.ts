@@ -40,6 +40,21 @@ export class JobScheduler {
         this.jobs.set(job.name, job);
     }
 
+    /**
+     * Whether `start()` has run and `stop()` has not. Readiness uses this as
+     * the scheduler signal; lease ownership/history is intentionally not
+     * exposed (it is operational detail, and no approved readiness
+     * semantics attach to a single lease loss).
+     */
+    public isStarted(): boolean {
+        return this.started;
+    }
+
+    /** Number of registered jobs (enabled or not). Names are not exposed. */
+    public registeredCount(): number {
+        return this.jobs.size;
+    }
+
     public start(): void {
         if (this.started) return;
         this.started = true;

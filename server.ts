@@ -11,7 +11,7 @@ import { staffInviteExpiryJob } from "@modules/staff-auth/services/staff-invite-
 import { jobScheduler } from "@shared/jobs/job.scheduler.js";
 import { PushService } from "@modules/notifications/services/push.service.js";
 import { setTimeout as delay } from "node:timers/promises";
-import { beginShutdown, isShuttingDown } from "@shared/lifecycle.js";
+import { beginShutdown, isShuttingDown, markStartupComplete } from "@shared/lifecycle.js";
 import type { AddressInfo } from "node:net";
 
 const connections_checking_interval = 5_000;
@@ -234,6 +234,10 @@ const startServer = async (): Promise<void> => {
         await closeHttpServer();
         return;
     }
+
+    // Readiness flips true only now: database connected (asserted above),
+    // scheduler started, listener accepting. Anything earlier is unready.
+    markStartupComplete();
 
     logger.info(
         {

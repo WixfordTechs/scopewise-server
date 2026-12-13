@@ -24,12 +24,13 @@ export class HealthController {
 
     public static ready = async (_req: Request, res: Response): Promise<void> => {
         const status = await GetHealthStatusQuery.execute();
-        const code = status.database === "up" ? 200 : 503;
+        const ready = status.status === "ok";
+        const code = ready ? 200 : 503;
 
         res.status(code).json({
-            success: status.database === "up",
+            success: ready,
             statusCode: code,
-            message: status.database === "up" ? "Ready" : "Not ready",
+            message: ready ? "Ready" : "Not ready",
             data: status,
         });
     };
