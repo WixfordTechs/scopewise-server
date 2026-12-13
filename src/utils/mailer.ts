@@ -1,11 +1,21 @@
-import nodemailer, {
-    type SendMailOptions,
-    type SentMessageInfo,
-    type Transporter,
-} from "nodemailer";
+import nodemailer, { type SendMailOptions, type Transporter } from "nodemailer";
 import { env } from "@config/env.js";
 import { ServiceUnavailableError } from "@shared/errors/app.error.js";
 import { logger } from "@utils/logger.js";
+
+/**
+ * Result of a successful SMTP **submission**.
+ *
+ * `accepted: true` means the provider returned 250 — the message entered
+ * its queue. Delivery to the mailbox is a later, provider-side event
+ * (bounces arrive via provider webhooks/DSN, which this abstraction does
+ * not consume yet). Never present acceptance as delivery.
+ */
+export interface MailSubmission {
+    readonly accepted: true;
+    readonly messageId: string;
+    readonly response: string;
+}
 
 const connection_timeout = 10_000;
 const greeting_timeout = 10_000;
@@ -45,27 +55,33 @@ export class Mailer {
     }
 
     /**
-     * Sends a single message.
+     * Submits a single message to the SMTP provider.
+     *
+     * Semantics (do not over-claim): a resolved promise means the provider
+     * **accepted** the submission (SMTP 250), nothing more. It does not mean
+     * the mailbox received it — later hard/soft bounces are provider-side
+     * events this abstraction cannot see without webhooks/DSN support.
+     * Callers must not treat acceptance as delivery (see M2-T08).
      *
      * @param message - nodemailer message; `from` defaults to `EMAIL_FROM`,
      *                  then the authenticated mailbox.
-     * @throws {ServiceUnavailableError} when SMTP is unconfigured or the send
-     *         fails. The original error is attached as `cause` and logged with
-     *         its credentials redacted.
+     * @throws {ServiceUnavailableError} when SMTP is unconfigured or the
+     *         submission fails. The original error is attached as `cause`
+     *         and logged with its credentials redacted.
      */
-    public async send(message: SendMailOptions): Promise<SentMessageInfo> {
+    public async send(message: SendMailOptions): Promise<MailSubmission> {
         if (!this.isConfigured()) {
-            throw new ServiceUnavailableError("Email delivery is not configured");
+            throw new ServiceUnavailableError("Email submission is not configured");
         }
 
         const from = message.from ?? env.EMAIL_FROM ?? env.SMTP_USERNAME;
         try {
             const info = await this.transporter().sendMail({ ...message, from });
-            logger.info({ to: message.to, messageId: info.messageId }, "email sent");
-            return info;
+            logger.info({ to: message.to, messageId: info.messageId }, "email submission accepted");
+            return { accepted: true, messageId: info.messageId, response: info.response ?? "" };
         } catch (err) {
-            logger.error({ err, to: message.to }, "email delivery failed");
-            throw new ServiceUnavailableError("Email delivery failed", { cause: err });
+            logger.error({ err, to: message.to }, "email submission failed");
+            throw new ServiceUnavailableError("Email submission failed", { cause: err });
         }
     }
 

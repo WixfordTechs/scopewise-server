@@ -5,6 +5,7 @@ import {
     ServiceUnavailableError,
     UnprocessableEntityError,
 } from "@shared/errors/app.error.js";
+import { validateFileBytes } from "@shared/media/file-sniff.js";
 import { mediaStorage } from "@shared/media/cloudinary.storage.js";
 import { publicIdFromUrl, uploadedUrls } from "@shared/media/media-paths.js";
 import { logger } from "@utils/logger.js";
@@ -73,9 +74,17 @@ export class MediaService {
         }
         if (input.bytes.byteLength > max_upload_bytes) {
             throw new UnprocessableEntityError(
-                `The file is larger than ${Math.round(max_upload_bytes / 1024 / 1024)} MB`,
+                `The file is larger than ${Math.round((max_upload_bytes / 1024) * 1024)} MB`,
                 { errors: [{ field: "file", message: "Use a smaller file" }] },
             );
+        }
+        // Content must match its declared type — an executable renamed to
+        // .png (or any spoofed upload) is rejected before storage is touched.
+        const validation = validateFileBytes(input.bytes, input.filename);
+        if (!validation.ok) {
+            throw new BadRequestError(validation.reason, {
+                errors: [{ field: "file", message: validation.reason }],
+            });
         }
         if (input.ownerId !== undefined && !Types.ObjectId.isValid(input.ownerId)) {
             throw new InvalidIdError("Invalid owner id");
