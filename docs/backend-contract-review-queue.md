@@ -689,3 +689,47 @@ backend has no authentication or authorization at all today.
 
 Until then, do not mount `/api/v1/admin/reviews`, do not create models, and do not connect the Admin
 production repository.
+
+---
+
+## 14. Amendment review against approved M1 conventions (2026-12-13)
+
+This section was added by M1-T11. It checks the proposal above against the conventions approved on
+2026-12-13. It records required amendments only. It does **not** approve any Review Queue decision
+(RQ-01…RQ-18 stay `OPEN`/`PROPOSED`), and it does **not** implement anything.
+
+The proposal was written at server commit `a9eb64f`; §1 "current backend facts" predates staff and
+customer authentication, the audit store and the M1 convention code.
+
+### 14.1 Required amendments
+
+| #   | Proposal location                                       | Current proposal                                                                                                                                                           | Approved source                                                  | Required amendment                                                                                                                                                                                                       | Blocks M5?             |
+| --- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- |
+| 1   | YAML `security` (global) + `components.securitySchemes` | Global `staffSession` + `bearerAuth`; `bearerAuth` described as `opaque-or-JWT`; cookie scheme `sessionCookie`                                                             | N-DATA-01e, AUTH-15, SA-08/SA-17/SA-18                           | Remove the global `security` block and both `bearerAuth`/`sessionCookie` schemes. Use per-operation `staffBffKey` (BFF shared secret) plus `staffSession` only on authenticated operations. No cookie scheme on the API. | Yes                    |
+| 2   | §7.1, §7.5–7.7; YAML `Idempotency-Key` parameter        | `Idempotency-Key` required/proposed for create/side-effect commands                                                                                                        | N-DATA-01c (**DEFERRED** to M2-T05)                              | Remove the required header and the replay/mismatch semantics until M2-T05 decides them. Do not claim idempotency support.                                                                                                | Yes                    |
+| 3   | §3, §7, §8; YAML examples (`R-2041`)                    | Public `id` is the human reference `R-2041`; internal ObjectId hidden                                                                                                      | N-DATA-01a                                                       | Expose the ObjectId-derived string `id` (never `_id`). If a human reference is kept, it is a separate display field with its own unique index. Outsider links use separate random tokens, not ids.                       | Yes                    |
+| 4   | §6.3 error table; §7.5–7.7                              | Stale version → `409 CONFLICT`; business precondition → `422 UNPROCESSABLE_ENTITY`                                                                                         | N-DATA-01d                                                       | Use `VERSION_CONFLICT` (409) for a stale `version` and `PRECONDITION_FAILED` (412) for a failed business precondition. `CONFLICT`/`UNPROCESSABLE_ENTITY` remain valid only where they describe something else.           | Yes                    |
+| 5   | §7.4 example; §8 `ReviewEstimate`; YAML examples        | `estimate.currency: "USD"`                                                                                                                                                 | X-FIN-04 (BDT-only launch)                                       | Use the canonical money shape (`amount_minor` integer + `currency: "BDT"`); unsupported currencies are rejected. Fee/rounding/FX behaviour stays out of scope.                                                           | Yes                    |
+| 6   | §5, §7; YAML `x-required-permission`                    | Per-action permissions: `review.queue.view`, `review.detail.view`, `review.scope.edit`, `review.assign`, `review.approve`, `review.return`, `review.clarification.request` | SA-16 (13 coarse permissions; only `review` covers this surface) | Map every route to the approved `review` permission, or obtain a new decision that adds per-action permissions. `review.assign` as a field-level rule is RBAC-05, still `PROPOSED`.                                      | Yes (permission model) |
+| 7   | §7.1, §8                                                | List default `limit: 25`                                                                                                                                                   | N-DATA-01b + M1-T05 helper                                       | Reconcile with the shared pagination helper default `limit: 20`, max 100. Offset pagination is correct for admin tables, but the default must match the code or be documented as an endpoint override.                   | No (reconciliation)    |
+| 8   | §1                                                      | "No authentication, RBAC, audit store; only `/health`"                                                                                                                     | M3/M4 (DONE)                                                     | Replace with current facts: staff/customer auth, RBAC, audit read/write and generated OpenAPI exist. This changes context only, not the contract.                                                                        | No (context)           |
+| 9   | §4, §8                                                  | Status enum `open` / `approved` / `returned`                                                                                                                               | RQ-01, RQ-02 (`OPEN`)                                            | Keep as a proposal; do not treat as settled. Transitions, reopening and terminal states still need Product approval.                                                                                                     | Yes (policy)           |
+
+### 14.2 Still unresolved — needs Mahin/Product approval before implementation
+
+- RQ-01 / RQ-02 statuses, transitions, reopening, terminal states.
+- RQ-03/RQ-11/RQ-14/RQ-15/RQ-16 assignment, approval effects, pagination, search, "assigned to me".
+- RQ-05 / RQ-06 custom-hour rules and estimate ownership.
+- RQ-08 / RQ-09 concurrency path and idempotency (the latter also blocked on N-DATA-01c → M2-T05).
+- RQ-10 / RQ-11 approval preconditions and side effects.
+- RQ-17 / RQ-18 snapshots and audit event set.
+- RBAC-05 field-level `review.assign` enforcement.
+- N-PLAN-01 sequencing of the Review Queue slice.
+
+### 14.3 What this review does not change
+
+- `docs/openapi.json` (the live generated spec) is untouched.
+- No route, controller, service, repository, model, collection, permission or error code is added.
+- The admin Review Queue adapter stays mock/`API_NOT_CONFIGURED`.
+- `docs/openapi.review-queue.proposal.yaml` keeps its proposed path/field semantics; only its status
+  banner now points here.
