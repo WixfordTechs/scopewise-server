@@ -5,6 +5,13 @@ import {
 } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
 import { ErrorCode, error_status } from "@shared/errors/app.error.js";
+import {
+    cursor_pagination_schema,
+    offset_pagination_schema,
+    pagination_default_limit,
+    pagination_max_limit,
+    paginationMetaSchema,
+} from "@shared/http/pagination.js";
 
 // Must run before any `.openapi()` call; idempotent.
 extendZodWithOpenApi(z);
@@ -132,6 +139,30 @@ export class OpenApiDocument {
                 uptimeSeconds: z.number(),
                 environment: z.string(),
                 version: z.string(),
+            }),
+        );
+
+        // List conventions (N-DATA-01b). Registered once so a list endpoint
+        // references them instead of re-declaring the same parameters.
+        doc.registry.register(
+            "PaginationMeta",
+            z.object({ ...paginationMetaSchema.shape }).openapi({
+                description:
+                    "Pagination metadata. `total`/`totalPages` appear only on offset lists; " +
+                    "`cursor` appears only on cursor lists and is null on the last page.",
+            }),
+        );
+        doc.registry.register(
+            "OffsetPaginationQuery",
+            z.object({ ...offset_pagination_schema.shape }).openapi({
+                description: `Offset paging for tables that need page numbers and totals. \`limit\` defaults to ${pagination_default_limit} and is capped at ${pagination_max_limit}.`,
+            }),
+        );
+        doc.registry.register(
+            "CursorPaginationQuery",
+            z.object({ ...cursor_pagination_schema.shape }).openapi({
+                description:
+                    "Cursor paging for append-heavy lists. The cursor is opaque and comes from the previous page's `meta.cursor`.",
             }),
         );
 

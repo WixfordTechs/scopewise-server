@@ -198,6 +198,67 @@
           "environment",
           "version"
         ]
+      },
+      "PaginationMeta": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "totalPages": {
+            "type": "integer"
+          },
+          "hasNext": {
+            "type": "boolean"
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "description": "Pagination metadata. `total`/`totalPages` appear only on offset lists; `cursor` appears only on cursor lists and is null on the last page."
+      },
+      "OffsetPaginationQuery": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20
+          }
+        },
+        "description": "Offset paging for tables that need page numbers and totals. `limit` defaults to 20 and is capped at 100."
+      },
+      "CursorPaginationQuery": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "description": "Cursor paging for append-heavy lists. The cursor is opaque and comes from the previous page's `meta.cursor`."
       }
     },
     "parameters": {}

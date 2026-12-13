@@ -8,6 +8,7 @@ import {
 import type { AuditEventDoc } from "@shared/audit/audit.model.js";
 import { auditRepository, type AuditRepository } from "@shared/audit/audit.repository.js";
 import { BadRequestError } from "@shared/errors/app.error.js";
+import { decodeCursor, encodeCursor } from "@shared/http/pagination.js";
 import {
     staffRepository,
     type StaffRepository,
@@ -42,23 +43,19 @@ export interface AuditPageResult {
     readonly cursor: string | null;
 }
 
-const encodeCursor = (row: AuditEventDoc): string =>
-    Buffer.from(JSON.stringify({ t: row.createdAt.getTime(), i: row._id.toString() })).toString(
-        "base64url",
-    );
+const audit_cursor_keys = ["t", "i"] as const;
 
-const decodeCursor = (raw: string): { at: Date; id: Types.ObjectId } => {
-    try {
-        const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as {
-            t?: unknown;
-            i?: unknown;
-        };
-        if (typeof parsed.t !== "number" || typeof parsed.i !== "string") throw new Error();
-        if (!Types.ObjectId.isValid(parsed.i)) throw new Error();
-        return { at: new Date(parsed.t), id: new Types.ObjectId(parsed.i) };
-    } catch {
+/** Cursor of the audit list: the row's timestamp plus its id (same bytes as before). */
+const encodeAuditCursor = (row: AuditEventDoc): string =>
+    encodeCursor({ t: row.createdAt.getTime(), i: row._id.toString() });
+
+const decodeAuditCursor = (raw: string): { at: Date; id: Types.ObjectId } => {
+    const decoded = decodeCursor(raw, audit_cursor_keys);
+    if (typeof decoded.t !== "number" || typeof decoded.i !== "string") {
         throw new BadRequestError("Invalid cursor");
     }
+    if (!Types.ObjectId.isValid(decoded.i)) throw new BadRequestError("Invalid cursor");
+    return { at: new Date(decoded.t), id: new Types.ObjectId(decoded.i) };
 };
 
 export class StaffAuditService {
@@ -79,7 +76,7 @@ export class StaffAuditService {
             ...(query.type && { events: eventsInCategory(query.type) }),
             ...(query.actorId && { actorId: new Types.ObjectId(query.actorId) }),
             ...(query.targetId && { targetId: new Types.ObjectId(query.targetId) }),
-            ...(query.cursor && { before: decodeCursor(query.cursor) }),
+            ...(query.cursor && { before: decodeAuditCursor(query.cursor) }),
             limit: query.limit,
         });
 
@@ -90,7 +87,7 @@ export class StaffAuditService {
         return {
             items: page.map((row) => this.toEntry(row, people)),
             hasNext,
-            cursor: hasNext && page.length > 0 ? encodeCursor(page[page.length - 1]!) : null,
+            cursor: hasNext && page.length > 0 ? encodeAuditCursor(page[page.length - 1]!) : null,
         };
     }
 
