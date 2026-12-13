@@ -15,6 +15,7 @@ export const ErrorCode = {
     INVALID_ID: "INVALID_ID",
     INVALID_TOKEN: "INVALID_TOKEN",
     CAPTCHA_FAILED: "CAPTCHA_FAILED",
+    IDEMPOTENCY_KEY_REQUIRED: "IDEMPOTENCY_KEY_REQUIRED",
     // 401 / 403
     UNAUTHORIZED: "UNAUTHORIZED",
     INVALID_CREDENTIALS: "INVALID_CREDENTIALS",
@@ -30,6 +31,7 @@ export const ErrorCode = {
     VERSION_CONFLICT: "VERSION_CONFLICT",
     PRECONDITION_FAILED: "PRECONDITION_FAILED",
     UNPROCESSABLE_ENTITY: "UNPROCESSABLE_ENTITY",
+    IDEMPOTENCY_KEY_REUSED: "IDEMPOTENCY_KEY_REUSED",
     // 408 / 429
     REQUEST_TIMEOUT: "REQUEST_TIMEOUT",
     RATE_LIMITED: "RATE_LIMITED",
@@ -48,8 +50,8 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
  * a status for a code that does not exist — does not compile. Tests assert the
  * table is complete and that every status is a valid HTTP error status.
  *
- * `IDEMPOTENCY_KEY_REUSED` (422) and `IDEMPOTENCY_KEY_REQUIRED` (400) are
- * deliberately absent: idempotency is deferred to M2-T05 (N-DATA-01c).
+ * The idempotency codes (422/400) were added with the M2-T05 infrastructure;
+ * their *use* on routes still awaits the N-DATA-01c operation-scope approval.
  */
 export const error_status: Record<ErrorCode, number> = {
     VALIDATION_FAILED: 400,
@@ -57,6 +59,7 @@ export const error_status: Record<ErrorCode, number> = {
     INVALID_ID: 400,
     INVALID_TOKEN: 400,
     CAPTCHA_FAILED: 400,
+    IDEMPOTENCY_KEY_REQUIRED: 400,
     UNAUTHORIZED: 401,
     INVALID_CREDENTIALS: 401,
     TOKEN_EXPIRED: 401,
@@ -69,6 +72,7 @@ export const error_status: Record<ErrorCode, number> = {
     VERSION_CONFLICT: 409,
     PRECONDITION_FAILED: 412,
     UNPROCESSABLE_ENTITY: 422,
+    IDEMPOTENCY_KEY_REUSED: 422,
     REQUEST_TIMEOUT: 408,
     RATE_LIMITED: 429,
     INTERNAL_ERROR: 500,

@@ -79,9 +79,11 @@ describe("code → status registry", () => {
         expect(statusForCode(ErrorCode.PRECONDITION_FAILED)).toBe(412);
     });
 
-    it("does not contain the deferred idempotency codes", () => {
-        expect(codes).not.toContain("IDEMPOTENCY_KEY_REUSED");
-        expect(codes).not.toContain("IDEMPOTENCY_KEY_REQUIRED");
+    it("contains the idempotency codes registered with the M2-T05 infrastructure", () => {
+        expect(codes).toContain("IDEMPOTENCY_KEY_REUSED");
+        expect(codes).toContain("IDEMPOTENCY_KEY_REQUIRED");
+        expect(statusForCode(ErrorCode.IDEMPOTENCY_KEY_REQUIRED)).toBe(400);
+        expect(statusForCode(ErrorCode.IDEMPOTENCY_KEY_REUSED)).toBe(422);
     });
 
     it("fails closed to 500 for an unknown code", () => {

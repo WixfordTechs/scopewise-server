@@ -135,6 +135,34 @@ export class ConflictError extends AppError {
     }
 }
 
+/** 400 — an operation that requires an Idempotency-Key was called without a valid one. */
+export class IdempotencyKeyRequiredError extends BadRequestError {
+    constructor(
+        message = "Idempotency-Key header is required for this operation",
+        options: AppErrorOptions = {},
+    ) {
+        super(message, {
+            ...options,
+            code: options.code ?? ErrorCode.IDEMPOTENCY_KEY_REQUIRED,
+            httpStatus: 400,
+        });
+    }
+}
+
+/** 422 — the same key was reused with a different payload. */
+export class IdempotencyKeyReusedError extends AppError {
+    constructor(
+        message = "Idempotency-Key was already used with a different payload",
+        options: AppErrorOptions = {},
+    ) {
+        super(message, {
+            ...options,
+            code: options.code ?? ErrorCode.IDEMPOTENCY_KEY_REUSED,
+            httpStatus: 422,
+        });
+    }
+}
+
 /** 422 — request understood but fails business rules (schema-valid, domain-invalid). */
 export class UnprocessableEntityError extends AppError {
     constructor(message = "Unprocessable entity", options: AppErrorOptions = {}) {
