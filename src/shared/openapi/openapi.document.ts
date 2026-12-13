@@ -4,7 +4,7 @@ import {
     extendZodWithOpenApi,
 } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
-import { ErrorCode } from "@shared/errors/app.error.js";
+import { ErrorCode, error_status } from "@shared/errors/app.error.js";
 
 // Must run before any `.openapi()` call; idempotent.
 extendZodWithOpenApi(z);
@@ -94,12 +94,28 @@ export class OpenApiDocument {
             description: "Opaque customer session token returned by sign-in.",
         });
 
+        // One documented status per code (N-DATA-01d). Generated from the same
+        // table the runtime uses, so the spec cannot drift from the behaviour.
+        const errorCode = doc.registry.register(
+            "ErrorCode",
+            z.enum(Object.values(ErrorCode) as [ErrorCode, ...ErrorCode[]]).openapi({
+                description: [
+                    "Stable machine-readable code. Clients branch on this, never on `message`.",
+                    "",
+                    "Code → HTTP status:",
+                    ...Object.entries(error_status).map(
+                        ([code, status]) => `- \`${code}\` → ${status}`,
+                    ),
+                ].join("\n"),
+            }),
+        );
+
         doc.errorEnvelope = doc.registry.register(
             "ErrorEnvelope",
             z.object({
                 success: z.literal(false),
                 error: z.object({
-                    code: z.enum(Object.values(ErrorCode) as [ErrorCode, ...ErrorCode[]]),
+                    code: errorCode,
                     message: z.string(),
                     requestId: z.string().optional(),
                     errors: z.array(fieldError).optional(),
@@ -212,19 +228,8 @@ export const registerHealthPaths = (doc: OpenApiDocument): void => {
                 },
             },
             503: {
-                description: "Database unreachable",
-                content: {
-                    "application/json": {
-                        schema: z.object({
-                            success: z.literal(false),
-                            error: z.object({
-                                code: z.string(),
-                                message: z.string(),
-                                requestId: z.string().optional(),
-                            }),
-                        }),
-                    },
-                },
+                description: "Database unreachable (SERVICE_UNAVAILABLE)",
+                content: { "application/json": { schema: doc.errorEnvelope } },
             },
         },
     });

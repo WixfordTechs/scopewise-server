@@ -1,39 +1,13 @@
-/**
- * Stable, machine-readable error identifiers.
- *
- * Clients should branch on `code`, never on `message`. Adding a code is
- * backwards compatible; changing one is a breaking API change.
- */
-export const ErrorCode = {
-    // 400
-    VALIDATION_FAILED: "VALIDATION_FAILED",
-    BAD_REQUEST: "BAD_REQUEST",
-    INVALID_ID: "INVALID_ID",
-    INVALID_TOKEN: "INVALID_TOKEN",
-    CAPTCHA_FAILED: "CAPTCHA_FAILED",
-    // 401 / 403
-    UNAUTHORIZED: "UNAUTHORIZED",
-    INVALID_CREDENTIALS: "INVALID_CREDENTIALS",
-    TOKEN_EXPIRED: "TOKEN_EXPIRED",
-    FORBIDDEN: "FORBIDDEN",
-    EMAIL_NOT_VERIFIED: "EMAIL_NOT_VERIFIED",
-    // 404
-    NOT_FOUND: "NOT_FOUND",
-    ROUTE_NOT_FOUND: "ROUTE_NOT_FOUND",
-    // 409 / 422
-    CONFLICT: "CONFLICT",
-    DUPLICATE_KEY: "DUPLICATE_KEY",
-    UNPROCESSABLE_ENTITY: "UNPROCESSABLE_ENTITY",
-    // 408 / 429
-    REQUEST_TIMEOUT: "REQUEST_TIMEOUT",
-    RATE_LIMITED: "RATE_LIMITED",
-    // 5xx
-    INTERNAL_ERROR: "INTERNAL_ERROR",
-    DATABASE_ERROR: "DATABASE_ERROR",
-    SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
-} as const;
+import { ErrorCode as ErrorCodeValues, statusForCode } from "@shared/errors/error.codes.js";
+import type { ErrorCode as ErrorCodeType } from "@shared/errors/error.codes.js";
 
-export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
+// The registry (codes + code → status) lives in `error.codes.ts`, which imports
+// nothing, so this module can use it without an import cycle. Re-exported here
+// so existing `@shared/errors/app.error.js` imports keep working unchanged.
+export const ErrorCode = ErrorCodeValues;
+export type ErrorCode = ErrorCodeType;
+export { statusForCode };
+export { error_status } from "@shared/errors/error.codes.js";
 
 /** A single field-level validation failure. */
 export interface FieldError {
@@ -81,7 +55,9 @@ export class AppError extends Error {
         super(message, options.cause !== undefined ? { cause: options.cause } : undefined);
         this.name = new.target.name;
         this.code = options.code ?? ErrorCode.INTERNAL_ERROR;
-        this.httpStatus = options.httpStatus ?? 500;
+        // An explicit status still wins; otherwise the registry decides, so a
+        // code can never drift from its documented status.
+        this.httpStatus = options.httpStatus ?? statusForCode(this.code);
         this.expose = options.expose ?? this.httpStatus < 500;
         this.errors = options.errors;
         this.details = options.details;
@@ -91,6 +67,28 @@ export class AppError extends Error {
     /** True when the error is safe to surface verbatim to a client. */
     public isExposed(): boolean {
         return this.expose && this.httpStatus < 500;
+    }
+}
+
+/** 409 — optimistic-concurrency clash: the record changed since it was read. */
+export class VersionConflictError extends AppError {
+    constructor(message = "Version conflict", options: AppErrorOptions = {}) {
+        super(message, {
+            ...options,
+            code: options.code ?? ErrorCode.VERSION_CONFLICT,
+            httpStatus: 409,
+        });
+    }
+}
+
+/** 412 — a required precondition (state, ownership, approval) is not met. */
+export class PreconditionFailedError extends AppError {
+    constructor(message = "Precondition failed", options: AppErrorOptions = {}) {
+        super(message, {
+            ...options,
+            code: options.code ?? ErrorCode.PRECONDITION_FAILED,
+            httpStatus: 412,
+        });
     }
 }
 

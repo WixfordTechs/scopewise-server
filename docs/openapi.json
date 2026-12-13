@@ -84,6 +84,34 @@
           "message"
         ]
       },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "VALIDATION_FAILED",
+          "BAD_REQUEST",
+          "INVALID_ID",
+          "INVALID_TOKEN",
+          "CAPTCHA_FAILED",
+          "UNAUTHORIZED",
+          "INVALID_CREDENTIALS",
+          "TOKEN_EXPIRED",
+          "FORBIDDEN",
+          "EMAIL_NOT_VERIFIED",
+          "NOT_FOUND",
+          "ROUTE_NOT_FOUND",
+          "CONFLICT",
+          "DUPLICATE_KEY",
+          "VERSION_CONFLICT",
+          "PRECONDITION_FAILED",
+          "UNPROCESSABLE_ENTITY",
+          "REQUEST_TIMEOUT",
+          "RATE_LIMITED",
+          "INTERNAL_ERROR",
+          "DATABASE_ERROR",
+          "SERVICE_UNAVAILABLE"
+        ],
+        "description": "Stable machine-readable code. Clients branch on this, never on `message`.\n\nCode → HTTP status:\n- `VALIDATION_FAILED` → 400\n- `BAD_REQUEST` → 400\n- `INVALID_ID` → 400\n- `INVALID_TOKEN` → 400\n- `CAPTCHA_FAILED` → 400\n- `UNAUTHORIZED` → 401\n- `INVALID_CREDENTIALS` → 401\n- `TOKEN_EXPIRED` → 401\n- `FORBIDDEN` → 403\n- `EMAIL_NOT_VERIFIED` → 403\n- `NOT_FOUND` → 404\n- `ROUTE_NOT_FOUND` → 404\n- `CONFLICT` → 409\n- `DUPLICATE_KEY` → 409\n- `VERSION_CONFLICT` → 409\n- `PRECONDITION_FAILED` → 412\n- `UNPROCESSABLE_ENTITY` → 422\n- `REQUEST_TIMEOUT` → 408\n- `RATE_LIMITED` → 429\n- `INTERNAL_ERROR` → 500\n- `DATABASE_ERROR` → 500\n- `SERVICE_UNAVAILABLE` → 503"
+      },
       "ErrorEnvelope": {
         "type": "object",
         "properties": {
@@ -97,29 +125,7 @@
             "type": "object",
             "properties": {
               "code": {
-                "type": "string",
-                "enum": [
-                  "VALIDATION_FAILED",
-                  "BAD_REQUEST",
-                  "INVALID_ID",
-                  "INVALID_TOKEN",
-                  "CAPTCHA_FAILED",
-                  "UNAUTHORIZED",
-                  "INVALID_CREDENTIALS",
-                  "TOKEN_EXPIRED",
-                  "FORBIDDEN",
-                  "EMAIL_NOT_VERIFIED",
-                  "NOT_FOUND",
-                  "ROUTE_NOT_FOUND",
-                  "CONFLICT",
-                  "DUPLICATE_KEY",
-                  "UNPROCESSABLE_ENTITY",
-                  "REQUEST_TIMEOUT",
-                  "RATE_LIMITED",
-                  "INTERNAL_ERROR",
-                  "DATABASE_ERROR",
-                  "SERVICE_UNAVAILABLE"
-                ]
+                "$ref": "#/components/schemas/ErrorCode"
               },
               "message": {
                 "type": "string"
@@ -336,41 +342,11 @@
             }
           },
           "503": {
-            "description": "Database unreachable",
+            "description": "Database unreachable (SERVICE_UNAVAILABLE)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "enum": [
-                        false
-                      ]
-                    },
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "requestId": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "code",
-                        "message"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "error"
-                  ]
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }
