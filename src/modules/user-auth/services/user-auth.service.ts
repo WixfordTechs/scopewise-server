@@ -1,3 +1,4 @@
+import { MetricsRegistry } from "@middleware/metrics.middleware.js";
 import { withTransaction } from "@shared/database/transaction.js";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import {
@@ -54,8 +55,15 @@ export interface SignInResult {
     readonly user: Pick<AuthenticatedUser, "id" | "email" | "name" | "roles">;
 }
 
-const invalidCredentials = (): UnauthorizedError =>
-    new UnauthorizedError("Invalid email or password", { code: ErrorCode.INVALID_CREDENTIALS });
+const invalidCredentials = (): UnauthorizedError => {
+    MetricsRegistry.get().authFailuresTotal.inc({
+        audience: "user",
+        reason: "invalid_credentials",
+    });
+    return new UnauthorizedError("Invalid email or password", {
+        code: ErrorCode.INVALID_CREDENTIALS,
+    });
+};
 
 const invalidCode = (): BadRequestError =>
     new BadRequestError("That code is invalid or has expired.", { code: ErrorCode.INVALID_TOKEN });

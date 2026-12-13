@@ -94,6 +94,7 @@ export class JobScheduler {
                 .renew(job.name, this.owner, leaseMs)
                 .then((renewed) => {
                     if (renewed) return;
+                    MetricsRegistry.get().jobLeaseLostTotal.inc({ job: job.name });
                     logger.error({ job: job.name }, "job lease lost; aborting run");
                     runAbort.abort();
                 })
@@ -124,7 +125,10 @@ export class JobScheduler {
             finishedAt,
             ...(error !== undefined && { error }),
         });
-        if (!released) logger.warn({ job: job.name }, "job lease was lost before release");
+        if (!released) {
+            MetricsRegistry.get().jobLeaseLostTotal.inc({ job: job.name });
+            logger.warn({ job: job.name }, "job lease was lost before release");
+        }
     }
 
     private async runWithRetries(job: JobDefinition, signal: AbortSignal): Promise<void> {
@@ -138,6 +142,7 @@ export class JobScheduler {
             } catch (err) {
                 if (attempt >= maxAttempts || signal.aborted) throw err;
                 const delay = Math.min(baseDelay * 2 ** (attempt - 1), max_retry_delay_ms);
+                MetricsRegistry.get().jobRetriesTotal.inc({ job: job.name });
                 logger.warn({ err, job: job.name, attempt, delay }, "job attempt failed; retrying");
                 try {
                     await sleep(delay * (0.5 + Math.random() / 2), undefined, { signal });

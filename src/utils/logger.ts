@@ -9,10 +9,17 @@ import pino, { type Logger as PinoLogger, type LoggerOptions } from "pino";
  * top-level `password` field. `"*.password"` catches it one level deep (e.g.
  * `req.body.password`), and the `req.body` array form covers the common case.
  */
-const redactPaths: readonly string[] = [
+export const redactPaths: readonly string[] = [
     "req.headers.authorization",
     "req.headers.cookie",
     "req.headers['x-api-key']",
+    // BFF shared secrets and forwarded client details (staff + customer).
+    "req.headers['x-staff-bff-key']",
+    "req.headers['x-user-bff-key']",
+    "req.headers['x-staff-client-ip']",
+    "req.headers['x-user-client-ip']",
+    "req.headers['x-staff-user-agent']",
+    "req.headers['x-user-user-agent']",
     "res.headers['set-cookie']",
     "*.password",
     "*.newPassword",
@@ -23,9 +30,13 @@ const redactPaths: readonly string[] = [
     "*.secret",
     "*.apiKey",
     "*.api_key",
+    "*.challengeToken",
+    "*.recoveryCodes",
+    "*.recoveryCode",
     "password",
     "token",
     "secret",
+    "challengeToken",
 ];
 
 /**
