@@ -410,24 +410,24 @@ Any table above marked `PROPOSED` or `NOT IMPLEMENTED` therefore has zero persis
 
 ## 17. Unresolved decisions referenced by this inventory
 
-| Decision                   | What it blocks in this document                                           |
-| -------------------------- | ------------------------------------------------------------------------- |
-| N-DATA-01b (pagination)    | no list entity can define default sort/limit; cursor vs offset unresolved |
-| N-DATA-01c (idempotency)   | money/creation commands lack a stored key+payload record                  |
-| N-DATA-01d (error codes)   | concurrency/idempotency/precondition failures have no stable code         |
-| RQ-01…18                   | ReviewRequest fields, transitions, `version`, snapshot rules              |
-| X-AUTH-03, X-AUTH-05       | VerificationApplication, Agency tier/eligibility, suspension policy       |
-| X-MKT-01/02, X-MKT-03      | Project, Listing, ranking inputs, NDA text, Review                        |
-| X-MSG-01                   | Conversation/Message membership, participant state, contact rule          |
-| X-FILE-01/02               | Media validation, storage suitability, signed access                      |
-| X-NOT-01                   | Notification, preferences, outbox, templates                              |
-| X-FIN-01…05, N-FIN-01…05   | every FIN row (amounts, fees, payouts, refunds, tax, FX, reconciliation)  |
-| X-AI-01/02, N-AI-01/02     | Brief, Estimate, AiUsage, CalibrationRecord, provider path                |
-| N-QUOTE-01, X-AUTH-04      | Quote, ProposalLink/guest capability                                      |
-| new decision row (M13-T01) | Agreement/Milestone/Deliverable/Task state machine                        |
-| N-ADM-01                   | admin user-management surface for User                                    |
-| X-POL-01                   | LegalPage, Templates (text ownership)                                     |
-| X-OPS-01                   | nothing in this document; required before production storage decisions    |
+| Decision                   | What it blocks in this document                                                                                             |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| N-DATA-01b (pagination)    | **RESOLVED 2026-12-13:** offset for admin tables, cursor for append-heavy lists; helpers in `src/shared/http/pagination.ts` |
+| N-DATA-01c (idempotency)   | **DEFERRED 2026-12-13 to M2-T05:** no key+payload record exists or is claimed                                               |
+| N-DATA-01d (error codes)   | **RESOLVED 2026-12-13:** `VERSION_CONFLICT` (409) and `PRECONDITION_FAILED` (412) added; idempotency codes deferred         |
+| RQ-01…18                   | ReviewRequest fields, transitions, `version`, snapshot rules                                                                |
+| X-AUTH-03, X-AUTH-05       | VerificationApplication, Agency tier/eligibility, suspension policy                                                         |
+| X-MKT-01/02, X-MKT-03      | Project, Listing, ranking inputs, NDA text, Review                                                                          |
+| X-MSG-01                   | Conversation/Message membership, participant state, contact rule                                                            |
+| X-FILE-01/02               | Media validation, storage suitability, signed access                                                                        |
+| X-NOT-01                   | Notification, preferences, outbox, templates                                                                                |
+| X-FIN-01…05, N-FIN-01…05   | every FIN row (amounts, fees, payouts, refunds, tax, FX, reconciliation)                                                    |
+| X-AI-01/02, N-AI-01/02     | Brief, Estimate, AiUsage, CalibrationRecord, provider path                                                                  |
+| N-QUOTE-01, X-AUTH-04      | Quote, ProposalLink/guest capability                                                                                        |
+| new decision row (M13-T01) | Agreement/Milestone/Deliverable/Task state machine                                                                          |
+| N-ADM-01                   | admin user-management surface for User                                                                                      |
+| X-POL-01                   | LegalPage, Templates (text ownership)                                                                                       |
+| X-OPS-01                   | nothing in this document; required before production storage decisions                                                      |
 
 ---
 
