@@ -11,14 +11,15 @@ import {
     isShuttingDown,
     markStartupComplete,
 } from "@shared/lifecycle.js";
-import { connectIsolatedDb } from "./helpers.js";
+import mongoose from "mongoose";
+import { connectIsolatedDbWithHandle, type IsolatedDb } from "./helpers.js";
 
 let app: Express;
-let cleanup: () => Promise<void>;
+let isolated: IsolatedDb;
 const schedulers: JobScheduler[] = [];
 
 beforeAll(async () => {
-    cleanup = await connectIsolatedDb("health-readiness");
+    isolated = await connectIsolatedDbWithHandle("health-readiness");
     await JobLeaseModel.init();
     const { AppFactory } = await import("@app");
     app = AppFactory.create({ rateLimit: false });
@@ -28,7 +29,11 @@ afterAll(async () => {
     await Promise.all(schedulers.splice(0).map((s) => s.stop()));
     const { jobScheduler } = await import("@shared/jobs/job.scheduler.js");
     await jobScheduler.stop();
-    await cleanup();
+    if (mongoose.connection.readyState === mongoose.ConnectionStates.connected) {
+        await isolated.cleanup();
+    } else {
+        await mongoose.disconnect().catch(() => undefined);
+    }
 });
 
 describe("readiness over HTTP with a real database (M2-T12)", () => {
@@ -83,6 +88,33 @@ describe("readiness over HTTP with a real database (M2-T12)", () => {
         } finally {
             await scheduler.stop();
         }
+    });
+
+    it("reports database down while liveness stays 200 after the connection is lost (M2-T13)", async () => {
+        // Failure detected: drop the only connection the app uses.
+        await mongoose.disconnect();
+        expect(mongoose.connection.readyState).not.toBe(mongoose.ConnectionStates.connected);
+
+        const ready = await request(app).get("/health/ready");
+        expect(ready.status).toBe(503);
+        expect(ready.body.data.database).toBe("down");
+        expect(ready.body.data.dependencies.database).toBe("down");
+        expect(ready.body.data.status).toBe("degraded");
+
+        const live = await request(app).get("/health/live");
+        expect(live.status).toBe(200);
+    });
+
+    it("recovers readiness after reconnecting to the same database, no restart (M2-T13)", async () => {
+        // Recovery initiated + completed: same process, same isolated DB.
+        await isolated.reconnect();
+        expect(mongoose.connection.readyState).toBe(mongoose.ConnectionStates.connected);
+
+        // Recovery verified over HTTP.
+        const res = await request(app).get("/health/ready");
+        expect(res.status).toBe(200);
+        expect(res.body.data.database).toBe("up");
+        expect(res.body.data.status).toBe("ok");
     });
 
     it("turns unready again the moment shutdown begins", async () => {
