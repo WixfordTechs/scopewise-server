@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import { timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
+import { MetricsRegistry } from "@middleware/metrics.middleware.js";
 import { RequestContextStore } from "@middleware/request-context.middleware.js";
 import { ServiceUnavailableError, UnauthorizedError } from "@shared/errors/app.error.js";
 import { hashToken } from "@shared/security/token.service.js";
@@ -17,6 +18,8 @@ export interface BffGuardOptions {
     readonly userAgentHeader: string;
     readonly notConfiguredMessage: string;
     readonly assign: (req: Request, client: BffClient) => void;
+    /** Metric audience for auth-failure counting (`staff` or `user`). */
+    readonly audience?: "staff" | "user";
 }
 
 const secretMatches = (provided: string | undefined, expected: string): boolean => {
@@ -35,8 +38,22 @@ export const createBffGuard =
     (options: BffGuardOptions): RequestHandler =>
     (req: Request, _res: Response, next: NextFunction) => {
         const secret = options.secret();
-        if (!secret) return next(new ServiceUnavailableError(options.notConfiguredMessage));
+        if (!secret) {
+            if (options.audience) {
+                MetricsRegistry.get().authFailuresTotal.inc({
+                    audience: options.audience,
+                    reason: "unavailable",
+                });
+            }
+            return next(new ServiceUnavailableError(options.notConfiguredMessage));
+        }
         if (!secretMatches(req.header(options.keyHeader), secret)) {
+            if (options.audience) {
+                MetricsRegistry.get().authFailuresTotal.inc({
+                    audience: options.audience,
+                    reason: "bff_auth",
+                });
+            }
             return next(new UnauthorizedError());
         }
 

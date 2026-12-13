@@ -4,7 +4,14 @@ import {
     extendZodWithOpenApi,
 } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
-import { ErrorCode } from "@shared/errors/app.error.js";
+import { ErrorCode, error_status } from "@shared/errors/app.error.js";
+import {
+    cursor_pagination_schema,
+    offset_pagination_schema,
+    pagination_default_limit,
+    pagination_max_limit,
+    paginationMetaSchema,
+} from "@shared/http/pagination.js";
 
 // Must run before any `.openapi()` call; idempotent.
 extendZodWithOpenApi(z);
@@ -51,12 +58,6 @@ export class OpenApiDocument {
     private static buildShared(): OpenApiDocument {
         const doc = new OpenApiDocument();
 
-        doc.registry.registerComponent("securitySchemes", "bearerAuth", {
-            type: "http",
-            scheme: "bearer",
-            bearerFormat: "JWT",
-        });
-
         doc.registry.register(
             "FieldError",
             z.object({
@@ -94,12 +95,28 @@ export class OpenApiDocument {
             description: "Opaque customer session token returned by sign-in.",
         });
 
+        // One documented status per code (N-DATA-01d). Generated from the same
+        // table the runtime uses, so the spec cannot drift from the behaviour.
+        const errorCode = doc.registry.register(
+            "ErrorCode",
+            z.enum(Object.values(ErrorCode) as [ErrorCode, ...ErrorCode[]]).openapi({
+                description: [
+                    "Stable machine-readable code. Clients branch on this, never on `message`.",
+                    "",
+                    "Code → HTTP status:",
+                    ...Object.entries(error_status).map(
+                        ([code, status]) => `- \`${code}\` → ${status}`,
+                    ),
+                ].join("\n"),
+            }),
+        );
+
         doc.errorEnvelope = doc.registry.register(
             "ErrorEnvelope",
             z.object({
                 success: z.literal(false),
                 error: z.object({
-                    code: z.enum(Object.values(ErrorCode) as [ErrorCode, ...ErrorCode[]]),
+                    code: errorCode,
                     message: z.string(),
                     requestId: z.string().optional(),
                     errors: z.array(fieldError).optional(),
@@ -116,6 +133,30 @@ export class OpenApiDocument {
                 uptimeSeconds: z.number(),
                 environment: z.string(),
                 version: z.string(),
+            }),
+        );
+
+        // List conventions (N-DATA-01b). Registered once so a list endpoint
+        // references them instead of re-declaring the same parameters.
+        doc.registry.register(
+            "PaginationMeta",
+            z.object({ ...paginationMetaSchema.shape }).openapi({
+                description:
+                    "Pagination metadata. `total`/`totalPages` appear only on offset lists; " +
+                    "`cursor` appears only on cursor lists and is null on the last page.",
+            }),
+        );
+        doc.registry.register(
+            "OffsetPaginationQuery",
+            z.object({ ...offset_pagination_schema.shape }).openapi({
+                description: `Offset paging for tables that need page numbers and totals. \`limit\` defaults to ${pagination_default_limit} and is capped at ${pagination_max_limit}.`,
+            }),
+        );
+        doc.registry.register(
+            "CursorPaginationQuery",
+            z.object({ ...cursor_pagination_schema.shape }).openapi({
+                description:
+                    "Cursor paging for append-heavy lists. The cursor is opaque and comes from the previous page's `meta.cursor`.",
             }),
         );
 
@@ -151,6 +192,25 @@ export class OpenApiDocument {
                         "Customer sign-up, email verification, sign-in, Google, password reset, sessions",
                 },
                 { name: "Audit log", description: "Append-only record of staff security events" },
+                {
+                    name: "Overview",
+                    description:
+                        "Admin overview dashboard skeleton: viewer, period and explicitly pending KPIs",
+                },
+                {
+                    name: "Platform settings",
+                    description:
+                        "Read-only settings status: every section is pending on its owning decision",
+                },
+                {
+                    name: "Notifications",
+                    description: "Session-scoped staff notification feed (own records only)",
+                },
+                {
+                    name: "Global search",
+                    description:
+                        "Permission-scoped admin search over existing identity collections",
+                },
             ],
         });
     }
@@ -190,7 +250,7 @@ export const registerHealthPaths = (doc: OpenApiDocument): void => {
         tags: ["Health"],
         summary: "Readiness probe",
         description:
-            "Pings MongoDB. Returns 503 when the database is unreachable so load balancers stop routing traffic here.",
+            "Ready only when startup completed, shutdown has not begun, the scheduler is started and MongoDB answers a ping on the existing connection. Returns 503 otherwise so load balancers stop routing traffic here. Optional subsystems are reported in `dependencies` (notifications stays `not_configured` until M2-T07) but do not block readiness.",
         responses: {
             200: {
                 description: "Ready to serve traffic",
@@ -203,6 +263,21 @@ export const registerHealthPaths = (doc: OpenApiDocument): void => {
                             data: z.object({
                                 status: z.enum(["ok", "degraded"]),
                                 database: z.enum(["up", "down"]),
+                                dependencies: z.object({
+                                    database: z.enum(["up", "down"]),
+                                    scheduler: z.enum([
+                                        "healthy",
+                                        "degraded",
+                                        "unavailable",
+                                        "not_configured",
+                                    ]),
+                                    notifications: z.enum([
+                                        "healthy",
+                                        "degraded",
+                                        "unavailable",
+                                        "not_configured",
+                                    ]),
+                                }),
                                 uptimeSeconds: z.number(),
                                 environment: z.string(),
                                 version: z.string(),
@@ -212,19 +287,8 @@ export const registerHealthPaths = (doc: OpenApiDocument): void => {
                 },
             },
             503: {
-                description: "Database unreachable",
-                content: {
-                    "application/json": {
-                        schema: z.object({
-                            success: z.literal(false),
-                            error: z.object({
-                                code: z.string(),
-                                message: z.string(),
-                                requestId: z.string().optional(),
-                            }),
-                        }),
-                    },
-                },
+                description: "Database unreachable (SERVICE_UNAVAILABLE)",
+                content: { "application/json": { schema: doc.errorEnvelope } },
             },
         },
     });

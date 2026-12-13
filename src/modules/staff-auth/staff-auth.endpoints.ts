@@ -8,6 +8,13 @@ import {
 } from "@modules/staff-auth/constants/staff-auth.constants.js";
 import { audit_categories, audit_events } from "@shared/audit/audit.events.js";
 import { auditQuerySchema } from "@modules/staff-auth/validations/staff-audit.validation.js";
+import { overviewQuerySchema, overviewResponseSchema } from "@modules/overview/overview.schemas.js";
+import { settingsResponseSchema } from "@modules/settings/settings.schemas.js";
+import {
+    notificationFeedQuerySchema,
+    notificationFeedSchema,
+} from "@modules/notifications/notifications.schemas.js";
+import { searchQuerySchema, searchResponseSchema } from "@modules/search/search.schemas.js";
 import {
     loginSchema,
     twoFactorCodeSchema,
@@ -35,7 +42,14 @@ export interface StaffEndpoint {
     readonly method: "get" | "post" | "patch" | "delete";
     /** Relative to `/api/v1/staff`, OpenAPI style (`{param}`). */
     readonly path: string;
-    readonly tag: "Staff auth" | "Staff management" | "Audit log";
+    readonly tag:
+        | "Staff auth"
+        | "Staff management"
+        | "Audit log"
+        | "Overview"
+        | "Platform settings"
+        | "Notifications"
+        | "Global search";
     readonly summary: string;
     readonly access: EndpointAccess;
     readonly body?: z.ZodType;
@@ -388,5 +402,64 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         access: need("staff"),
         success: { status: 204, description: "Session ended" },
         errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "get",
+        path: "/overview",
+        tag: "Overview",
+        summary: "Overview dashboard skeleton (analyst/admin variants and period filter)",
+        access: need("review"),
+        query: overviewQuerySchema,
+        success: {
+            status: 200,
+            description:
+                "Viewer, selected period and explicitly pending KPI and section placeholders; no business KPI is fabricated",
+            data: overviewResponseSchema,
+        },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/settings",
+        tag: "Platform settings",
+        summary: "Platform settings status (read-only; every section pending on its decision)",
+        access: need("settings"),
+        success: {
+            status: 200,
+            description:
+                "Viewer and per-section pending status naming the owning decision; no setting value is served or editable yet",
+            data: settingsResponseSchema,
+        },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/notifications",
+        tag: "Notifications",
+        summary: "Caller's own staff notification feed",
+        access: session,
+        query: notificationFeedQuerySchema,
+        success: {
+            status: 200,
+            description:
+                "Notifications addressed to the signed-in staff member only; empty and unavailable until the M2-T07 store exists",
+            data: notificationFeedSchema,
+        },
+        errors: [400, 401, 503],
+    },
+    {
+        method: "get",
+        path: "/search",
+        tag: "Global search",
+        summary: "Permission-scoped admin search over existing identity records",
+        access: session,
+        query: searchQuerySchema,
+        success: {
+            status: 200,
+            description:
+                "Staff and customer identity matches the caller is permitted to see; domain entity types are pending",
+            data: searchResponseSchema,
+        },
+        errors: [400, 401, 503],
     },
 ];

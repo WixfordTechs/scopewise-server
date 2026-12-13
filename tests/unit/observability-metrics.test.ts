@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import { MetricsRegistry } from "@middleware/metrics.middleware.js";
+
+const metricValue = async (name: string, labels: Record<string, string>): Promise<number> => {
+    const text = await MetricsRegistry.get().render();
+    const wanted = Object.entries(labels)
+        .map(([key, value]) => `${key}="${value}"`)
+        .join(",");
+    for (const line of text.split("\n")) {
+        if (line.startsWith(`${name}{`) && line.includes(wanted)) {
+            return Number(line.trim().split(/\s+/).pop());
+        }
+    }
+    return 0;
+};
+
+describe("auth failure metrics (M2-T10)", () => {
+    it("counts a bounded reason exactly once per increment", async () => {
+        const before = await metricValue("auth_failures_total", {
+            audience: "staff",
+            reason: "missing_token",
+        });
+
+        MetricsRegistry.get().authFailuresTotal.inc({ audience: "staff", reason: "missing_token" });
+        MetricsRegistry.get().authFailuresTotal.inc({ audience: "staff", reason: "missing_token" });
+
+        const after = await metricValue("auth_failures_total", {
+            audience: "staff",
+            reason: "missing_token",
+        });
+        expect(after - before).toBe(2);
+    });
+
+    it("keeps labels closed: job counters never carry identities or amounts", async () => {
+        const text = await MetricsRegistry.get().render();
+
+        for (const line of text.split("\n")) {
+            if (
+                !line.startsWith("auth_failures_total{") &&
+                !line.startsWith("job_retries_total{")
+            ) {
+                continue;
+            }
+            expect(line).not.toMatch(/email=|user_id=|staff_id=|amount=|account=/i);
+        }
+        expect(text).toContain("auth_failures_total");
+        expect(text).toContain("job_retries_total");
+        expect(text).toContain("job_lease_lost_total");
+    });
+
+    it("exposes only the bounded audience/reason combinations", async () => {
+        const audiences = new Set<string>();
+        const reasons = new Set<string>();
+        for (const line of (await MetricsRegistry.get().render()).split("\n")) {
+            if (!line.startsWith("auth_failures_total{")) continue;
+            const audience = /audience="([^"]+)"/.exec(line)?.[1];
+            const reason = /reason="([^"]+)"/.exec(line)?.[1];
+            if (audience) audiences.add(audience);
+            if (reason) reasons.add(reason);
+        }
+        for (const audience of audiences) expect(["staff", "user"]).toContain(audience);
+        for (const reason of reasons) {
+            expect([
+                "missing_token",
+                "invalid_token",
+                "forbidden",
+                "bff_auth",
+                "invalid_credentials",
+                "unavailable",
+            ]).toContain(reason);
+        }
+    });
+});
+
+describe("scheduler metrics (M2-T10)", () => {
+    it("counts retries and lease losses per job", async () => {
+        const retriesBefore = await metricValue("job_retries_total", { job: "unit-probe" });
+        const leaseBefore = await metricValue("job_lease_lost_total", { job: "unit-probe" });
+
+        const metrics = MetricsRegistry.get();
+        metrics.jobRetriesTotal.inc({ job: "unit-probe" });
+        metrics.jobLeaseLostTotal.inc({ job: "unit-probe" });
+
+        expect(
+            (await metricValue("job_retries_total", { job: "unit-probe" })) - retriesBefore,
+        ).toBe(1);
+        expect(
+            (await metricValue("job_lease_lost_total", { job: "unit-probe" })) - leaseBefore,
+        ).toBe(1);
+    });
+});

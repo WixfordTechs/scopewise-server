@@ -17,4 +17,5 @@ export const requireBff = (): RequestHandler =>
         assign: (req, client) => {
             req.staffClient = client;
         },
+        audience: "staff",
     });

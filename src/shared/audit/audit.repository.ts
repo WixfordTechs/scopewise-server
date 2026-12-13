@@ -2,6 +2,7 @@ import type { QueryFilter, Types } from "mongoose";
 import { BaseRepository } from "@repositories/base.repository.js";
 import type { AuditEvent } from "@shared/audit/audit.events.js";
 import { AuditEventModel, type AuditEventDoc } from "@shared/audit/audit.model.js";
+import { seekCondition, sortWithTiebreaker } from "@shared/http/pagination.js";
 
 export interface AuditCursor {
     readonly at: Date;
@@ -27,15 +28,16 @@ export class AuditRepository extends BaseRepository<AuditEventDoc> {
             ...(query.events && { event: { $in: query.events } }),
             ...(query.actorId && { actorId: query.actorId }),
             ...(query.targetId && { targetId: query.targetId }),
-            ...(query.before && {
-                $or: [
-                    { createdAt: { $lt: query.before.at } },
-                    { createdAt: query.before.at, _id: { $lt: query.before.id } },
-                ],
-            }),
+            ...(query.before &&
+                seekCondition({
+                    field: "createdAt",
+                    direction: "desc",
+                    value: query.before.at,
+                    id: query.before.id,
+                })),
         };
         return AuditEventModel.find(filter)
-            .sort({ createdAt: -1, _id: -1 })
+            .sort(sortWithTiebreaker("createdAt", "desc"))
             .limit(query.limit + 1)
             .lean<AuditEventDoc[]>()
             .exec();

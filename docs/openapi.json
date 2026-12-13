@@ -34,15 +34,26 @@
     {
       "name": "Audit log",
       "description": "Append-only record of staff security events"
+    },
+    {
+      "name": "Overview",
+      "description": "Admin overview dashboard skeleton: viewer, period and explicitly pending KPIs"
+    },
+    {
+      "name": "Platform settings",
+      "description": "Read-only settings status: every section is pending on its owning decision"
+    },
+    {
+      "name": "Notifications",
+      "description": "Session-scoped staff notification feed (own records only)"
+    },
+    {
+      "name": "Global search",
+      "description": "Permission-scoped admin search over existing identity collections"
     }
   ],
   "components": {
     "securitySchemes": {
-      "bearerAuth": {
-        "type": "http",
-        "scheme": "bearer",
-        "bearerFormat": "JWT"
-      },
       "staffBffKey": {
         "type": "apiKey",
         "in": "header",
@@ -84,6 +95,36 @@
           "message"
         ]
       },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "VALIDATION_FAILED",
+          "BAD_REQUEST",
+          "INVALID_ID",
+          "INVALID_TOKEN",
+          "CAPTCHA_FAILED",
+          "IDEMPOTENCY_KEY_REQUIRED",
+          "UNAUTHORIZED",
+          "INVALID_CREDENTIALS",
+          "TOKEN_EXPIRED",
+          "FORBIDDEN",
+          "EMAIL_NOT_VERIFIED",
+          "NOT_FOUND",
+          "ROUTE_NOT_FOUND",
+          "CONFLICT",
+          "DUPLICATE_KEY",
+          "VERSION_CONFLICT",
+          "PRECONDITION_FAILED",
+          "UNPROCESSABLE_ENTITY",
+          "IDEMPOTENCY_KEY_REUSED",
+          "REQUEST_TIMEOUT",
+          "RATE_LIMITED",
+          "INTERNAL_ERROR",
+          "DATABASE_ERROR",
+          "SERVICE_UNAVAILABLE"
+        ],
+        "description": "Stable machine-readable code. Clients branch on this, never on `message`.\n\nCode → HTTP status:\n- `VALIDATION_FAILED` → 400\n- `BAD_REQUEST` → 400\n- `INVALID_ID` → 400\n- `INVALID_TOKEN` → 400\n- `CAPTCHA_FAILED` → 400\n- `IDEMPOTENCY_KEY_REQUIRED` → 400\n- `UNAUTHORIZED` → 401\n- `INVALID_CREDENTIALS` → 401\n- `TOKEN_EXPIRED` → 401\n- `FORBIDDEN` → 403\n- `EMAIL_NOT_VERIFIED` → 403\n- `NOT_FOUND` → 404\n- `ROUTE_NOT_FOUND` → 404\n- `CONFLICT` → 409\n- `DUPLICATE_KEY` → 409\n- `VERSION_CONFLICT` → 409\n- `PRECONDITION_FAILED` → 412\n- `UNPROCESSABLE_ENTITY` → 422\n- `IDEMPOTENCY_KEY_REUSED` → 422\n- `REQUEST_TIMEOUT` → 408\n- `RATE_LIMITED` → 429\n- `INTERNAL_ERROR` → 500\n- `DATABASE_ERROR` → 500\n- `SERVICE_UNAVAILABLE` → 503"
+      },
       "ErrorEnvelope": {
         "type": "object",
         "properties": {
@@ -97,29 +138,7 @@
             "type": "object",
             "properties": {
               "code": {
-                "type": "string",
-                "enum": [
-                  "VALIDATION_FAILED",
-                  "BAD_REQUEST",
-                  "INVALID_ID",
-                  "INVALID_TOKEN",
-                  "CAPTCHA_FAILED",
-                  "UNAUTHORIZED",
-                  "INVALID_CREDENTIALS",
-                  "TOKEN_EXPIRED",
-                  "FORBIDDEN",
-                  "EMAIL_NOT_VERIFIED",
-                  "NOT_FOUND",
-                  "ROUTE_NOT_FOUND",
-                  "CONFLICT",
-                  "DUPLICATE_KEY",
-                  "UNPROCESSABLE_ENTITY",
-                  "REQUEST_TIMEOUT",
-                  "RATE_LIMITED",
-                  "INTERNAL_ERROR",
-                  "DATABASE_ERROR",
-                  "SERVICE_UNAVAILABLE"
-                ]
+                "$ref": "#/components/schemas/ErrorCode"
               },
               "message": {
                 "type": "string"
@@ -192,6 +211,122 @@
           "environment",
           "version"
         ]
+      },
+      "PaginationMeta": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "totalPages": {
+            "type": "integer"
+          },
+          "hasNext": {
+            "type": "boolean"
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "description": "Pagination metadata. `total`/`totalPages` appear only on offset lists; `cursor` appears only on cursor lists and is null on the last page."
+      },
+      "OffsetPaginationQuery": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20
+          }
+        },
+        "description": "Offset paging for tables that need page numbers and totals. `limit` defaults to 20 and is capped at 100."
+      },
+      "CursorPaginationQuery": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "description": "Cursor paging for append-heavy lists. The cursor is opaque and comes from the previous page's `meta.cursor`."
+      },
+      "Currency": {
+        "type": "string",
+        "enum": [
+          "BDT"
+        ],
+        "description": "ISO-4217 code. Launch scope is BDT only; unsupported codes are rejected by validation."
+      },
+      "Money": {
+        "type": "object",
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Amount in the currency's minor unit (BDT 125.50 → 12550). A safe integer; never a float and never a decimal string.",
+            "example": 12550
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          }
+        },
+        "required": [
+          "amount_minor",
+          "currency"
+        ],
+        "additionalProperties": false,
+        "description": "Money value. Minor units and the currency code are stored together so no amount is currency-less."
+      },
+      "CurrencyDefinition": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "exponent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4,
+            "description": "Minor-unit exponent (BDT: 2).",
+            "example": 2
+          },
+          "name": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "exponent",
+          "name",
+          "symbol"
+        ],
+        "description": "Currency metadata: code, minor-unit exponent, name and symbol."
       }
     },
     "parameters": {}
@@ -265,7 +400,7 @@
           "Health"
         ],
         "summary": "Readiness probe",
-        "description": "Pings MongoDB. Returns 503 when the database is unreachable so load balancers stop routing traffic here.",
+        "description": "Ready only when startup completed, shutdown has not begun, the scheduler is started and MongoDB answers a ping on the existing connection. Returns 503 otherwise so load balancers stop routing traffic here. Optional subsystems are reported in `dependencies` (notifications stays `not_configured` until M2-T07) but do not block readiness.",
         "responses": {
           "200": {
             "description": "Ready to serve traffic",
@@ -306,6 +441,41 @@
                             "down"
                           ]
                         },
+                        "dependencies": {
+                          "type": "object",
+                          "properties": {
+                            "database": {
+                              "type": "string",
+                              "enum": [
+                                "up",
+                                "down"
+                              ]
+                            },
+                            "scheduler": {
+                              "type": "string",
+                              "enum": [
+                                "healthy",
+                                "degraded",
+                                "unavailable",
+                                "not_configured"
+                              ]
+                            },
+                            "notifications": {
+                              "type": "string",
+                              "enum": [
+                                "healthy",
+                                "degraded",
+                                "unavailable",
+                                "not_configured"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "database",
+                            "scheduler",
+                            "notifications"
+                          ]
+                        },
                         "uptimeSeconds": {
                           "type": "number"
                         },
@@ -319,6 +489,7 @@
                       "required": [
                         "status",
                         "database",
+                        "dependencies",
                         "uptimeSeconds",
                         "environment",
                         "version"
@@ -336,41 +507,11 @@
             }
           },
           "503": {
-            "description": "Database unreachable",
+            "description": "Database unreachable (SERVICE_UNAVAILABLE)",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "enum": [
-                        false
-                      ]
-                    },
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "requestId": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "code",
-                        "message"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "error"
-                  ]
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }
@@ -1467,7 +1608,7 @@
           "Staff auth"
         ],
         "summary": "Invite a staff member by email",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -1633,7 +1774,7 @@
           "Staff auth"
         ],
         "summary": "Resend a pending invitation (invalidates the previous link)",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -2246,7 +2387,7 @@
           "Staff management"
         ],
         "summary": "List staff members",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -2395,7 +2536,7 @@
           "Staff management"
         ],
         "summary": "Read-only role to permission matrix",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -2549,7 +2690,7 @@
           "Staff management"
         ],
         "summary": "Change a member's role (ends their sessions)",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -2758,7 +2899,7 @@
           "Staff management"
         ],
         "summary": "Suspend a member (ends their sessions at once)",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -2944,7 +3085,7 @@
           "Staff management"
         ],
         "summary": "Reset a member's two-factor setup (they enrol again at next sign-in)",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -3130,7 +3271,7 @@
           "Staff management"
         ],
         "summary": "Reactivate a suspended member",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -3316,7 +3457,7 @@
           "Staff management"
         ],
         "summary": "List live staff sessions",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -3446,7 +3587,7 @@
           "Audit log"
         ],
         "summary": "Read audit events, newest first (admin only)",
-        "description": "Requires the `audit` permission (admin only).",
+        "description": "Requires the `audit` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -3749,7 +3890,7 @@
           "Staff management"
         ],
         "summary": "End another session",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -3812,6 +3953,1566 @@
           },
           "409": {
             "description": "Conflicts with the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/overview": {
+      "get": {
+        "tags": [
+          "Overview"
+        ],
+        "summary": "Overview dashboard skeleton (analyst/admin variants and period filter)",
+        "description": "Requires the `review` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "default": 30
+            },
+            "required": false,
+            "name": "period",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Viewer, selected period and explicitly pending KPI and section placeholders; no business KPI is fabricated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "viewer": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": [
+                                "admin",
+                                "analyst",
+                                "finance",
+                                "support"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "role"
+                          ]
+                        },
+                        "period": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "enum": [
+                                7
+                              ]
+                            },
+                            {
+                              "type": "number",
+                              "enum": [
+                                30
+                              ]
+                            },
+                            {
+                              "type": "number",
+                              "enum": [
+                                90
+                              ]
+                            }
+                          ]
+                        },
+                        "variant": {
+                          "type": "string",
+                          "enum": [
+                            "admin",
+                            "analyst"
+                          ]
+                        },
+                        "generatedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "metrics": {
+                          "type": "object",
+                          "properties": {
+                            "revenue": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    },
+                                    "value": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "value"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            },
+                            "releasedToAgencies": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    },
+                                    "value": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "value"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            },
+                            "activeProjects": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    },
+                                    "value": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "value"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            },
+                            "clientMoneyHeld": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    },
+                                    "value": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "value"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            },
+                            "payoutsWaiting": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    },
+                                    "value": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "value"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            },
+                            "openReviews": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    },
+                                    "value": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "value"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            },
+                            "assignedToMe": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    },
+                                    "value": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "value"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            },
+                            "slaAtRisk": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    },
+                                    "value": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "value"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            },
+                            "consultationsToday": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    },
+                                    "value": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "value"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            },
+                            "agenciesToVet": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    },
+                                    "value": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "value"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            },
+                            "estimateAccuracy": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    },
+                                    "value": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "value"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "revenue",
+                            "releasedToAgencies",
+                            "activeProjects",
+                            "clientMoneyHeld",
+                            "payoutsWaiting",
+                            "openReviews",
+                            "assignedToMe",
+                            "slaAtRisk",
+                            "consultationsToday",
+                            "agenciesToVet",
+                            "estimateAccuracy"
+                          ]
+                        },
+                        "sections": {
+                          "type": "object",
+                          "properties": {
+                            "keyMetric": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "status"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            },
+                            "clientFunnel": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "status"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            },
+                            "agencyFunnel": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "status"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            },
+                            "targets": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "status"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            },
+                            "oldestReviews": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "status"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "keyMetric",
+                            "clientFunnel",
+                            "agencyFunnel",
+                            "targets",
+                            "oldestReviews"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "viewer",
+                        "period",
+                        "variant",
+                        "generatedAt",
+                        "metrics",
+                        "sections"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/settings": {
+      "get": {
+        "tags": [
+          "Platform settings"
+        ],
+        "summary": "Platform settings status (read-only; every section pending on its decision)",
+        "description": "Requires the `settings` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Viewer and per-section pending status naming the owning decision; no setting value is served or editable yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "viewer": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "role": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "role"
+                          ]
+                        },
+                        "generatedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "sections": {
+                          "type": "object",
+                          "properties": {
+                            "legal": {
+                              "type": "object",
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pending"
+                                  ]
+                                },
+                                "milestone": {
+                                  "type": "string"
+                                },
+                                "decision": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "status",
+                                "milestone",
+                                "decision",
+                                "reason"
+                              ]
+                            },
+                            "privacy": {
+                              "type": "object",
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pending"
+                                  ]
+                                },
+                                "milestone": {
+                                  "type": "string"
+                                },
+                                "decision": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "status",
+                                "milestone",
+                                "decision",
+                                "reason"
+                              ]
+                            },
+                            "templates": {
+                              "type": "object",
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pending"
+                                  ]
+                                },
+                                "milestone": {
+                                  "type": "string"
+                                },
+                                "decision": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "status",
+                                "milestone",
+                                "decision",
+                                "reason"
+                              ]
+                            },
+                            "fx": {
+                              "type": "object",
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pending"
+                                  ]
+                                },
+                                "milestone": {
+                                  "type": "string"
+                                },
+                                "decision": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "status",
+                                "milestone",
+                                "decision",
+                                "reason"
+                              ]
+                            },
+                            "tenants": {
+                              "type": "object",
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pending"
+                                  ]
+                                },
+                                "milestone": {
+                                  "type": "string"
+                                },
+                                "decision": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "status",
+                                "milestone",
+                                "decision",
+                                "reason"
+                              ]
+                            },
+                            "service": {
+                              "type": "object",
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pending"
+                                  ]
+                                },
+                                "milestone": {
+                                  "type": "string"
+                                },
+                                "decision": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "status",
+                                "milestone",
+                                "decision",
+                                "reason"
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "viewer",
+                        "generatedAt",
+                        "sections"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/notifications": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Caller's own staff notification feed",
+        "description": "Any signed-in staff member.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notifications addressed to the signed-in staff member only; empty and unavailable until the M2-T07 store exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "viewer": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "role": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "role"
+                          ]
+                        },
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "milestone": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "subtitle": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "read": {
+                                "type": "boolean"
+                              },
+                              "icon": {
+                                "type": "string",
+                                "enum": [
+                                  "clock",
+                                  "queue",
+                                  "flag",
+                                  "swap",
+                                  "mega",
+                                  "shield",
+                                  "card",
+                                  "log"
+                                ]
+                              },
+                              "tone": {
+                                "type": "string",
+                                "enum": [
+                                  "red",
+                                  "blue",
+                                  "amber",
+                                  "green",
+                                  "violet"
+                                ]
+                              },
+                              "href": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "subtitle",
+                              "at",
+                              "read",
+                              "icon",
+                              "tone",
+                              "href"
+                            ]
+                          }
+                        },
+                        "unreadCount": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "viewer",
+                        "available",
+                        "milestone",
+                        "reason",
+                        "items",
+                        "unreadCount"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/search": {
+      "get": {
+        "tags": [
+          "Global search"
+        ],
+        "summary": "Permission-scoped admin search over existing identity records",
+        "description": "Any signed-in staff member.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 80
+            },
+            "required": true,
+            "name": "q",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Staff and customer identity matches the caller is permitted to see; domain entity types are pending",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "viewer": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "role": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "role"
+                          ]
+                        },
+                        "query": {
+                          "type": "string"
+                        },
+                        "entries": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "staff",
+                                  "user"
+                                ]
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "subtitle": {
+                                "type": "string"
+                              },
+                              "href": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id",
+                              "title",
+                              "subtitle",
+                              "href"
+                            ]
+                          }
+                        },
+                        "pendingKinds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "viewer",
+                        "query",
+                        "entries",
+                        "pendingKinds"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
             "content": {
               "application/json": {
                 "schema": {

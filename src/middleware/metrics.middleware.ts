@@ -30,6 +30,15 @@ export class MetricsRegistry {
     public readonly jobRunsTotal: Counter<"job" | "status">;
     public readonly jobDuration: Histogram<"job">;
     public readonly jobLastSuccess: Gauge<"job">;
+    /** Retry attempts (beyond the first) per job — retry pressure signal. */
+    public readonly jobRetriesTotal: Counter<"job">;
+    /** Heartbeat/release lease losses per job — leader-election disturbance. */
+    public readonly jobLeaseLostTotal: Counter<"job">;
+    /**
+     * Authentication failures by audience and bounded reason. Labels are
+     * closed enums only — never email, user id, IP, session or token.
+     */
+    public readonly authFailuresTotal: Counter<"audience" | "reason">;
 
     private constructor() {
         this.registry.setDefaultLabels({ service: service_name });
@@ -77,6 +86,27 @@ export class MetricsRegistry {
             name: "job_last_success_timestamp_seconds",
             help: "Unix time of the last successful run of a background job.",
             labelNames: ["job"] as const,
+            registers: [this.registry],
+        });
+
+        this.jobRetriesTotal = new Counter({
+            name: "job_retries_total",
+            help: "Background job retry attempts beyond the first attempt, by job.",
+            labelNames: ["job"] as const,
+            registers: [this.registry],
+        });
+
+        this.jobLeaseLostTotal = new Counter({
+            name: "job_lease_lost_total",
+            help: "Background job lease losses detected by heartbeat renewal or release, by job.",
+            labelNames: ["job"] as const,
+            registers: [this.registry],
+        });
+
+        this.authFailuresTotal = new Counter({
+            name: "auth_failures_total",
+            help: "Authentication/authorization failures by audience and bounded reason. No identities or credentials are labelled.",
+            labelNames: ["audience", "reason"] as const,
             registers: [this.registry],
         });
 

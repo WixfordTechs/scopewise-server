@@ -132,7 +132,7 @@ describe("Mailer with SMTP configuration", () => {
             mailer.send({ to: "user@example.test", subject: "Hello", text: "Hi" }),
         ).rejects.toMatchObject({
             code: errors.ErrorCode.SERVICE_UNAVAILABLE,
-            message: "Email delivery failed",
+            message: "Email submission failed",
         });
     });
 

@@ -1,4 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
+import { MetricsRegistry } from "@middleware/metrics.middleware.js";
 import { RequestContextStore } from "@middleware/request-context.middleware.js";
 import { UnauthorizedError } from "@shared/errors/app.error.js";
 import {
@@ -15,13 +16,23 @@ export const authenticateUser =
     (sessions: UserSessionService = userSessionService): RequestHandler =>
     async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
         const token = bearerToken(req);
-        if (!token) return next(new UnauthorizedError("Authentication required"));
+        if (!token) {
+            MetricsRegistry.get().authFailuresTotal.inc({
+                audience: "user",
+                reason: "missing_token",
+            });
+            return next(new UnauthorizedError("Authentication required"));
+        }
 
         try {
             req.customer = await sessions.authenticate(token);
             RequestContextStore.setUserId(req.customer.id);
             next();
         } catch (err) {
+            MetricsRegistry.get().authFailuresTotal.inc({
+                audience: "user",
+                reason: "invalid_token",
+            });
             next(err);
         }
     };

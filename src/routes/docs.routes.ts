@@ -4,6 +4,7 @@ import { env } from "@config/env.js";
 import { service_name } from "@shared/identity.js";
 import { registerUserAuthPaths } from "@modules/user-auth/user-auth.openapi.js";
 import { registerStaffAuthPaths } from "@modules/staff-auth/staff-auth.openapi.js";
+import { registerMoneySchemas } from "@shared/money/money.openapi.js";
 import {
     OpenApiDocument,
     registerHealthPaths,
@@ -26,6 +27,7 @@ export const buildOpenApiDocument = (): OpenApiDocumentObject => {
     registerHealthPaths(doc);
     registerStaffAuthPaths(doc);
     registerUserAuthPaths(doc);
+    registerMoneySchemas(doc);
 
     cached = doc.toJson({
         title: `${service_name} API`,

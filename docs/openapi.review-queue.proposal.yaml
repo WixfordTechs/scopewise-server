@@ -6,6 +6,9 @@ info:
     PROPOSED CONTRACT — NOT IMPLEMENTED. No path in this document is mounted on scopewise-server. States, permissions,
     fields, validation and examples require Product, Backend and Security approval. See docs/backend-contract-review-queue.md,
     docs/review-queue-business-decisions.md and docs/authentication-and-rbac-proposal.md.
+    SUPERSEDED BY APPROVED M1 CONVENTIONS (2026-12-13) — this file was written before N-DATA-01a/b/d/e, X-FIN-04 and the
+    approved BFF-only security model. It must not be implemented or promoted to docs/openapi.json. Required amendments and
+    unresolved decisions are listed in docs/backend-contract-review-queue.md §14.
 servers:
   - url: /
     description: Proposal only; paths include /api/v1.
