@@ -8,6 +8,7 @@ import {
 } from "@modules/staff-auth/constants/staff-auth.constants.js";
 import { audit_categories, audit_events } from "@shared/audit/audit.events.js";
 import { auditQuerySchema } from "@modules/staff-auth/validations/staff-audit.validation.js";
+import { overviewQuerySchema, overviewResponseSchema } from "@modules/overview/overview.schemas.js";
 import {
     loginSchema,
     twoFactorCodeSchema,
@@ -35,7 +36,7 @@ export interface StaffEndpoint {
     readonly method: "get" | "post" | "patch" | "delete";
     /** Relative to `/api/v1/staff`, OpenAPI style (`{param}`). */
     readonly path: string;
-    readonly tag: "Staff auth" | "Staff management" | "Audit log";
+    readonly tag: "Staff auth" | "Staff management" | "Audit log" | "Overview";
     readonly summary: string;
     readonly access: EndpointAccess;
     readonly body?: z.ZodType;
@@ -388,5 +389,20 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         access: need("staff"),
         success: { status: 204, description: "Session ended" },
         errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "get",
+        path: "/overview",
+        tag: "Overview",
+        summary: "Overview dashboard skeleton (analyst/admin variants and period filter)",
+        access: need("review"),
+        query: overviewQuerySchema,
+        success: {
+            status: 200,
+            description:
+                "Viewer, selected period and explicitly pending KPI and section placeholders; no business KPI is fabricated",
+            data: overviewResponseSchema,
+        },
+        errors: [400, 401, 403, 503],
     },
 ];

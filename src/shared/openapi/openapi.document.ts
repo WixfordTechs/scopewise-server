@@ -192,6 +192,11 @@ export class OpenApiDocument {
                         "Customer sign-up, email verification, sign-in, Google, password reset, sessions",
                 },
                 { name: "Audit log", description: "Append-only record of staff security events" },
+                {
+                    name: "Overview",
+                    description:
+                        "Admin overview dashboard skeleton: viewer, period and explicitly pending KPIs",
+                },
             ],
         });
     }
