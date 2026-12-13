@@ -259,6 +259,61 @@
           }
         },
         "description": "Cursor paging for append-heavy lists. The cursor is opaque and comes from the previous page's `meta.cursor`."
+      },
+      "Currency": {
+        "type": "string",
+        "enum": [
+          "BDT"
+        ],
+        "description": "ISO-4217 code. Launch scope is BDT only; unsupported codes are rejected by validation."
+      },
+      "Money": {
+        "type": "object",
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Amount in the currency's minor unit (BDT 125.50 → 12550). A safe integer; never a float and never a decimal string.",
+            "example": 12550
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          }
+        },
+        "required": [
+          "amount_minor",
+          "currency"
+        ],
+        "additionalProperties": false,
+        "description": "Money value. Minor units and the currency code are stored together so no amount is currency-less."
+      },
+      "CurrencyDefinition": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "exponent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4,
+            "description": "Minor-unit exponent (BDT: 2).",
+            "example": 2
+          },
+          "name": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "exponent",
+          "name",
+          "symbol"
+        ],
+        "description": "Currency metadata: code, minor-unit exponent, name and symbol."
       }
     },
     "parameters": {}
