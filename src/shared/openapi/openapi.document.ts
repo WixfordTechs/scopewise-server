@@ -197,6 +197,20 @@ export class OpenApiDocument {
                     description:
                         "Admin overview dashboard skeleton: viewer, period and explicitly pending KPIs",
                 },
+                {
+                    name: "Platform settings",
+                    description:
+                        "Read-only settings status: every section is pending on its owning decision",
+                },
+                {
+                    name: "Notifications",
+                    description: "Session-scoped staff notification feed (own records only)",
+                },
+                {
+                    name: "Global search",
+                    description:
+                        "Permission-scoped admin search over existing identity collections",
+                },
             ],
         });
     }

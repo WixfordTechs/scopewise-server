@@ -10,6 +10,9 @@ import { staffRepository } from "@modules/staff-auth/repositories/staff.reposito
 import { createStaffAuthRouter } from "@modules/staff-auth/routes/staff-auth.routes.js";
 import { createStaffManagementRouter } from "@modules/staff-auth/routes/staff-management.routes.js";
 import { createOverviewRouter } from "@modules/overview/routes/overview.routes.js";
+import { createSettingsRouter } from "@modules/settings/routes/settings.routes.js";
+import { createNotificationsRouter } from "@modules/notifications/routes/notifications.routes.js";
+import { createSearchRouter } from "@modules/search/routes/search.routes.js";
 import { hashPassword } from "@shared/security/password.service.js";
 import { staff_endpoints, type StaffEndpoint } from "@modules/staff-auth/staff-auth.endpoints.js";
 import {
@@ -98,6 +101,9 @@ describe("endpoint inventory", () => {
             ...collect(createStaffAuthRouter(), "/auth"),
             ...collect(createStaffManagementRouter(), ""),
             ...collect(createOverviewRouter(), ""),
+            ...collect(createSettingsRouter(), ""),
+            ...collect(createNotificationsRouter(), ""),
+            ...collect(createSearchRouter(), ""),
         ].sort();
         const documented = staff_endpoints
             .map((e) => `${e.method.toUpperCase()} ${e.path.replace(/\{(\w+)\}/g, ":$1")}`)
