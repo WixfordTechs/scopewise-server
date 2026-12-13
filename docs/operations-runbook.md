@@ -46,11 +46,11 @@ Connection lifecycle (`src/config/db.ts`): `connectDb()` at boot only
 
 Failure symptoms and signals:
 
-| Symptom                              | Signal                                                              | Safe action                                                                                                                                        | Recovery evidence                                                                                    |
-| ------------------------------------ | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Readiness 503, `database: "down"`    | `dependencies.database=down`; readiness ping timeouts in logs       | Check MongoDB reachability/logs first; do **not** restart blindly — the driver retries internally (`retryWrites`/`retryReads`, server selection)   | Probe returns `database: "up"` again on the same process (verified in `health-readiness.db.test.ts`) |
-| Boot exits with topology/index error | fatal log at startup                                                | Run the deploy step (`pnpm indexes:sync` as deploy user); confirm replica set                                                                      | Clean boot to "Server started", then readiness 200                                                   |
-| Transaction errors in logs           | `code` in error logs (`VERSION_CONFLICT`, `PRECONDITION_FAILED`, …) | Read the failing operation's audit trail; transactions roll back atomically (verified in `transaction.db.test.ts`) — no partial writes to clean up | A subsequent valid transaction succeeds                                                              |
+| Symptom                              | Signal                                                                                                                                                                                                                                              | Safe action                                                                                                                                        | Recovery evidence                                                                                    |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Readiness 503, `database: "down"`    | `dependencies.database=down` in the probe response; a `readiness ping failed` warning in logs **only** when the connection was established but the ping threw — a disconnected database degrades readiness silently (by design, no per-probe noise) | Check MongoDB reachability/logs first; do **not** restart blindly — the driver retries internally (`retryWrites`/`retryReads`, server selection)   | Probe returns `database: "up"` again on the same process (verified in `health-readiness.db.test.ts`) |
+| Boot exits with topology/index error | fatal log at startup                                                                                                                                                                                                                                | Run the deploy step (`pnpm indexes:sync` as deploy user); confirm replica set                                                                      | Clean boot to "Server started", then readiness 200                                                   |
+| Transaction errors in logs           | `code` in error logs (`VERSION_CONFLICT`, `PRECONDITION_FAILED`, …)                                                                                                                                                                                 | Read the failing operation's audit trail; transactions roll back atomically (verified in `transaction.db.test.ts`) — no partial writes to clean up | A subsequent valid transaction succeeds                                                              |
 
 Known limitations: readiness ping uses the existing pool connection (no
 dedicated health connection — by design); a half-open socket is detected by
@@ -139,8 +139,10 @@ the standard envelope.
   existing connection recovers and readiness flips back automatically.
 - **Evidence:** readiness returns `database: up`, `status: ok` without a
   restart (test-verified).
-- **Escalation:** if the DB is up but ping times out, treat as pool/socket
-  exhaustion — capture logs, then restart is the last resort.
+- **Escalation:** if the connection is established but ping fails
+  (`readiness ping failed` warnings in logs), treat as pool/socket
+  exhaustion — capture logs, then restart is the last resort. A merely
+  disconnected database produces no such warning (degraded readiness only).
 
 ### R2. Job failing every tick
 

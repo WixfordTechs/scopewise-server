@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import mongoose from "mongoose";
 import { GetHealthStatusQuery } from "@modules/health/queries/get-health-status.query.js";
 import { jobScheduler } from "@shared/jobs/job.scheduler.js";
+import { logger } from "@utils/logger.js";
+
+const pingState = vi.hoisted(() => ({
+    readyState: 0,
+    pingShouldFail: false,
+}));
 
 vi.mock("mongoose", async (importOriginal) => {
     const actual = await importOriginal<typeof import("mongoose")>();
@@ -9,10 +16,16 @@ vi.mock("mongoose", async (importOriginal) => {
         default: {
             ...(actual as { default: object }).default,
             connection: {
-                readyState: 0,
+                get readyState() {
+                    return pingState.readyState;
+                },
                 db: {
                     admin: () => ({
-                        command: vi.fn(async () => ({ ok: 1 })),
+                        command: vi.fn(async () => {
+                            if (pingState.pingShouldFail)
+                                throw new Error("ping boom secret-detail");
+                            return { ok: 1 };
+                        }),
                     }),
                 },
             },
@@ -51,5 +64,59 @@ describe("GetHealthStatusQuery", () => {
         expect(jobScheduler.isStarted()).toBe(false);
         expect(jobScheduler.registeredCount()).toBe(jobScheduler.registeredCount());
         void connectionModule;
+    });
+
+    it("logs a warning when connected but the ping fails, and still reports down", async () => {
+        pingState.readyState = mongoose.ConnectionStates.connected;
+        pingState.pingShouldFail = true;
+        const warn = vi.spyOn(logger, "warn");
+
+        try {
+            const status = await GetHealthStatusQuery.execute();
+
+            expect(status.database).toBe("down");
+            expect(status.status).toBe("degraded");
+            expect(warn).toHaveBeenCalledTimes(1);
+            expect(warn).toHaveBeenCalledWith(
+                expect.objectContaining({ err: expect.any(Error) }),
+                "readiness ping failed",
+            );
+            // Error detail stays in logs only — never in the probe response.
+            expect(JSON.stringify(status)).not.toContain("secret-detail");
+        } finally {
+            pingState.readyState = 0;
+            pingState.pingShouldFail = false;
+        }
+    });
+
+    it("does not warn when disconnected (already represented by degraded readiness)", async () => {
+        pingState.readyState = 0;
+        pingState.pingShouldFail = true;
+        const warn = vi.spyOn(logger, "warn");
+
+        try {
+            const status = await GetHealthStatusQuery.execute();
+
+            expect(status.database).toBe("down");
+            expect(warn).not.toHaveBeenCalled();
+        } finally {
+            pingState.pingShouldFail = false;
+        }
+    });
+
+    it("reports up without warning when connected and ping succeeds", async () => {
+        pingState.readyState = mongoose.ConnectionStates.connected;
+        pingState.pingShouldFail = false;
+        const warn = vi.spyOn(logger, "warn");
+
+        try {
+            const status = await GetHealthStatusQuery.execute();
+
+            expect(status.database).toBe("up");
+            expect(status.dependencies.database).toBe("up");
+            expect(warn).not.toHaveBeenCalled();
+        } finally {
+            pingState.readyState = 0;
+        }
     });
 });

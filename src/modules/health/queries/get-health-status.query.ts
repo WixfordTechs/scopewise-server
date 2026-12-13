@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { env } from "@config/env.js";
 import { jobScheduler } from "@shared/jobs/job.scheduler.js";
 import { isShuttingDown, isStartupComplete } from "@shared/lifecycle.js";
+import { logger } from "@utils/logger.js";
 
 /** Dependency status vocabulary shared by every probe surface. */
 export type DependencyStatus = "healthy" | "degraded" | "unavailable" | "not_configured";
@@ -82,7 +83,12 @@ export class GetHealthStatusQuery {
                 ?.admin()
                 .command({ ping: 1 }, { timeoutMS: ping_database_timeout_ms });
             return "up";
-        } catch {
+        } catch (err) {
+            // Connected but ping failed: observable degradation, logged once
+            // per probe. A disconnected readyState returns above without
+            // noise — that state is already the degraded readiness result,
+            // and probing during an outage must not flood the logs.
+            logger.warn({ err }, "readiness ping failed");
             return "down";
         }
     }
