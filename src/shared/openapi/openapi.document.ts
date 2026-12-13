@@ -58,12 +58,6 @@ export class OpenApiDocument {
     private static buildShared(): OpenApiDocument {
         const doc = new OpenApiDocument();
 
-        doc.registry.registerComponent("securitySchemes", "bearerAuth", {
-            type: "http",
-            scheme: "bearer",
-            bearerFormat: "JWT",
-        });
-
         doc.registry.register(
             "FieldError",
             z.object({

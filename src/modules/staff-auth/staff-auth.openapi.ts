@@ -1,5 +1,11 @@
 import { z } from "zod";
 import type { OpenApiDocument } from "@shared/openapi/openapi.document.js";
+import {
+    role_permissions,
+    staff_roles,
+    type StaffPermission,
+    type StaffRole,
+} from "@modules/staff-auth/constants/staff-auth.constants.js";
 import { staff_endpoints, type StaffEndpoint } from "@modules/staff-auth/staff-auth.endpoints.js";
 
 const error_descriptions = {
@@ -21,14 +27,20 @@ const pathParams = (path: string): z.ZodObject | undefined => {
         : z.object(Object.fromEntries(names.map((name) => [name, z.string()])));
 };
 
+// Roles come from the SA-16 matrix, never from a hand-written description.
+const rolesHolding = (permission: StaffPermission): readonly StaffRole[] =>
+    staff_roles.filter((role) => role_permissions[role].includes(permission));
+
 const accessNote = (endpoint: StaffEndpoint): string => {
     switch (endpoint.access.kind) {
         case "public":
             return "No session needed; BFF key required.";
         case "session":
             return "Any signed-in staff member.";
-        case "permission":
-            return `Requires the \`${endpoint.access.permission}\` permission (admin only).`;
+        case "permission": {
+            const roles = rolesHolding(endpoint.access.permission).join(", ");
+            return `Requires the \`${endpoint.access.permission}\` permission (roles: ${roles}). Returns 403 when the signed-in role lacks it.`;
+        }
     }
 };
 

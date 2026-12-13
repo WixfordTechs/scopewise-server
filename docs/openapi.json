@@ -38,11 +38,6 @@
   ],
   "components": {
     "securitySchemes": {
-      "bearerAuth": {
-        "type": "http",
-        "scheme": "bearer",
-        "bearerFormat": "JWT"
-      },
       "staffBffKey": {
         "type": "apiKey",
         "in": "header",
@@ -1559,7 +1554,7 @@
           "Staff auth"
         ],
         "summary": "Invite a staff member by email",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -1725,7 +1720,7 @@
           "Staff auth"
         ],
         "summary": "Resend a pending invitation (invalidates the previous link)",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -2338,7 +2333,7 @@
           "Staff management"
         ],
         "summary": "List staff members",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -2487,7 +2482,7 @@
           "Staff management"
         ],
         "summary": "Read-only role to permission matrix",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -2641,7 +2636,7 @@
           "Staff management"
         ],
         "summary": "Change a member's role (ends their sessions)",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -2850,7 +2845,7 @@
           "Staff management"
         ],
         "summary": "Suspend a member (ends their sessions at once)",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -3036,7 +3031,7 @@
           "Staff management"
         ],
         "summary": "Reset a member's two-factor setup (they enrol again at next sign-in)",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -3222,7 +3217,7 @@
           "Staff management"
         ],
         "summary": "Reactivate a suspended member",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -3408,7 +3403,7 @@
           "Staff management"
         ],
         "summary": "List live staff sessions",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -3538,7 +3533,7 @@
           "Audit log"
         ],
         "summary": "Read audit events, newest first (admin only)",
-        "description": "Requires the `audit` permission (admin only).",
+        "description": "Requires the `audit` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
@@ -3841,7 +3836,7 @@
           "Staff management"
         ],
         "summary": "End another session",
-        "description": "Requires the `staff` permission (admin only).",
+        "description": "Requires the `staff` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
