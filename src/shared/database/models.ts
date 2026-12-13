@@ -14,5 +14,7 @@ import "@modules/user-auth/models/user-token.model.js";
 import "@modules/user-auth/models/user-verification-code.model.js";
 import "@modules/user-auth/models/user.model.js";
 import "@shared/audit/audit.model.js";
+import "@shared/idempotency/idempotency.model.js";
 import "@shared/jobs/job-lease.model.js";
+import "@shared/outbox/outbox.model.js";
 import "@shared/rate-limit/rate-limit.model.js";
