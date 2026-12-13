@@ -349,7 +349,7 @@ Same shape as a client Project + Scope + Estimate, but with no marketplace listi
 | ReconciliationRun              | `NOT IMPLEMENTED` | — (prototype shows a client-money equation in copy only)                                                   | `modules/reconciliation` (M14)    | N-FIN-04                 |
 | Wallet (projection)            | `PROPOSED`        | web Payments page: three stats                                                                             | `modules/ledger` read model (M14) | N-FIN-01                 |
 
-**Hard constraints already decided elsewhere and needed by any FIN schema:** all amounts computed server-side from versioned config; integer minor units + ISO-4217 (**X-FIN-04 still OPEN**); append-only ledger; state change + ledger + audit + idempotency in one transaction (SA-24 pattern); `Idempotency-Key` on money commands (**N-DATA-01c still OPEN**). No money schema should be written before those four are settled.
+**Hard constraints already decided elsewhere and needed by any FIN schema:** all amounts computed server-side from versioned config; integer minor units + ISO-4217 (**X-FIN-04 decided 2026-12-13**, launch scope BDT only; see [ADR 0002](./adr/0002-money-representation.md)); append-only ledger; state change + ledger + audit + idempotency in one transaction (SA-24 pattern); `Idempotency-Key` on money commands (**N-DATA-01c deferred to M2-T05**). The representation is settled; rounding, sign, ledger-direction and FX policy are still deferred, so no money endpoint may be written before those are approved.
 
 ---
 
