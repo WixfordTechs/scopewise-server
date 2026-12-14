@@ -170,16 +170,16 @@ Entities counted as one row per stored record type (a parent and its child recor
 
 ## 4. Platform foundations (`src/shared/**`, `src/modules/media`, `src/modules/notifications`)
 
-| Entity                                                  | Status                  | Collection     | Producer                  | Consumer                                       | Decisions                |
-| ------------------------------------------------------- | ----------------------- | -------------- | ------------------------- | ---------------------------------------------- | ------------------------ |
-| AuditEvent                                              | `IMPLEMENTED`           | `audit_events` | every mutation service    | `GET /staff/audit`, admin audit page           | SA-21…SA-24, AUDIT-01…09 |
-| JobLease                                                | `IMPLEMENTED`           | `job_leases`   | job scheduler             | media sweep, invite-expiry sweep, deletion job | M2-T06, ADR 0001         |
-| RateLimit                                               | `IMPLEMENTED`           | `rate_limits`  | per-route limiter factory | auth/OTP/token routes                          | M2-T11                   |
-| Media                                                   | `PARTIALLY IMPLEMENTED` | `media`        | `MediaService.upload`     | none (no route)                                | X-FILE-01/02 OPEN        |
-| DeviceToken                                             | `PARTIALLY IMPLEMENTED` | `devicetokens` | `DeviceService`           | none (no route)                                | X-NOT-01 OPEN            |
-| IdempotencyRecord                                       | `NOT IMPLEMENTED`       | —              | —                         | —                                              | N-DATA-01c, RQ-09        |
-| Notification / Preferences / Outbox                     | `NOT IMPLEMENTED`       | —              | —                         | admin & web bells (mock/local)                 | X-NOT-01                 |
-| PlatformSetting (legal, templates, FX, calendar, flags) | `PROPOSED`              | —              | —                         | admin `features/settings` (mock)               | X-POL-01, N-FIN-03       |
+| Entity                                                  | Status                  | Collection                             | Producer                                | Consumer                                       | Decisions                                                  |
+| ------------------------------------------------------- | ----------------------- | -------------------------------------- | --------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------- |
+| AuditEvent                                              | `IMPLEMENTED`           | `audit_events`                         | every mutation service                  | `GET /staff/audit`, admin audit page           | SA-21…SA-24, AUDIT-01…09                                   |
+| JobLease                                                | `IMPLEMENTED`           | `job_leases`                           | job scheduler                           | media sweep, invite-expiry sweep, deletion job | M2-T06, ADR 0001                                           |
+| RateLimit                                               | `IMPLEMENTED`           | `rate_limits`                          | per-route limiter factory               | auth/OTP/token routes                          | M2-T11                                                     |
+| Media                                                   | `PARTIALLY IMPLEMENTED` | `media`                                | `MediaService.upload`                   | none (no route)                                | X-FILE-01/02 OPEN                                          |
+| DeviceToken                                             | `PARTIALLY IMPLEMENTED` | `devicetokens`                         | `DeviceService`                         | none (no route)                                | X-NOT-01 OPEN                                              |
+| IdempotencyRecord                                       | `PARTIALLY IMPLEMENTED` | `idempotency_records`                  | idempotency service + opt-in middleware | none (no route)                                | N-DATA-01c, RQ-09                                          |
+| Outbox / StaffNotification                              | `PARTIALLY IMPLEMENTED` | `outbox_events`, `staff_notifications` | lifecycle mail producers                | mail handlers; admin bell (read-only feed)     | X-NOT-01 OPEN (no customer in-app store; UA-21 email only) |
+| PlatformSetting (legal, templates, FX, calendar, flags) | `PROPOSED`              | —                                      | —                                       | admin `features/settings` (mock)               | X-POL-01, N-FIN-03                                         |
 
 ### E-INF-01 · AuditEvent
 
@@ -192,7 +192,7 @@ Entities counted as one row per stored record type (a parent and its child recor
 - **Frontend:** admin `features/audit-log` (live, staff + customer tabs).
 - **States:** none (immutable). Retention: at least 1 year, no automatic deletion (SA-23).
 - **Missing:** no export (not approved), no customer-facing history view, no per-domain event families yet (only `staff.*` and `user.*` exist).
-- **Open decisions:** AUDIT-02 (actor identity) and AUDIT-03 (target snapshot) still `PROPOSED`; new domain events must be added to `audit_event_metadata` before use.
+- **Open decisions:** AUDIT-02 (actor identity) is covered by SA-22 and DS-05 (approved G1-02, 2026-12-14); AUDIT-03 (target snapshot) is still `PROPOSED`; new domain events must be added to `audit_event_metadata` before use.
 
 ### E-INF-02 · JobLease
 
@@ -400,7 +400,7 @@ Any table above marked `PROPOSED` or `NOT IMPLEMENTED` therefore has zero persis
 3. **Audit coverage is identity-only.** `audit_event_metadata` defines 36 events, all `staff.*` or `user.*`. Product domains will need their own event families added before their mutations exist (AUDIT-01 requires it, and `AuditService` rejects an unlisted event).
 4. **`devicetokens` breaks the snake_case collection convention** used everywhere else (`audit_events`, `staff_sessions`, …). Renaming later means a migration; decide before M12 writes real rows.
 5. **`media.url` stores a public Cloudinary URL.** For NDAs, agreements and scope packs this conflicts with `X-FILE-02` (confidential storage). Flagged again in the schema proposals.
-6. **Idempotency, outbox and notification stores do not exist**, while SA-24 already requires transaction + audit atomicity and FIN requires idempotency. Two money-adjacent flows are therefore designed-on-paper only.
+6. **Idempotency and notification stores are infrastructure only.** `idempotency_records`, `outbox_events` and `staff_notifications` exist, but no route uses idempotency and no business event produces a notification; N-DATA-01c, X-NOT-01 and RQ-09 are still open. SA-24 already requires state + audit + idempotency in one transaction, so the idempotency store must be completed atomically with the business write before any money-adjacent route adopts it.
 7. **The estimate engine exists twice conceptually** (web now, server in M9) and the prototype's Review Request duplicates its numbers as `items`/`estimate` snapshots. RQ-06 (estimate ownership) must decide which one is authoritative before either is stored.
 8. **No entity has a `version` field** for optimistic concurrency (RQ-08 is `PROPOSED`). Adding it later to a populated collection is a data migration, so the decision should land before M5.
 9. **`deletionScheduledAt` is the only retention field**; `N-FILE-01` (file/document retention) has no field anywhere.
