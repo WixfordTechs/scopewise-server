@@ -1,7 +1,7 @@
 # ScopeWise — Contract-Testing Strategy (M1-T08)
 
 > **Task:** M1-T08 · **Status:** strategy only, produced 2026-12-13 · **No framework is implemented by this document.**
-> **Decision basis:** N-DATA-01a (ids), N-DATA-01b (pagination, option B), N-DATA-01d (error codes), N-DATA-01e (OpenAPI security), X-FIN-04 (money, BDT-only launch), AUTH-15 (BFF-only ingress), AUTH-03 (opaque sessions), SA-16 (role → permission matrix), AUDIT-08 (audit read access) — all **APPROVED**; N-DATA-01c (idempotency) is **DEFERRED** to M2-T05 and must not be asserted anywhere.
+> **Decision basis:** N-DATA-01a (ids), N-DATA-01b (pagination, option B), N-DATA-01d (error codes), N-DATA-01e (OpenAPI security), X-FIN-04 (money, BDT-only launch), AUTH-15 (BFF-only ingress), AUTH-03 (opaque sessions), SA-16 (role → permission matrix), AUDIT-08 (audit read access) — all **APPROVED**; N-DATA-01c (idempotency) route scope is **DEFERRED** to M2-T05: no operation may be documented as idempotent yet. The two idempotency error codes are already registered (M2-T05 infrastructure).
 > **Repository:** `scopewise-server` at `eabf0d2`. Every statement about the current implementation below was read from the code at that commit, not from an earlier report.
 
 ---
@@ -113,7 +113,7 @@ Built on the approved registry (`src/shared/errors/error.codes.ts`), never on a 
 | Documented statuses are real         | a test must trigger each documented non-2xx status at least once per route family                                                                                                                       | **future** (per-operation matrix)              |
 | No undocumented status               | any observed status absent from the operation’s `responses` fails, except the allow-list in §10                                                                                                         | **future**                                     |
 | No incorrectly documented status     | a documented status that is never reachable for that operation must be removed from the spec                                                                                                            | **future**                                     |
-| Deferred codes are absent            | `IDEMPOTENCY_KEY_REUSED`/`IDEMPOTENCY_KEY_REQUIRED` must not appear (N-DATA-01c deferred)                                                                                                               | asserted today                                 |
+| Idempotency codes registered, unused | `IDEMPOTENCY_KEY_REUSED`/`_REQUIRED` are in the registry; no operation may cite them (N-DATA-01c)                                                                                                       | registry asserted; no-use **future**           |
 
 Rule: a test failure here is reported as **contract drift**, not as a test bug, unless the code change that caused it is itself unapproved.
 
