@@ -89,6 +89,13 @@ export type FileValidation =
  * Unknown content and extension/content mismatches are rejected — an
  * executable renamed to `.png` must not reach storage.
  */
+/** True when the name has a real suffix after a dot (`.env` and `notes` do not). */
+const hasExtension = (filename: string | undefined): boolean => {
+    if (!filename) return false;
+    const dot = filename.lastIndexOf(".");
+    return dot > 0 && dot < filename.length - 1;
+};
+
 export const validateFileBytes = (bytes: Buffer, filename: string | undefined): FileValidation => {
     const kind = sniffKind(bytes);
     if (kind === "unknown") {
@@ -99,6 +106,16 @@ export const validateFileBytes = (bytes: Buffer, filename: string | undefined): 
         return {
             ok: false,
             reason: "The file content does not match its extension. Rename or re-export the file.",
+        };
+    }
+    // A suffix outside the allowlist is rejected instead of being treated as
+    // "unknown, so allow": `.exe`/`.html`/`.svg` payloads would otherwise be
+    // stored whenever their bytes happened to sniff as a supported format.
+    // Nameless files still pass on content alone.
+    if (declared === undefined && hasExtension(filename)) {
+        return {
+            ok: false,
+            reason: "The file extension is not supported. Use PNG, JPEG, GIF, WebP, PDF, ZIP, DOCX, XLSX, PPTX or TXT.",
         };
     }
     return { ok: true, kind };

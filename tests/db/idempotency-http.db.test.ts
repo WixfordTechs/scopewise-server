@@ -12,6 +12,7 @@ import { connectIsolatedDb } from "./helpers.js";
 let cleanup: () => Promise<void>;
 let app: Express;
 let handlerCalls = 0;
+let flakyCalls = 0;
 
 const staff = (id: string, permissions: readonly StaffPermission[]): AuthenticatedStaff =>
     ({
@@ -65,6 +66,20 @@ beforeAll(async () => {
             });
         },
     );
+    // A success path that never calls res.json (204) must still be recorded
+    // as completed, or a retry would repeat an operation that succeeded.
+    app.delete("/widgets/:id", idempotency("widget.delete"), (_req: Request, res: Response) => {
+        handlerCalls += 1;
+        res.status(204).end();
+    });
+
+    // Fails once, then succeeds: the same key must be retryable after failure.
+    app.post("/flaky", idempotency("flaky.create"), (_req: Request, res: Response) => {
+        flakyCalls += 1;
+        if (flakyCalls === 1) throw new Error("transient failure");
+        res.status(201).json({ success: true, data: { attempt: flakyCalls } });
+    });
+
     app.use(ErrorMiddleware.handle());
 });
 
@@ -153,6 +168,47 @@ describe("idempotency middleware over HTTP (M2-T05 infra)", () => {
         expect(again.status).toBe(201);
         expect(again.headers["idempotent-replayed"]).toBeUndefined();
         expect(handlerCalls).toBeGreaterThanOrEqual(1);
+    });
+
+    it("records a non-JSON success and replays it without re-executing", async () => {
+        handlerCalls = 0;
+        const remove = (key: string) =>
+            request(app)
+                .delete("/widgets/w-1")
+                .set("Idempotency-Key", key)
+                .set("x-test-actor", "a1:staff");
+
+        const first = await remove("delete-1");
+        expect(first.status).toBe(204);
+        expect(first.headers["idempotent-replayed"]).toBeUndefined();
+
+        const second = await remove("delete-1");
+        expect(second.status).toBe(204);
+        expect(second.headers["idempotent-replayed"]).toBe("true");
+        expect(handlerCalls).toBe(1);
+    });
+
+    it("lets a failed request retry with the same key instead of returning 409", async () => {
+        flakyCalls = 0;
+        const attempt = () =>
+            request(app)
+                .post("/flaky")
+                .set("Idempotency-Key", "flaky-1")
+                .set("x-test-actor", "a1:staff")
+                .send({ name: "retry-me" });
+
+        const failed = await attempt();
+        expect(failed.status).toBe(500);
+
+        const retried = await attempt();
+        expect(retried.status).toBe(201);
+        expect(flakyCalls).toBe(2);
+
+        const replayed = await attempt();
+        expect(replayed.status).toBe(201);
+        expect(replayed.headers["idempotent-replayed"]).toBe("true");
+        // Replay did not execute the handler again.
+        expect(flakyCalls).toBe(2);
     });
 
     it("never replays Set-Cookie or credential headers", async () => {

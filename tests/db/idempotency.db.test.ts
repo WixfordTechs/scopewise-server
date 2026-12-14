@@ -108,6 +108,143 @@ describe("idempotency infrastructure (M2-T05, semantics pending approval)", () =
         expect(stored?.status).toBe("processing");
     });
 
+    it("fingerprints an absent body deterministically", () => {
+        const a = fingerprintPayload(undefined);
+        expect(a).toMatch(/^[a-f0-9]{64}$/);
+        expect(fingerprintPayload(undefined)).toBe(a);
+        expect(fingerprintPayload({})).toMatch(/^[a-f0-9]{64}$/);
+        expect(fingerprintPayload({})).not.toBe(a);
+    });
+
+    it("lets a failed key retry with the same payload, but not with a different one", async () => {
+        const s = scope("failed-retry");
+        const first = await idempotencyService.claim(s, { name: "f" });
+        expect(first.kind).toBe("claimed");
+        if (first.kind !== "claimed") return;
+        await idempotencyService.fail(first.recordId, first.claimId);
+
+        // Same payload: the retry takes the failed record over.
+        const retry = await idempotencyService.claim(s, { name: "f" });
+        expect(retry.kind).toBe("claimed");
+        if (retry.kind !== "claimed") return;
+        expect(retry.claimId).not.toBe(first.claimId);
+
+        await idempotencyService.complete(
+            retry.recordId,
+            { status: 200, body: "ok" },
+            retry.claimId,
+        );
+        expect(await idempotencyService.claim(s, { name: "f" })).toEqual({
+            kind: "replay",
+            status: 200,
+            body: "ok",
+        });
+
+        // A different payload after a failure is key reuse, not a retry.
+        const other = scope("failed-other-payload");
+        const otherFirst = await idempotencyService.claim(other, { name: "a" });
+        if (otherFirst.kind !== "claimed") throw new Error("expected a claim");
+        await idempotencyService.fail(otherFirst.recordId, otherFirst.claimId);
+        expect((await idempotencyService.claim(other, { name: "b" })).kind).toBe(
+            "payload_mismatch",
+        );
+    });
+
+    it("takes over a failed record atomically under concurrency", async () => {
+        const s = scope("failed-concurrent");
+        const first = await idempotencyService.claim(s, { name: "c" });
+        if (first.kind !== "claimed") throw new Error("expected a claim");
+        await idempotencyService.fail(first.recordId, first.claimId);
+
+        const claims = await Promise.all(
+            Array.from({ length: 5 }, () => idempotencyService.claim(s, { name: "c" })),
+        );
+        expect(claims.filter((c) => c.kind === "claimed")).toHaveLength(1);
+        for (const claim of claims) {
+            expect(["claimed", "in_progress"]).toContain(claim.kind);
+        }
+    });
+
+    it("clears the stored response when an expired record is replaced", async () => {
+        const s = scope("expired-response");
+        const first = await idempotencyService.claim(s, { name: "x" }, { retentionMs: 1_000 });
+        if (first.kind !== "claimed") throw new Error("expected a claim");
+        await idempotencyService.complete(
+            first.recordId,
+            { status: 201, body: JSON.stringify({ secret: "old-response" }) },
+            first.claimId,
+        );
+
+        // Force expiry without waiting for the TTL monitor.
+        await IdempotencyModel.updateOne(
+            { _id: first.recordId },
+            { $set: { expiresAt: new Date(Date.now() - 1_000) } },
+        ).exec();
+
+        const reused = await idempotencyService.claim(s, { name: "x" });
+        expect(reused.kind).toBe("claimed");
+
+        // The previous response must not outlive its retention window.
+        const stored = await idempotencyService.find(s);
+        expect(stored?.status).toBe("processing");
+        expect(stored?.responseStatus).toBeUndefined();
+        expect(stored?.responseBody).toBeUndefined();
+    });
+
+    it("rejects completion from a claim whose record was taken over", async () => {
+        const s = scope("stale-claim");
+        const first = await idempotencyService.claim(s, { name: "s" });
+        if (first.kind !== "claimed") throw new Error("expected a claim");
+
+        await IdempotencyModel.updateOne(
+            { _id: first.recordId },
+            { $set: { expiresAt: new Date(Date.now() - 1_000) } },
+        ).exec();
+
+        const second = await idempotencyService.claim(s, { name: "s" });
+        expect(second.kind).toBe("claimed");
+        if (second.kind !== "claimed") return;
+        expect(second.recordId).toBe(first.recordId);
+
+        // The stale claimant cannot write the newer claimant's outcome.
+        const stale = await idempotencyService.complete(
+            first.recordId,
+            { status: 200, body: JSON.stringify({ stale: true }) },
+            first.claimId,
+        );
+        expect(stale).toBe(false);
+        const stored = await idempotencyService.find(s);
+        expect(stored?.status).toBe("processing");
+        expect(stored?.responseBody).toBeUndefined();
+
+        // The current claimant completes normally.
+        expect(
+            await idempotencyService.complete(
+                second.recordId,
+                { status: 200, body: JSON.stringify({ fresh: true }) },
+                second.claimId,
+            ),
+        ).toBe(true);
+        expect(await idempotencyService.claim(s, { name: "s" })).toEqual({
+            kind: "replay",
+            status: 200,
+            body: JSON.stringify({ fresh: true }),
+        });
+    });
+
+    it("does not re-complete an already completed record", async () => {
+        const s = scope("complete-twice");
+        const first = await idempotencyService.claim(s, { name: "d" });
+        if (first.kind !== "claimed") throw new Error("expected a claim");
+        expect(
+            await idempotencyService.complete(first.recordId, { status: 200 }, first.claimId),
+        ).toBe(true);
+        expect(
+            await idempotencyService.complete(first.recordId, { status: 500 }, first.claimId),
+        ).toBe(false);
+        expect((await idempotencyService.find(s))?.responseStatus).toBe(200);
+    });
+
     it("claimInTransaction commits business write + record together, rolls back both on error", async () => {
         const s = scope("tx-1");
         const service = new IdempotencyService();
