@@ -4,6 +4,7 @@ import { logger } from "@utils/logger.js";
 import { mailer, type Mailer } from "@utils/mailer.js";
 import type { OutboxDoc } from "@shared/outbox/outbox.model.js";
 import { outboxHandlers } from "@shared/outbox/outbox.service.js";
+import { mail_event_types } from "@modules/notifications/mail-event-types.js";
 import { seal, unseal } from "@shared/security/secret-box.js";
 import { hashToken } from "@shared/security/token.service.js";
 import {
@@ -60,19 +61,7 @@ import {
  * staff in-app triggers, staff account-erased email (no prior trigger),
  * and any preference-gated notice. Push handlers stay disabled.
  */
-export const mail_event_types = {
-    userVerificationCode: "user.verification_code.requested",
-    userAlreadyRegistered: "user.already_registered_notice",
-    userGoogleActivated: "user.google_activated",
-    userPasswordReset: "user.password_reset.requested",
-    userDataExport: "user.data_export.requested",
-    userDeletionScheduled: "user.deletion_scheduled",
-    userAccountErased: "user.account_erased_notice",
-    staffInvite: "staff.invite.requested",
-    staffPasswordReset: "staff.password_reset.requested",
-} as const;
-
-export type MailEventType = (typeof mail_event_types)[keyof typeof mail_event_types];
+export { mail_event_types, type MailEventType } from "@modules/notifications/mail-event-types.js";
 
 /** Injected mail boundary for tests; production is the pooled Mailer. */
 export interface MailHandlerDeps {
