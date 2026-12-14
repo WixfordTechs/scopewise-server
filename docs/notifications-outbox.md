@@ -103,11 +103,41 @@ callback (driver retries would duplicate external effects).
 ### Email semantics (M2-T08 evidence)
 
 `Mailer.send()` returns `MailSubmission { accepted: true }` = SMTP 250
-submission acceptance only. It is **not** mailbox delivery and proves
-nothing about bounces. Handlers throw on submission failure/non-
-acceptance/disablement; the worker retries; **Mailer has no retry loop**.
-Hard-bounce/provider-webhook handling stays deferred until a provider
-and webhook requirements are approved.
+submission acceptance **for at least one recipient** only. It is **not**
+mailbox delivery and proves nothing about bounces. Handlers throw on
+submission failure/non-acceptance/disablement; the worker retries;
+**Mailer has no retry loop** (the outbox owns retry/backoff/ceiling).
+
+Failure classification — three distinct outcomes on the existing error
+contract (`ServiceUnavailableError`, code `SERVICE_UNAVAILABLE`):
+
+| Outcome                                 | Message                                               | Persisted effect                                                          |
+| --------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------- |
+| Transport not configured                | `Email submission is not configured`                  | handler throws → row stays `pending` (attempt counted), never `delivered` |
+| Submission failed (connect/auth/socket) | `Email submission failed` (original error as `cause`) | retry per outbox backoff                                                  |
+| Provider rejected every recipient       | `Email submission rejected by provider`               | retry; **not** a success                                                  |
+
+A per-recipient rejection is the important case: nodemailer _resolves_
+when the server accepts the message for zero recipients (e.g. `550` on
+the only address). That is now detected from `info.accepted` /
+`info.rejected` and throws, so the outbox cannot record a delivery for
+something that was never queued. A partial rejection (≥1 accepted)
+still counts as accepted, matching SMTP semantics.
+
+Logging and privacy: delivery records carry the provider `messageId` and
+recipient **counts** only — never the address, subject/body, one-time
+code, reset/export token, sealed payload or SMTP settings. The boot-time
+`verify()` remains non-blocking (a slow or broken mail host cannot delay
+readiness); a configured-but-unreachable transport logs
+`smtp connection could not be verified` while the app keeps serving and
+every send fails honestly as above.
+
+Configuration: the SMTP group is optional and all-or-nothing; boot
+rejects a partial group and rejects `SMTP_PORT=465` with
+`SMTP_SECURE=false` (plaintext against an implicit-TLS port).
+
+Hard-bounce/provider-webhook handling stays deferred until a provider and
+webhook requirements are approved (§4).
 
 ## 3. Staff in-app feed
 
@@ -185,8 +215,19 @@ nextAttemptAt=now` (no automated replay UI exists — do not invent one
   tests. Remaining for DONE: X-NOT-01 channel/preference/retention
   policy, staff trigger policy, staff read-state approval, push channel
   approval, bounce/provider decisions. Do not mark T07 DONE on this work.
-- **M2-T08 — dependency evidence.** Mail handlers submit through the
-  existing `Mailer` abstraction with honest submission semantics
-  (`accepted` ≠ delivered); failures surface to the worker, never a
-  second retry loop; no credentials/secrets in logs/payloads. Provider
-  bounce integration remains deferred (see §4).
+- **M2-T08 — IN PROGRESS.** Done and tested (provider-independent):
+  honest submission semantics including **full-recipient-rejection =
+  failure** (no false `delivered`), distinct unconfigured/failed/rejected
+  classification on the existing error contract, non-blocking boot
+  verification, recipient-free delivery logs, SMTP group + port/TLS
+  coherence validation, sealed-secret and expired/consumed-credential
+  refusal, and delivery state that cannot be overwritten by a worker that
+  lost its claim. Evidence: `mailer.test.ts`, `mail-handlers.test.ts`,
+  `staff-mail.test.ts`, `env-schema.test.ts`,
+  `outbox-delivery.db.test.ts` (unconfigured transport, submission
+  failure, rejected-recipient retry, log privacy, no false delivery).
+  **Remaining for DONE:** provider selection/approval, provider-side
+  bounce & complaint webhooks with signature verification and event
+  semantics, suppression policy. No real external delivery has been
+  performed: all transports in tests are deterministic fakes, so none of
+  this evidence proves mailbox delivery.

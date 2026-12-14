@@ -394,6 +394,36 @@ requires an approved procedure (`notifications-outbox.md` §5), and is
 6. Only then restore traffic to the instance. Nothing in this checklist
    mutates data.
 
+### R11. Email delivery failing
+
+- **Signals:** `outbox_deliveries_total{type=~"user\\.|staff\\.",outcome="retry"}`
+  rising (or `dead_letter`), growing `pnpm outbox:status` backlog for mail
+  types, and one of these log lines:
+  - `smtp is not configured — outgoing email is disabled` (boot),
+  - `smtp connection could not be verified` (boot, configured but unreachable),
+  - `email submission failed` (send attempt failed),
+  - `email submission rejected by provider` (provider refused every recipient).
+- **Distinguish the three cases before acting:**
+
+  | Case                | Evidence                                                                          | Action                                                                                                   |
+  | ------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+  | Not configured      | boot warning; sends never attempted                                               | set the SMTP group (all three values) and restart. Email is optional; the app is healthy without it.     |
+  | Configured, failing | `smtp connection could not be verified` / `email submission failed` with an `err` | fix connectivity or the provider-side auth/config; the outbox retries with backoff.                      |
+  | Recipients rejected | `email submission rejected by provider` (message id + rejected count only)        | investigate the address/provider policy. The event stays retryable; it is **not** recorded as delivered. |
+
+- **Read-only checks:** `pnpm outbox:status` (backlog/dead letters by type),
+  the metrics listed above, and the logs. Recipient addresses, codes and
+  tokens are never logged; do not add them while debugging.
+- **Do not** call the mailer by hand, replay events or write to
+  `outbox_events`. Requeueing a dead letter is a separate **mutating**
+  operation (`notifications-outbox.md` §5) and remains an approved-procedure
+  action, not a command in this repository.
+- **Bounce handling is not implemented.** `accepted` only means the provider
+  queued the message; there is no webhook/DSN consumer, so a mailbox bounce
+  is invisible here. Do not claim delivery from the log line, and do not
+  improvise provider webhooks — the provider decision is still OPEN
+  (`notifications-outbox.md` §4).
+
 ## 8. Backup and disaster recovery — pending approval
 
 **Not implemented.** Backup configuration, restore drills, RPO/RTO and DR
