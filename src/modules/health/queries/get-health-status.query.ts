@@ -13,10 +13,12 @@ export interface HealthDependencies {
     /** Mandatory after startup (bootstrap order starts it before listening). */
     readonly scheduler: DependencyStatus;
     /**
-     * Notification/outbox (M2-T07, X-NOT-01 OPEN): the subsystem does not
-     * exist yet, so it is honestly `not_configured` — never healthy, and
-     * never a reason to mark the whole instance unready, because it is an
-     * optional subsystem the current workload does not depend on.
+     * Notification/outbox (M2-T07): `healthy` once the outbox worker job
+     * is registered with the scheduler (approved mail handlers active);
+     * `not_configured` before registration. Never blocks readiness —
+     * email delivery is an optional subsystem the current workload does
+     * not depend on. Channel/retention policy beyond approved lifecycle
+     * mail stays X-NOT-01 OPEN.
      */
     readonly notifications: DependencyStatus;
 }
@@ -54,13 +56,18 @@ export class GetHealthStatusQuery {
             database === "up" &&
             scheduler === "healthy";
 
+        const notifications: DependencyStatus =
+            scheduler === "healthy" && jobScheduler.hasJob("outbox-delivery")
+                ? "healthy"
+                : "not_configured";
+
         return {
             status: ready ? "ok" : "degraded",
             database,
             dependencies: {
                 database,
                 scheduler,
-                notifications: "not_configured",
+                notifications,
             },
             uptimeSeconds: Math.round(process.uptime()),
             environment: env.NODE_ENV,

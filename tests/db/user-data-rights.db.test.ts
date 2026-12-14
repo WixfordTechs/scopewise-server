@@ -13,7 +13,9 @@ import { userDataService, shortenIp } from "@modules/user-auth/services/user-dat
 import { userSessionService } from "@modules/user-auth/services/user-session.service.js";
 import { deletion_grace_ms } from "@modules/user-auth/constants/user-auth.constants.js";
 import { googleToken, jwksResponse } from "../helpers/google.js";
+import { OutboxModel } from "@shared/outbox/outbox.model.js";
 import { connectIsolatedDb } from "./helpers.js";
+import { driveOutbox, waitForOutboxMail } from "./outbox-drive.js";
 
 interface Sent {
     to: string;
@@ -28,7 +30,11 @@ vi.mock("@utils/mailer.js", () => ({
         isConfigured: () => true,
         send: (message: Sent) => {
             mail.sent.push(message);
-            return Promise.resolve({});
+            return Promise.resolve({
+                accepted: true,
+                messageId: "test-message",
+                response: "250 ok",
+            });
         },
         verify: () => Promise.resolve(true),
         close: () => Promise.resolve(),
@@ -52,6 +58,7 @@ beforeAll(async () => {
         UserSessionModel.init(),
         UserTokenModel.init(),
         UserVerificationCodeModel.init(),
+        OutboxModel.init(),
     ]);
     vi.stubGlobal(
         "fetch",
@@ -98,7 +105,8 @@ const api = (method: "get" | "post" | "delete", path: string, token: string, bod
         .send(body ?? {});
 
 const profile = async (token: string) => (await api("get", "/profile", token)).body.data;
-const linkToken = (to: string): string => {
+const linkToken = async (to: string): Promise<string> => {
+    await driveOutbox();
     const text = mail.sent.filter((m) => m.to === to).at(-1)?.text ?? "";
     return /token=([\w-]{20,})/.exec(text)?.[1] ?? "";
 };
@@ -125,11 +133,9 @@ describe("account deletion", () => {
         const again = await api("post", "/account/deletion", token, { password });
         expect(again.body.data.scheduledFor).toBe(first.body.data.scheduledFor);
 
-        await vi.waitFor(() => {
-            expect(mail.sent.some((m) => m.to === user.email && /deleted/i.test(m.subject))).toBe(
-                true,
-            );
-        });
+        await waitForOutboxMail(() =>
+            mail.sent.some((m) => m.to === user.email && /deleted/i.test(m.subject)),
+        );
         const events = await AuditEventModel.find({
             event: "user.deletion_requested",
             actorId: user._id,
@@ -219,9 +225,9 @@ describe("erasure", () => {
         expect(erased).toHaveLength(1);
         expect(JSON.stringify(erased)).not.toContain(email);
 
-        await vi.waitFor(() => {
-            expect(mail.sent.some((m) => m.to === email && /deleted/i.test(m.subject))).toBe(true);
-        });
+        await waitForOutboxMail(() =>
+            mail.sent.some((m) => m.to === email && /deleted/i.test(m.subject)),
+        );
         expect((await api("get", "/profile", token)).status).toBe(401);
         expect(
             (await request(app).post(`${base}/login`).set(bff()).send({ email, password })).status,
@@ -256,10 +262,8 @@ describe("data export", () => {
         });
 
         expect((await api("post", "/account/export", token)).status).toBe(202);
-        await vi.waitFor(() => {
-            expect(linkToken(user.email)).not.toBe("");
-        });
-        const link = linkToken(user.email);
+        await waitForOutboxMail(() => mail.sent.some((m) => m.to === user.email));
+        const link = await linkToken(user.email);
 
         const res = await api("post", "/account/export/download", token, { token: link });
         expect(res.status).toBe(200);
@@ -297,10 +301,8 @@ describe("data export", () => {
         const owner = await makeUser();
         const stranger = await makeUser();
         await api("post", "/account/export", owner.token);
-        await vi.waitFor(() => {
-            expect(linkToken(owner.user.email)).not.toBe("");
-        });
-        const link = linkToken(owner.user.email);
+        await waitForOutboxMail(() => mail.sent.some((m) => m.to === owner.user.email));
+        const link = await linkToken(owner.user.email);
 
         expect(
             (await api("post", "/account/export/download", stranger.token, { token: link })).status,
@@ -323,9 +325,7 @@ describe("data export", () => {
         const { user, token } = await makeUser();
         await api("post", "/account/export", token);
         await api("post", "/account/export", token);
-        await vi.waitFor(() => {
-            expect(mail.sent.filter((m) => m.to === user.email)).toHaveLength(1);
-        });
+        await waitForOutboxMail(() => mail.sent.filter((m) => m.to === user.email).length === 1);
     });
 });
 

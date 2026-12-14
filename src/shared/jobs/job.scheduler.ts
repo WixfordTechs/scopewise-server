@@ -55,6 +55,11 @@ export class JobScheduler {
         return this.jobs.size;
     }
 
+    /** Whether a named job is registered (health probes only; no job list is exposed). */
+    public hasJob(name: string): boolean {
+        return this.jobs.has(name);
+    }
+
     public start(): void {
         if (this.started) return;
         this.started = true;

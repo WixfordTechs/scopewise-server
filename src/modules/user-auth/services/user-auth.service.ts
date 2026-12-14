@@ -31,6 +31,12 @@ import {
     type UserMailService,
 } from "@modules/user-auth/services/user-mail.service.js";
 import {
+    defaultMailHandlerDeps,
+    mail_event_types,
+    sealMailSecret,
+} from "@modules/notifications/mail-handlers.js";
+import { outboxService, type OutboxService } from "@shared/outbox/outbox.service.js";
+import {
     userSessionService,
     type UserSessionService,
 } from "@modules/user-auth/services/user-session.service.js";
@@ -80,6 +86,7 @@ export class UserAuthService {
         private readonly mail: UserMailService = userMailService,
         private readonly throttle: LoginThrottleService = userLoginThrottle,
         private readonly audit: AuditService = auditService,
+        private readonly outbox: OutboxService = outboxService,
     ) {}
 
     /**
@@ -91,13 +98,32 @@ export class UserAuthService {
         const existing = await this.users.findByEmail(input.email);
 
         if (existing && existing.status !== "pending") {
-            await this.mail.sendAlreadyRegistered({ to: existing.email, name: existing.name });
+            try {
+                await this.outbox.enqueue({
+                    aggregateType: "user",
+                    aggregateId: existing._id.toString(),
+                    type: mail_event_types.userAlreadyRegistered,
+                    payload: { userId: existing._id.toString() },
+                    dedupeKey: `user:${existing._id.toString()}:already-registered:${existing.updatedAt.toISOString()}`,
+                });
+            } catch (err) {
+                if (!isDuplicateKey(err)) {
+                    logger.warn(
+                        { err },
+                        "already-registered outbox enqueue failed; falling back to direct mail",
+                    );
+                    await this.mail.sendAlreadyRegistered({
+                        to: existing.email,
+                        name: existing.name,
+                    });
+                }
+            }
             return;
         }
 
         try {
             const now = new Date();
-            const { user, code } = await withTransaction(async (session) => {
+            await withTransaction(async (session) => {
                 const fields = {
                     name: input.name,
                     passwordHash,
@@ -131,11 +157,27 @@ export class UserAuthService {
                     },
                     { session },
                 );
-                return { user, code: await this.verification.issue(user._id, now, { session }) };
+                const issuedCode = await this.verification.issue(user._id, now, { session });
+                if (issuedCode) {
+                    await this.outbox.enqueue(
+                        {
+                            aggregateType: "user",
+                            aggregateId: user._id.toString(),
+                            type: mail_event_types.userVerificationCode,
+                            payload: {
+                                userId: user._id.toString(),
+                                sealedCode: sealMailSecret(
+                                    issuedCode,
+                                    defaultMailHandlerDeps().sealingKey,
+                                ),
+                            },
+                            dedupeKey: `user:${user._id.toString()}:verification:${now.toISOString()}`,
+                        },
+                        { session },
+                    );
+                }
+                return { user: user._id.toString(), code: issuedCode };
             });
-
-            if (code)
-                await this.mail.sendVerificationCode({ to: user.email, name: user.name, code });
         } catch (err) {
             if (isDuplicateKey(err)) return;
             throw err;
@@ -148,7 +190,27 @@ export class UserAuthService {
         if (user?.status !== "pending") return;
 
         const code = await this.verification.issue(user._id);
-        if (code) await this.mail.sendVerificationCode({ to: user.email, name: user.name, code });
+        if (!code) return;
+        try {
+            await this.outbox.enqueue({
+                aggregateType: "user",
+                aggregateId: user._id.toString(),
+                type: mail_event_types.userVerificationCode,
+                payload: {
+                    userId: user._id.toString(),
+                    sealedCode: sealMailSecret(code, defaultMailHandlerDeps().sealingKey),
+                },
+                dedupeKey: `user:${user._id.toString()}:verification:${new Date().toISOString()}`,
+            });
+        } catch (err) {
+            if (!isDuplicateKey(err)) {
+                logger.warn(
+                    { err },
+                    "verification outbox enqueue failed; falling back to direct mail",
+                );
+                await this.mail.sendVerificationCode({ to: user.email, name: user.name, code });
+            }
+        }
     }
 
     public async verifyEmail(

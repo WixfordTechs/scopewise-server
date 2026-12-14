@@ -39,6 +39,10 @@ export class MetricsRegistry {
      * closed enums only — never email, user id, IP, session or token.
      */
     public readonly authFailuresTotal: Counter<"audience" | "reason">;
+    /** Outbox deliveries by event type and outcome. Type is a closed registry; no payload/recipient labels. */
+    public readonly outboxDeliveriesTotal: Counter<"type" | "outcome">;
+    /** Pending outbox backlog gauge, refreshed by the worker each tick. */
+    public readonly outboxPending: Gauge<"type">;
 
     private constructor() {
         this.registry.setDefaultLabels({ service: service_name });
@@ -107,6 +111,20 @@ export class MetricsRegistry {
             name: "auth_failures_total",
             help: "Authentication/authorization failures by audience and bounded reason. No identities or credentials are labelled.",
             labelNames: ["audience", "reason"] as const,
+            registers: [this.registry],
+        });
+
+        this.outboxDeliveriesTotal = new Counter({
+            name: "outbox_deliveries_total",
+            help: "Outbox delivery attempts by registered event type and outcome (delivered|retry|dead_letter|no_handler). No payloads, recipients or secrets are labelled.",
+            labelNames: ["type", "outcome"] as const,
+            registers: [this.registry],
+        });
+
+        this.outboxPending = new Gauge({
+            name: "outbox_pending",
+            help: "Pending outbox rows by registered event type (worker-refreshed gauge).",
+            labelNames: ["type"] as const,
             registers: [this.registry],
         });
 

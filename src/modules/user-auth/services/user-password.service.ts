@@ -10,7 +10,6 @@ import {
 import type { LoginThrottleService } from "@shared/security/login-throttle.service.js";
 import { hashPassword, verifyPassword } from "@shared/security/password.service.js";
 import { hashToken, issueToken } from "@shared/security/token.service.js";
-import { logger } from "@utils/logger.js";
 import {
     password_reset_cooldown_ms,
     password_reset_ttl_ms,
@@ -29,6 +28,12 @@ import {
     type UserMailService,
 } from "@modules/user-auth/services/user-mail.service.js";
 import {
+    defaultMailHandlerDeps,
+    mail_event_types,
+    sealMailSecret,
+} from "@modules/notifications/mail-handlers.js";
+import { outboxService, type OutboxService } from "@shared/outbox/outbox.service.js";
+import {
     userSessionService,
     type UserSessionService,
 } from "@modules/user-auth/services/user-session.service.js";
@@ -45,6 +50,7 @@ export class UserPasswordService {
         private readonly mail: UserMailService = userMailService,
         private readonly throttle: LoginThrottleService = userLoginThrottle,
         private readonly audit: AuditService = auditService,
+        private readonly outbox: OutboxService = outboxService,
     ) {}
 
     /**
@@ -80,11 +86,20 @@ export class UserPasswordService {
                 },
                 { session },
             );
+            await this.outbox.enqueue(
+                {
+                    aggregateType: "user",
+                    aggregateId: user._id.toString(),
+                    type: mail_event_types.userPasswordReset,
+                    payload: {
+                        userId: user._id.toString(),
+                        sealedToken: sealMailSecret(token, defaultMailHandlerDeps().sealingKey),
+                    },
+                    dedupeKey: `user:${user._id.toString()}:password-reset:${now.toISOString()}`,
+                },
+                { session },
+            );
         });
-
-        void this.mail
-            .sendPasswordReset({ to: user.email, name: user.name, token })
-            .catch((err: unknown) => logger.error({ err }, "password reset email failed"));
     }
 
     public async reset(input: {

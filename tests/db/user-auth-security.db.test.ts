@@ -15,7 +15,9 @@ import {
     signup_ip_max_requests,
     verify_ip_max_requests,
 } from "@modules/user-auth/constants/user-auth.constants.js";
+import { OutboxModel } from "@shared/outbox/outbox.model.js";
 import { connectIsolatedDb } from "./helpers.js";
+import { driveOutbox, waitForOutboxMail } from "./outbox-drive.js";
 
 interface Sent {
     to: string;
@@ -30,7 +32,11 @@ vi.mock("@utils/mailer.js", () => ({
         isConfigured: () => true,
         send: (message: Sent) => {
             mail.sent.push(message);
-            return Promise.resolve({});
+            return Promise.resolve({
+                accepted: true,
+                messageId: "test-message",
+                response: "250 ok",
+            });
         },
         verify: () => Promise.resolve(true),
         close: () => Promise.resolve(),
@@ -55,6 +61,7 @@ beforeAll(async () => {
         UserTokenModel.init(),
         UserLoginAttemptModel.init(),
         UserVerificationCodeModel.init(),
+        OutboxModel.init(),
     ]);
     const { AppFactory } = await import("@app");
     app = AppFactory.create({ rateLimit: false });
@@ -75,7 +82,8 @@ const newEmail = () => `security${++emailCounter}@example.com`;
 const post = (path: string, body: object, headers: Record<string, string> = bff()) =>
     request(app).post(`${base}${path}`).set(headers).send(body);
 
-const lastCode = (to: string): string => {
+const lastCode = async (to: string): Promise<string> => {
+    await driveOutbox();
     const message = [...mail.sent].reverse().find((m) => m.to === to);
     const code = /\b(\d{6})\b/.exec(message?.text ?? "")?.[1];
     if (!code) throw new Error(`no code sent to ${to}`);
@@ -91,7 +99,7 @@ const verified = async () => {
         role: "client",
         acceptTerms: true,
     });
-    const res = await post("/verify-email", { email, code: lastCode(email) });
+    const res = await post("/verify-email", { email, code: await lastCode(email) });
     return { email, token: res.body.data.token as string };
 };
 
@@ -214,6 +222,7 @@ describe("session fixation and replay", () => {
     it("never stores a session token, code or reset token in plain text", async () => {
         const { email, token } = await verified();
         await post("/password/forgot", { email });
+        await driveOutbox();
         const resetLink = mail.sent.find((m) => m.to === email && /reset/i.test(m.subject))?.text;
         const resetToken = /token=([\w-]{20,})/.exec(resetLink ?? "")?.[1];
 
@@ -230,6 +239,7 @@ describe("session fixation and replay", () => {
     it("spends a reset link once and ends every session when it is used", async () => {
         const { email, token } = await verified();
         await post("/password/forgot", { email });
+        await driveOutbox();
         const link = mail.sent.find((m) => m.to === email && /reset/i.test(m.subject))?.text ?? "";
         const resetToken = /token=([\w-]{20,})/.exec(link)?.[1] ?? "";
 

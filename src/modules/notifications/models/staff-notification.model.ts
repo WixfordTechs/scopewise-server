@@ -18,6 +18,8 @@ export interface StaffNotificationDoc {
     tone: "red" | "blue" | "amber" | "green" | "violet";
     href: string;
     readAt?: Date;
+    /** Outbox event that produced this row; unique when present (at-least-once guard). */
+    sourceEventId?: string;
     createdAt: Date;
 }
 
@@ -25,7 +27,7 @@ const staffNotificationSchema = new Schema<StaffNotificationDoc>(
     {
         recipientId: { type: Schema.Types.ObjectId, required: true, index: true },
         title: { type: String, required: true, trim: true, maxlength: 200 },
-        subtitle: { type: String, required: true, trim: true, maxlength: 500, default: "" },
+        subtitle: { type: String, trim: true, maxlength: 500, default: "" },
         icon: {
             type: String,
             enum: ["clock", "queue", "flag", "swap", "mega", "shield", "card", "log"],
@@ -38,6 +40,7 @@ const staffNotificationSchema = new Schema<StaffNotificationDoc>(
         },
         href: { type: String, required: true, trim: true, maxlength: 500 },
         readAt: Date,
+        sourceEventId: { type: String, trim: true, maxlength: 128 },
     },
     {
         collection: "staff_notifications",
@@ -48,6 +51,8 @@ const staffNotificationSchema = new Schema<StaffNotificationDoc>(
 
 // Newest first per recipient — the feed order.
 staffNotificationSchema.index({ recipientId: 1, createdAt: -1, _id: -1 });
+// One outbox event produces at most one staff notification (redelivery-safe).
+staffNotificationSchema.index({ sourceEventId: 1 }, { unique: true, sparse: true });
 
 export const StaffNotificationModel = model<StaffNotificationDoc>(
     "StaffNotification",

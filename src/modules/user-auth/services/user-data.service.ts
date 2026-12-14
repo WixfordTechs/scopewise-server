@@ -47,6 +47,12 @@ import {
     userMailService,
     type UserMailService,
 } from "@modules/user-auth/services/user-mail.service.js";
+import {
+    defaultMailHandlerDeps,
+    mail_event_types,
+    sealMailSecret,
+} from "@modules/notifications/mail-handlers.js";
+import { outboxService, type OutboxService } from "@shared/outbox/outbox.service.js";
 import type { AuthenticatedUser } from "@modules/user-auth/types/user-auth.types.js";
 
 export interface ReauthProof {
@@ -81,6 +87,7 @@ export class UserDataService {
         private readonly audit: AuditService = auditService,
         private readonly mail: UserMailService = userMailService,
         private readonly google: GoogleTokenVerifier = googleTokenVerifier,
+        private readonly outbox: OutboxService = outboxService,
     ) {}
 
     /** Needs the password, or a fresh Google sign-in for accounts without one. */
@@ -112,10 +119,20 @@ export class UserDataService {
                 },
                 { session },
             );
+            await this.outbox.enqueue(
+                {
+                    aggregateType: "user",
+                    aggregateId: user._id.toString(),
+                    type: mail_event_types.userDeletionScheduled,
+                    payload: {
+                        userId: user._id.toString(),
+                        scheduledFor: scheduledFor.toISOString(),
+                    },
+                    dedupeKey: `user:${user._id.toString()}:deletion-scheduled:${scheduledFor.toISOString()}`,
+                },
+                { session },
+            );
         });
-        void this.mail
-            .sendDeletionScheduled({ to: user.email, name: user.name, scheduledFor })
-            .catch((err: unknown) => logger.error({ err }, "deletion email failed"));
         return { scheduledFor };
     }
 
@@ -164,10 +181,20 @@ export class UserDataService {
                 },
                 { session },
             );
+            await this.outbox.enqueue(
+                {
+                    aggregateType: "user",
+                    aggregateId: user._id.toString(),
+                    type: mail_event_types.userDataExport,
+                    payload: {
+                        userId: user._id.toString(),
+                        sealedToken: sealMailSecret(token, defaultMailHandlerDeps().sealingKey),
+                    },
+                    dedupeKey: `user:${user._id.toString()}:data-export:${now.toISOString()}`,
+                },
+                { session },
+            );
         });
-        void this.mail
-            .sendDataExport({ to: user.email, name: user.name, token })
-            .catch((err: unknown) => logger.error({ err }, "data export email failed"));
     }
 
     /** The link works once, and only for the account it was sent to. */
@@ -251,10 +278,21 @@ export class UserDataService {
                 },
                 { session },
             );
+            // Erased notice: payload carries the pre-erasure snapshot needed
+            // to address the email (the user row is already anonymised, so
+            // the handler cannot re-read it). Enqueue stays inside the
+            // transaction; no external side effect runs in the callback.
+            await this.outbox.enqueue(
+                {
+                    aggregateType: "user",
+                    aggregateId: user._id.toString(),
+                    type: mail_event_types.userAccountErased,
+                    payload: { userId: user._id.toString(), to: email, name },
+                    dedupeKey: `user:${user._id.toString()}:account-erased:${now.toISOString()}`,
+                },
+                { session },
+            );
         });
-        void this.mail
-            .sendAccountErased({ to: email, name })
-            .catch((err: unknown) => logger.error({ err }, "account erased email failed"));
     }
 
     private async clearSchedule(

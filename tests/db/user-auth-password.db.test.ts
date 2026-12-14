@@ -11,7 +11,9 @@ import { UserTokenModel } from "@modules/user-auth/models/user-token.model.js";
 import { UserVerificationCodeModel } from "@modules/user-auth/models/user-verification-code.model.js";
 import { UserModel } from "@modules/user-auth/models/user.model.js";
 import { userRepository } from "@modules/user-auth/repositories/user.repository.js";
+import { OutboxModel } from "@shared/outbox/outbox.model.js";
 import { connectIsolatedDb } from "./helpers.js";
+import { driveOutbox, waitForOutboxMail } from "./outbox-drive.js";
 
 interface Sent {
     to: string;
@@ -26,7 +28,11 @@ vi.mock("@utils/mailer.js", () => ({
         isConfigured: () => true,
         send: (message: Sent) => {
             mail.sent.push(message);
-            return Promise.resolve({});
+            return Promise.resolve({
+                accepted: true,
+                messageId: "test-message",
+                response: "250 ok",
+            });
         },
         verify: () => Promise.resolve(true),
         close: () => Promise.resolve(),
@@ -51,6 +57,7 @@ beforeAll(async () => {
         UserTokenModel.init(),
         UserLoginAttemptModel.init(),
         UserVerificationCodeModel.init(),
+        OutboxModel.init(),
     ]);
     const { AppFactory } = await import("@app");
     app = AppFactory.create({ rateLimit: false });
@@ -96,7 +103,8 @@ const signIn = async (email: string, password = strong): Promise<string> => {
     return res.body.data.token as string;
 };
 
-const resetToken = (to: string): string => {
+const resetToken = async (to: string): Promise<string> => {
+    await driveOutbox();
     const message = [...mail.sent].reverse().find((m) => m.to === to);
     const token = /token=([\w-]+)/.exec(message?.text ?? "")?.[1];
     if (!token) throw new Error(`no reset link sent to ${to}`);
@@ -116,7 +124,7 @@ describe("forgot password", () => {
         const { email } = await activeUser();
         const known = await requestReset(email);
         const unknown = await requestReset(newEmail());
-        await vi.waitFor(() => expect(mail.sent).toHaveLength(1));
+        await waitForOutboxMail(() => mail.sent.length === 1);
 
         expect(known.status).toBe(202);
         expect(unknown.body).toEqual(known.body);
@@ -145,7 +153,7 @@ describe("forgot password", () => {
         const { email } = await activeUser();
         await requestReset(email);
         await requestReset(email);
-        await vi.waitFor(() => expect(mail.sent).toHaveLength(1));
+        await waitForOutboxMail(() => mail.sent.length === 1);
         expect(await UserTokenModel.countDocuments()).toBeGreaterThan(0);
     });
 });
@@ -155,8 +163,8 @@ describe("reset password", () => {
         const { email } = await activeUser();
         const oldToken = await signIn(email);
         await requestReset(email);
-        await vi.waitFor(() => expect(mail.sent.length).toBeGreaterThan(0));
-        const token = resetToken(email);
+        await waitForOutboxMail(() => mail.sent.length > 0);
+        const token = await resetToken(email);
 
         const done = await post("/password/reset", { token, password: fresh });
         expect(done.status).toBe(200);
@@ -170,8 +178,8 @@ describe("reset password", () => {
     it("stores only a hash of the link token", async () => {
         const { email } = await activeUser();
         await requestReset(email);
-        await vi.waitFor(() => expect(mail.sent.length).toBeGreaterThan(0));
-        const token = resetToken(email);
+        await waitForOutboxMail(() => mail.sent.length > 0);
+        const token = await resetToken(email);
         expect(await UserTokenModel.findOne({ tokenHash: token })).toBeNull();
         expect(await UserTokenModel.findOne({ tokenHash: hashToken(token) })).not.toBeNull();
     });
@@ -179,8 +187,8 @@ describe("reset password", () => {
     it("rejects weak passwords, unknown links and expired links", async () => {
         const { email, user } = await activeUser();
         await requestReset(email);
-        await vi.waitFor(() => expect(mail.sent.length).toBeGreaterThan(0));
-        const token = resetToken(email);
+        await waitForOutboxMail(() => mail.sent.length > 0);
+        const token = await resetToken(email);
 
         expect((await post("/password/reset", { token, password: "weak" })).status).toBe(400);
         expect(
@@ -198,8 +206,8 @@ describe("reset password", () => {
         expect((await post("/login", { email, password: strong })).status).toBe(401);
 
         await requestReset(email);
-        await vi.waitFor(() => expect(mail.sent.length).toBeGreaterThan(0));
-        await post("/password/reset", { token: resetToken(email), password: fresh });
+        await waitForOutboxMail(() => mail.sent.length > 0);
+        await post("/password/reset", { token: await resetToken(email), password: fresh });
         expect((await post("/login", { email, password: fresh })).status).toBe(200);
     });
 });
