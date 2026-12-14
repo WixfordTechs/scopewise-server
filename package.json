@@ -48,6 +48,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:db": "vitest run --config vitest.db.config.ts",
+    "test:db:spike": "vitest run --config vitest.db.spike.config.ts",
     "test:coverage": "vitest run --coverage",
     "typecheck:test": "tsc --noEmit -p tsconfig.test.json",
     "openapi:generate": "tsx scripts/generate-openapi.ts",
