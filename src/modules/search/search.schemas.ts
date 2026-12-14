@@ -9,11 +9,13 @@ import { z } from "zod";
  * yet (M5/M8/M9/M10 are blocked), so they are never searched and never
  * invented here.
  *
- * Visibility is decided before any result is built: the staff section needs
- * the `staff` or `settings` permission, the customer section needs the
- * `audit` permission (the only approved customer-data read surface, AUDIT-08).
- * A caller without a section's permission gets no section at all — not even
- * a count — so unauthorized metadata cannot leak through search.
+ * Visibility is decided before any result is built, by the section registry in
+ * `search.sections.ts`: today the staff section needs the `staff` or `settings`
+ * permission and the customer section needs `audit` (the only approved
+ * customer-data read surface, AUDIT-08). A caller without a section's permission
+ * gets no section at all — not even a count — so unauthorized metadata cannot leak
+ * through search. The registry makes `audience` mandatory per section, so a new
+ * entity type cannot be exposed by omission.
  */
 
 export const search_query_max_length = 80;
