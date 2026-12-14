@@ -27,7 +27,9 @@ stack traces ever appear.
 Dependency statuses: `healthy` · `degraded` · `unavailable` ·
 `not_configured`.
 
-- `database` — mandatory. `down` ⇒ readiness 503.
+- `database` — mandatory. `down` ⇒ readiness 503. `up` only after a real
+  `ping` on the existing connection; a connected state without a database
+  handle, or a ping that throws, is reported `down` (never a guessed `up`).
 - `scheduler` — mandatory after startup (bootstrap order: DB connect →
   register jobs → scheduler start → listen → startup-complete). Reported
   from `JobScheduler.isStarted()`; lease owner/host are never exposed.
@@ -304,6 +306,94 @@ or slow DB writes), not that deliveries failed.
   stop are safe no-ops when already down (test-verified). Do not kill -9
   unless the forced-exit timer fires.
 
+### R6. MongoDB outage detected mid-run
+
+- **Signal:** `/health/ready` 503 with `data.database: "down"` while
+  `/health/live` stays 200; DB-backed requests fail with the standard error
+  envelope (no driver internals, verified in `recovery-health.db.test.ts`).
+- **Meaning:** the process is healthy, its database dependency is not. The
+  `readyState` check returns `down` **without** logging (a disconnected probe
+  must not flood logs); only a _connected-but-ping-that-throws_ case logs one
+  bounded `readiness ping failed` warning.
+- **Read-only checks:**
+  ```bash
+  curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/health/live   # expect 200
+  curl -s http://127.0.0.1:3000/health/ready                                  # expect 503 + database: down
+  pnpm smoke:health http://127.0.0.1:3000                                     # non-zero exit
+  ```
+- **Do not** restart the app to "fix" a database outage: readiness recovers by
+  itself once the driver reconnects (see R7). Restarting only adds a cold
+  start and drops in-flight work.
+
+### R7. MongoDB reconnection (no process restart)
+
+- **Signal:** `/health/ready` returns 200 again with `data.database: "up"`;
+  the next DB-backed request succeeds. Same process, same connection pool.
+- **What happens:** the driver reconnects in place; readiness reports the new
+  state on the next probe. No stale readiness is cached (the probe pings on
+  every call) — verified in `recovery-health.db.test.ts`.
+- **Verify (read-only):**
+  ```bash
+  pnpm smoke:health http://127.0.0.1:3000
+  pnpm outbox:status            # backlog must be readable again
+  ```
+- If readiness stays 503 while MongoDB is confirmed reachable, the connection
+  may be established but pinging failing (pool/socket exhaustion): check for
+  `readiness ping failed` warnings and treat a restart as the last resort.
+
+### R8. Scheduler restart and expired-lease recovery
+
+- **Normal restart:** graceful shutdown stops new work, aborts and awaits the
+  active run, then releases the lease (§4). The restarted process acquires it
+  and resumes on the next interval — verified in
+  `recovery-scheduler-shutdown.db.test.ts` and
+  `recovery-lease-safety.db.test.ts` (a stale owner can never overwrite the
+  new owner's recorded state).
+- **Crashed process (no graceful shutdown):** the lease stays owned until
+  `nextRunAt` (its expiry) passes; the next tick takes it over, emits
+  `job_lease_recovered_total` and logs `recovered expired job lease`. The job
+  then runs normally — a crash cannot block a job permanently (verified).
+- **Read-only inspection** (no manual lease surgery is documented or needed):
+  ```bash
+  pnpm outbox:status                      # confirms the worker heartbeat path is alive
+  # job_leases: _id, owner, nextRunAt, lastStatus, lastFinishedAt (read-only fields)
+  ```
+- **Never** edit or delete `job_leases` by hand. If a job keeps recovering,
+  treat it as restart-loop/DB-latency diagnosis (§3, alert A8), not a lease
+  edit.
+
+### R9. Outbox backlog, unhandled and dead-letter investigation
+
+`pnpm outbox:status` is the read-only inspection tool (§6). Use it before and
+**after** any recovery action to prove the state did not move unexpectedly.
+
+| Situation                                | Read-only check                                                        | Meaning / safe action                                                                                                                                                                                              |
+| ---------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Backlog growing                          | `pnpm outbox:status` (`Pending backlog`)                               | Worker is not running, or the DB/lease is unhealthy (§3). Fix the cause; do not delete rows.                                                                                                                       |
+| Pending but not draining, no errors      | `Processing` count > 0 for a long time                                 | A worker crashed mid-batch. Rows older than 10 minutes are released automatically and retried — wait one tick, then re-check.                                                                                      |
+| `Unhandled pending` > 0                  | `pnpm outbox:status`                                                   | Events exist for an event type this build does not register. They stay pending by design. Compare with `src/modules/notifications/mail-event-types.ts`; the fix is deploying the handler, **never** deleting rows. |
+| Dead letters                             | `pnpm outbox:status --limit 50` (`Dead letters`, sanitised last error) | Rows at the attempt ceiling. Diagnose the provider/cause; requeueing is a separate **mutating** operation (not provided by this tool) documented in `notifications-outbox.md` §5.                                  |
+| Deliveries failing but not dead-lettered | `outbox_deliveries_total{outcome="retry"}` (metrics)                   | Expected backoff. Only the ceiling creates a dead letter.                                                                                                                                                          |
+
+**Read-only vs mutating:** `pnpm outbox:status` and the metrics endpoint only
+read. Requeueing, replaying, deleting or repairing an event is mutating,
+requires an approved procedure (`notifications-outbox.md` §5), and is
+**not** implemented as a command in this repository.
+
+### R10. Post-recovery verification checklist (all read-only)
+
+1. `curl -s http://127.0.0.1:3000/health/live` → 200.
+2. `curl -s http://127.0.0.1:3000/health/ready` → 200 with `database: "up"`,
+   `dependencies.scheduler: "healthy"`.
+3. `pnpm smoke:health http://127.0.0.1:3000` → exit 0.
+4. `pnpm outbox:status` → backlog draining, no new unhandled types, dead-letter
+   count not growing.
+5. Metrics (if enabled): `job_runs_total{status="success"}` advancing for each
+   job, `job_last_success_timestamp_seconds` recent, `job_lease_lost_total`
+   flat, `auth_failures_total{reason="unavailable"}` zero.
+6. Only then restore traffic to the instance. Nothing in this checklist
+   mutates data.
+
 ## 8. Backup and disaster recovery — pending approval
 
 **Not implemented.** Backup configuration, restore drills, RPO/RTO and DR
@@ -322,3 +412,46 @@ stays X-NOT-01 OPEN.
 
 Also pending (do not improvise): external error tracking and alert
 delivery (X-OPS-01 → M16-T12), hosting-topology draining (X-OPS-01).
+
+## 9. M2-T12 / M2-T13 status and evidence
+
+Status reflects only what code and tests in this repository demonstrate.
+
+### M2-T12 — Health and readiness: **DONE** (engineering scope)
+
+| Criterion                                                  | Status                 | Evidence                                                                                                         |
+| ---------------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Liveness independent of the database                       | Verified               | `health-readiness.db.test.ts`, `recovery-health.db.test.ts`                                                      |
+| Readiness fails when MongoDB is disconnected               | Verified               | `health-readiness.db.test.ts`, `recovery-health.db.test.ts`                                                      |
+| Readiness fails when a real ping fails                     | Verified               | `health-readiness.test.ts` (ping throws)                                                                         |
+| `up` is never reported without a verified ping             | Implemented + verified | `get-health-status.query.ts` (missing DB handle ⇒ down + bounded warn), `health-readiness.test.ts`               |
+| Failed ping logs safely                                    | Verified               | `health-readiness.test.ts`: message is `readiness ping failed`, bindings carry only `err`/`reason`               |
+| Scheduler startup/shutdown/restart reported                | Verified               | `health-states.db.test.ts` (503 on stop, 200 on restart, no stale state)                                         |
+| Optional notifications provider never blocks readiness     | Verified               | `health-readiness.db.test.ts`, `health-states.db.test.ts` (`not_configured` with 200)                            |
+| No credentials, hosts, stacks or config in responses       | Verified               | health suites assert exact schema + forbidden patterns                                                           |
+| Response schema/HTTP semantics preserved                   | Verified               | `health-states.db.test.ts` asserts exact key sets; 200/503 unchanged                                             |
+| Outbox backlog does not affect readiness; no new threshold | Verified               | `health-states.db.test.ts` (pending/dead-letter/unhandled present, readiness stays 200, no backlog fields added) |
+
+### M2-T13 — Operations runbook and recovery verification: **IN PROGRESS**
+
+| Criterion                                                                | Status      | Evidence                                                                     |
+| ------------------------------------------------------------------------ | ----------- | ---------------------------------------------------------------------------- |
+| MongoDB disconnect detection + readiness 503                             | Verified    | `health-readiness.db.test.ts`, `recovery-health.db.test.ts`                  |
+| Recovery after reconnect, no restart, no stale state                     | Verified    | `recovery-health.db.test.ts`                                                 |
+| DB-dependent operations fail safely during the outage                    | Verified    | `recovery-health.db.test.ts` (standard envelope, no driver internals)        |
+| Scheduler start / lease ownership / no duplicate execution               | Verified    | `job-scheduler.db.test.ts`, `recovery-lease-safety.db.test.ts`               |
+| Expired lease recovered; a crash never blocks a job                      | Verified    | `observability-lease.db.test.ts`, `recovery-lease-safety.db.test.ts`         |
+| Stale worker cannot overwrite newer lease state                          | Verified    | `recovery-lease-safety.db.test.ts`                                           |
+| Shutdown stops new work and completes the active run                     | Verified    | `recovery-lease-safety.db.test.ts`, `recovery-scheduler-shutdown.db.test.ts` |
+| Restart resumes jobs without overlapping execution                       | Verified    | `recovery-lease-safety.db.test.ts`, `recovery-scheduler-shutdown.db.test.ts` |
+| Outbox backlog/unhandled/dead letters stay inspectable during failures   | Verified    | `recovery-outbox.db.test.ts`, `outbox-status.db.test.ts`                     |
+| Recovery never resets delivery state; inspection never delivers          | Verified    | `recovery-outbox.db.test.ts`                                                 |
+| Runbook procedures use real commands, read-only vs mutating is explicit  | Documented  | §6, §7 (R6–R10)                                                              |
+| Backup/DR provider, frequency, retention, RPO/RTO, restore authorization | **BLOCKED** | X-OPS-01 + owner decision (M16-T10); §8                                      |
+| Production alert delivery and threshold calibration                      | **BLOCKED** | X-OPS-01 → M16-T12; `observability-alerts.md`                                |
+
+T13 therefore stays **IN PROGRESS**: every independently testable recovery
+behaviour is implemented, documented and covered by tests, but the
+backup/disaster-recovery half cannot be completed without the hosting and
+retention decisions named above. No RPO/RTO, backup schedule or restore
+procedure is claimed here.
