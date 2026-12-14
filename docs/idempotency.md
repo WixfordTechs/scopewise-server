@@ -42,7 +42,10 @@ Guarantees proven by `tests/db/idempotency.db.test.ts` and
   claimant's stored response (verified with an injected expiry).
 - Every success is recorded, including responses that never call
   `res.json` (204/304/streams), so a retry cannot repeat a completed
-  operation; non-2xx responses are recorded as failed for retry.
+  operation; non-2xx responses are recorded as failed for retry. Only a
+  JSON body is captured, so replaying a non-JSON 2xx returns the stored
+  status with no body — routes using the middleware are expected to
+  respond with JSON.
 - Replacing an expired record clears the previous `responseStatus`/
   `responseBody`: a stored response never outlives its retention window.
 - Fingerprinting is total: an absent body hashes deterministically
