@@ -10,15 +10,42 @@ export interface RunOutcome {
     readonly error?: string;
 }
 
+export interface LeaseAcquisition {
+    readonly acquired: boolean;
+    /**
+     * True when a *stale* lease (previous owner still recorded but its expiry
+     * had passed) was taken over. False for normal acquisition, contention,
+     * or when the previous run released the lease cleanly.
+     */
+    readonly recovered: boolean;
+}
+
 /**
  * `nextRunAt` doubles as the lease expiry: acquiring or renewing pushes it
  * forward, so a crashed owner becomes eligible again once its lease lapses.
  */
 export class JobLeaseStore {
+    /** Boolean convenience wrapper; see {@link tryAcquire} for recovery detail. */
     public async acquire(name: string, owner: string, leaseMs: number): Promise<boolean> {
+        return (await this.tryAcquire(name, owner, leaseMs)).acquired;
+    }
+
+    /**
+     * Attempts to take the lease and reports whether it was a stale takeover.
+     *
+     * `returnDocument: "before"` yields the previous state in the same round
+     * trip: a non-null previous owner whose expiry had already passed means a
+     * crashed/timed-out owner, i.e. a recovered lease. Lease semantics
+     * (expiry, upsert, duplicate-key contention) are unchanged.
+     */
+    public async tryAcquire(
+        name: string,
+        owner: string,
+        leaseMs: number,
+    ): Promise<LeaseAcquisition> {
         const now = new Date();
         try {
-            const acquired = await JobLeaseModel.findOneAndUpdate(
+            const previous = await JobLeaseModel.findOneAndUpdate(
                 { _id: name, nextRunAt: { $lte: now } },
                 {
                     $set: {
@@ -27,11 +54,19 @@ export class JobLeaseStore {
                         lastStartedAt: now,
                     },
                 },
-                { upsert: true, returnDocument: "after" },
+                { upsert: true, returnDocument: "before" },
             ).exec();
-            return acquired.owner === owner;
+
+            // A fresh upsert returns no previous document (normal first run).
+            // A matched update returns the old doc; ownership is ours either way.
+            const previousOwner = previous?.owner ?? null;
+            const recovered =
+                previous !== null && previousOwner !== null && previousOwner !== owner;
+            return { acquired: true, recovered };
         } catch (err) {
-            if ((err as { code?: number }).code === duplicate_key_code) return false;
+            if ((err as { code?: number }).code === duplicate_key_code) {
+                return { acquired: false, recovered: false };
+            }
             throw err;
         }
     }

@@ -1,5 +1,6 @@
 import { env } from "@config/env.js";
 import { service_name } from "@shared/identity.js";
+import { redactBindings } from "@utils/redaction.js";
 import pino, { type Logger as PinoLogger, type LoggerOptions } from "pino";
 
 /**
@@ -33,6 +34,12 @@ export const redactPaths: readonly string[] = [
     "*.challengeToken",
     "*.recoveryCodes",
     "*.recoveryCode",
+    "*.otp",
+    "*.verificationCode",
+    "*.resetToken",
+    "*.invitationToken",
+    "*.passwordHash",
+    "*.credentials",
     "password",
     "token",
     "secret",
@@ -45,6 +52,14 @@ export const redactPaths: readonly string[] = [
  * Wraps pino so the rest of the codebase depends on this narrow surface rather
  * than the full pino API, which makes swapping sinks (OTel, CloudWatch) a
  * one-file change.
+ *
+ * Two redaction layers, on purpose:
+ * 1. {@link redactBindings} deep-walks every record this wrapper emits, so
+ *    nested/array/Error-borne credentials are covered (pino `redact` is
+ *    path-based and cannot see arbitrary depth).
+ * 2. The pino `redact` paths below stay as defence in depth for records
+ *    emitted through `raw` (e.g. `pino-http`) and anything else that
+ *    constructs a logger directly.
  */
 export class Logger {
     private readonly base: PinoLogger;
@@ -75,37 +90,48 @@ export class Logger {
     public fatal(bindings: object, message: string): void;
     public fatal(message: string): void;
     public fatal(bindingsOrMessage: object | string, message?: string): void {
-        this.base.fatal(bindingsOrMessage as object, message);
+        this.base.fatal(Logger.prepare(bindingsOrMessage), message);
     }
 
     public error(bindings: object, message: string): void;
     public error(message: string): void;
     public error(bindingsOrMessage: object | string, message?: string): void {
-        this.base.error(bindingsOrMessage as object, message);
+        this.base.error(Logger.prepare(bindingsOrMessage), message);
     }
 
     public warn(bindings: object, message: string): void;
     public warn(message: string): void;
     public warn(bindingsOrMessage: object | string, message?: string): void {
-        this.base.warn(bindingsOrMessage as object, message);
+        this.base.warn(Logger.prepare(bindingsOrMessage), message);
     }
 
     public info(bindings: object, message: string): void;
     public info(message: string): void;
     public info(bindingsOrMessage: object | string, message?: string): void {
-        this.base.info(bindingsOrMessage as object, message);
+        this.base.info(Logger.prepare(bindingsOrMessage), message);
     }
 
     public debug(bindings: object, message: string): void;
     public debug(message: string): void;
     public debug(bindingsOrMessage: object | string, message?: string): void {
-        this.base.debug(bindingsOrMessage as object, message);
+        this.base.debug(Logger.prepare(bindingsOrMessage), message);
+    }
+
+    /**
+     * Applies deep redaction to log bindings without touching the caller's
+     * object. String-only calls pass through unchanged.
+     */
+    private static prepare(bindingsOrMessage: object | string): object | string {
+        if (typeof bindingsOrMessage === "string") return bindingsOrMessage;
+        return redactBindings(bindingsOrMessage);
     }
 
     /** Child logger with permanent bindings (e.g. `{ requestId }`). */
     public child(bindings: object): Logger {
         const child = Object.create(Logger.prototype) as Logger;
-        Object.defineProperty(child, "base", { value: this.base.child(bindings) });
+        Object.defineProperty(child, "base", {
+            value: this.base.child(redactBindings(bindings)),
+        });
         return child;
     }
 

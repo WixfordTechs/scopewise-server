@@ -1,4 +1,4 @@
-import { MetricsRegistry } from "@middleware/metrics.middleware.js";
+import { recordAuthFailure } from "@shared/security/auth-failure.js";
 import { withTransaction } from "@shared/database/transaction.js";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import {
@@ -62,10 +62,8 @@ export interface SignInResult {
 }
 
 const invalidCredentials = (): UnauthorizedError => {
-    MetricsRegistry.get().authFailuresTotal.inc({
-        audience: "user",
-        reason: "invalid_credentials",
-    });
+    // Fixed external message: never reveals whether the account exists.
+    recordAuthFailure("user", "invalid_credentials");
     return new UnauthorizedError("Invalid email or password", {
         code: ErrorCode.INVALID_CREDENTIALS,
     });

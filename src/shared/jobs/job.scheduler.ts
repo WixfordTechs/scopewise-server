@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { MetricsRegistry } from "@middleware/metrics.middleware.js";
-import { JobLeaseStore } from "@shared/jobs/job-lease.store.js";
+import { JobLeaseStore, type LeaseAcquisition } from "@shared/jobs/job-lease.store.js";
 import type { JobDefinition, JobRunStatus } from "@shared/jobs/job.types.js";
 import { logger } from "@utils/logger.js";
 
@@ -65,8 +65,11 @@ export class JobScheduler {
         this.started = true;
         this.stopping = new AbortController();
 
+        let scheduled = 0;
+        let disabled = 0;
         for (const job of this.jobs.values()) {
             if (job.isEnabled && !job.isEnabled()) {
+                disabled += 1;
                 logger.info({ job: job.name }, "job disabled");
                 continue;
             }
@@ -75,16 +78,27 @@ export class JobScheduler {
             const timer = setInterval(() => this.tick(job), pollMs);
             timer.unref();
             this.timers.set(job.name, timer);
+            scheduled += 1;
             logger.info({ job: job.name, intervalMs: job.intervalMs }, "job scheduled");
         }
+
+        logger.info(
+            { registered: this.jobs.size, scheduled, disabled, pollMs: this.pollMs },
+            "job scheduler started",
+        );
     }
 
     public async stop(): Promise<void> {
+        if (!this.started) return;
         this.started = false;
+        const startedAt = Date.now();
+        const inFlight = this.active.size;
         this.stopping.abort();
         for (const timer of this.timers.values()) clearInterval(timer);
         this.timers.clear();
+        logger.info({ inFlight }, "job scheduler stopping");
         await Promise.allSettled([...this.active.values()]);
+        logger.info({ inFlight, waitedMs: Date.now() - startedAt }, "job scheduler stopped");
     }
 
     private tick(job: JobDefinition): void {
@@ -101,8 +115,26 @@ export class JobScheduler {
     }
 
     private async execute(job: JobDefinition): Promise<void> {
+        const metrics = MetricsRegistry.get();
         const leaseMs = job.leaseMs ?? default_lease_ms;
-        if (!(await this.leases.acquire(job.name, this.owner, leaseMs))) return;
+
+        let acquisition: LeaseAcquisition;
+        try {
+            acquisition = await this.leases.tryAcquire(job.name, this.owner, leaseMs);
+        } catch (err) {
+            metrics.jobLeaseFailuresTotal.inc({ job: job.name, operation: "acquire" });
+            throw err;
+        }
+        if (!acquisition.acquired) {
+            // Expected on every non-leader instance: the tick is a no-op.
+            metrics.jobLeaseFailuresTotal.inc({ job: job.name, operation: "acquire" });
+            logger.debug({ job: job.name }, "job lease held by another owner; skipping tick");
+            return;
+        }
+        if (acquisition.recovered) {
+            metrics.jobLeaseRecoveredTotal.inc({ job: job.name });
+            logger.warn({ job: job.name }, "recovered expired job lease from previous owner");
+        }
 
         const startedAt = new Date();
         const runAbort = new AbortController();
@@ -119,6 +151,13 @@ export class JobScheduler {
                     runAbort.abort();
                 })
                 .catch((err: unknown) => {
+                    // Renewal *threw* (DB/driver problem) — distinct from a
+                    // renew that returned false (lease taken over), so the two
+                    // signals never double-count.
+                    MetricsRegistry.get().jobLeaseFailuresTotal.inc({
+                        job: job.name,
+                        operation: "renew",
+                    });
                     logger.warn({ err, job: job.name }, "job lease renewal failed");
                 });
         }, leaseMs / 3);
@@ -129,8 +168,20 @@ export class JobScheduler {
             await this.runWithRetries(job, runAbort.signal);
         } catch (err) {
             status = "failure";
-            error = err instanceof Error ? err.message : String(err);
-            logger.error({ err, job: job.name }, "job failed");
+            // Unexpected termination is a bounded, non-sensitive description:
+            // shutdown aborts and lease-loss aborts are distinguishable, and a
+            // job's own error text is never persisted verbatim here (it is
+            // logged with the error object for diagnosis).
+            if (this.stopping.signal.aborted) {
+                error = "aborted: scheduler shutdown";
+                logger.warn({ job: job.name }, "job run aborted by shutdown");
+            } else if (runAbort.signal.aborted) {
+                error = "aborted: lease lost";
+                logger.error({ job: job.name }, "job run aborted after lease loss");
+            } else {
+                error = err instanceof Error ? err.message : String(err);
+                logger.error({ err, job: job.name }, "job failed");
+            }
         } finally {
             clearInterval(heartbeat);
             this.stopping.signal.removeEventListener("abort", abortRun);
@@ -139,14 +190,20 @@ export class JobScheduler {
         const finishedAt = new Date();
         this.record(job.name, status, finishedAt.getTime() - startedAt.getTime());
 
-        const released = await this.leases.release(job.name, this.owner, job.intervalMs, {
-            status,
-            startedAt,
-            finishedAt,
-            ...(error !== undefined && { error }),
-        });
+        let released: boolean;
+        try {
+            released = await this.leases.release(job.name, this.owner, job.intervalMs, {
+                status,
+                startedAt,
+                finishedAt,
+                ...(error !== undefined && { error }),
+            });
+        } catch (err) {
+            metrics.jobLeaseFailuresTotal.inc({ job: job.name, operation: "release" });
+            throw err;
+        }
         if (!released) {
-            MetricsRegistry.get().jobLeaseLostTotal.inc({ job: job.name });
+            metrics.jobLeaseLostTotal.inc({ job: job.name });
             logger.warn({ job: job.name }, "job lease was lost before release");
         }
     }

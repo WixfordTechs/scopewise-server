@@ -140,7 +140,7 @@ describe("worker reliability (M2-T07)", () => {
                 { $set: { claimedAt: new Date(Date.now() - 11 * 60_000) } },
             );
             const released = await outboxService.releaseStuck(new Date());
-            expect(released).toBe(1);
+            expect(released.released).toBe(1);
         }
         const stored = await OutboxModel.findById(doc._id).exec();
         expect(stored?.status).toBe("failed");

@@ -8,6 +8,17 @@ import { logger } from "@utils/logger.js";
 const quietPaths = new Set(["/health", "/health/live", "/health/ready", "/metrics"]);
 
 /**
+ * Access logs record the path only. Query strings can carry bearer-like
+ * values (`?token=`, `?code=`, `?api_key=`), and reset/export links do exactly
+ * that, so the query is dropped entirely rather than trying to redact by key.
+ */
+export const sanitiseLoggedUrl = (url: string | undefined): string | undefined => {
+    if (url === undefined) return undefined;
+    const queryIndex = url.indexOf("?");
+    return queryIndex === -1 ? url : `${url.slice(0, queryIndex)}?[REDACTED]`;
+};
+
+/**
  * HTTP access logging, wired to the application logger.
  *
  * Emits one structured record per request with method, path, status, latency
@@ -34,7 +45,7 @@ export class HttpLoggerMiddleware {
             serializers: {
                 req: (req: IncomingMessage & { method?: string; url?: string }) => ({
                     method: req.method,
-                    url: req.url,
+                    url: sanitiseLoggedUrl(req.url),
                 }),
                 res: (res: ServerResponse) => ({ statusCode: res.statusCode }),
             },
