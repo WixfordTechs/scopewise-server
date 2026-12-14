@@ -19,7 +19,7 @@ and remain OPEN in M5).
 | Opt-in middleware factory                                    | `src/middleware/idempotency.middleware.ts` — mount per route as `idempotency("operation.id")` **after** authn/authz |
 
 Guarantees proven by `tests/db/idempotency.db.test.ts` and
-`tests/db/idempotency-http.db.test.ts`:
+`tests/db/idempotency-http.db.test.ts` (counts: 13 + 11):
 
 - Exactly one concurrent caller executes; others get replay (completed),
   409 (in progress) or 422 (payload mismatch).
@@ -34,6 +34,19 @@ Guarantees proven by `tests/db/idempotency.db.test.ts` and
 - Authorization re-runs before replay (middleware order: authn → authz →
   idempotency), so a role revoked after the first call gets 403, not a
   replay.
+- A **failed** attempt is retryable with the same key and payload: the
+  record is taken over atomically (one winner under concurrency). A
+  different payload after a failure is still `422` key reuse.
+- Completion is guarded by a per-claim `claimId`, so a claimant whose
+  record expired and was taken over can never overwrite the newer
+  claimant's stored response (verified with an injected expiry).
+- Every success is recorded, including responses that never call
+  `res.json` (204/304/streams), so a retry cannot repeat a completed
+  operation; non-2xx responses are recorded as failed for retry.
+- Replacing an expired record clears the previous `responseStatus`/
+  `responseBody`: a stored response never outlives its retention window.
+- Fingerprinting is total: an absent body hashes deterministically
+  instead of throwing.
 
 ## Expiration — the part TTL does not solve
 
@@ -73,3 +86,20 @@ approval time, or store those responses redacted (decision pending).
 
 Until then the middleware is available, tested, and intentionally
 mounted on **no** production route.
+
+## Task status (M2-T05)
+
+| Criterion                                                         | Status                                           |
+| ----------------------------------------------------------------- | ------------------------------------------------ |
+| Store, claim/replay primitives, atomic expiry takeover            | DONE (tested)                                    |
+| Concurrency: exactly-once claim, failure retry, stale-claim guard | DONE (tested)                                    |
+| Response storage excludes headers/one-time secrets                | DONE (tested: no `Set-Cookie`/credential replay) |
+| Transactional claim (`claimInTransaction`)                        | DONE (tested commit + rollback)                  |
+| Route integration (operation scope)                               | **NEEDS APPROVAL** — N-DATA-01c                  |
+| Retention window (24h infrastructure default)                     | **NEEDS APPROVAL** — N-DATA-01c                  |
+| RQ-09 Review Queue specifics                                      | **BLOCKED** — M5, separate decision              |
+
+Known limitation left to that approval: stored replay bodies are not
+size-capped. Capping interacts with replay semantics (what to return for
+an oversized body), so it must be decided with the operation scope; it is
+not invented here.
