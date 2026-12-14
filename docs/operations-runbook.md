@@ -29,9 +29,11 @@ Dependency statuses: `healthy` · `degraded` · `unavailable` ·
 - `scheduler` — mandatory after startup (bootstrap order: DB connect →
   register jobs → scheduler start → listen → startup-complete). Reported
   from `JobScheduler.isStarted()`; lease owner/host are never exposed.
-- `notifications` — **pending M2-T07** (X-NOT-01 OPEN). Always
-  `not_configured` today: never healthy, never blocking readiness. This is
-  an honest limitation, not a defect to "fix" by reporting green.
+- `notifications` — outbox worker (M2-T07): `healthy` only when the
+  scheduler is started **and** the `outbox-delivery` job is registered,
+  else `not_configured`. It never blocks readiness (optional subsystem).
+  Channel/retention policy beyond approved lifecycle mail stays
+  X-NOT-01 OPEN — see [`notifications-outbox.md`](./notifications-outbox.md).
 
 Distinguish the two probes: liveness failing means _restart the process_;
 readiness failing means _stop routing new work here, investigate the named
@@ -188,6 +190,11 @@ creation/verification, isolated restore drill, and the approved RPO/RTO —
 each with its own verified test, following the same evidence standard as
 §§2–4.
 
-Also pending (do not improvise): outbox/delivery recovery (M2-T07,
-X-NOT-01), external error tracking and alert delivery (X-OPS-01 →
-M16-T12), hosting-topology draining (X-OPS-01).
+Outbox/delivery recovery (M2-T07) is implemented for approved lifecycle
+mail — see [`notifications-outbox.md`](./notifications-outbox.md) §5
+(backlog/dead-letter signals, stuck-claim release after 10 minutes,
+dead-letter query + manual requeue). Broader channel/retention policy
+stays X-NOT-01 OPEN.
+
+Also pending (do not improvise): external error tracking and alert
+delivery (X-OPS-01 → M16-T12), hosting-topology draining (X-OPS-01).
