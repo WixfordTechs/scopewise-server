@@ -18,6 +18,7 @@ export const audit_event_metadata = {
     "staff.role_changed": ["changedFields", "fromRole", "toRole", "revokedSessions"],
     "staff.suspended": ["changedFields", "fromStatus", "toStatus", "revokedSessions"],
     "staff.reactivated": ["changedFields", "fromStatus", "toStatus"],
+    "review.created": ["type", "version", "status"],
     "review.scope.updated": ["changedFields", "version", "status"],
     "review.assigned": ["fromOwnerId", "toOwnerId", "version"],
     "review.approved": ["fromStatus", "toStatus", "version"],

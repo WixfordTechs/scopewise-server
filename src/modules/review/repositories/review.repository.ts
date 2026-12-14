@@ -33,6 +33,13 @@ export interface ReviewCursor {
 
 const escapeForRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** True only for a duplicate-key error on the named index, so nothing else is retried away. */
+const isDuplicateKeyOn = (error: unknown, field: string): boolean => {
+    if (typeof error !== "object" || error === null) return false;
+    const candidate = error as { code?: unknown; keyPattern?: Record<string, unknown> };
+    return candidate.code === 11000 && Boolean(candidate.keyPattern?.[field]);
+};
+
 /** Search condition over the approved fields. The brief and the note are never searched. */
 export const reviewSearchCondition = (query: string): Record<string, unknown> => {
     const pattern = new RegExp(escapeForRegex(query), "i");
@@ -146,12 +153,35 @@ export class ReviewRepository {
         ).exec();
     }
 
-    /** Test/seed helper; the public API has no create route (N-PLAN-02). */
+    /** Insert helper used by the staff draft command and by tests/seeds. */
     public create(doc: Partial<ReviewDoc>, session?: ClientSession): Promise<ReviewDoc> {
         return ReviewModel.create([doc], { session }).then(([created]) => {
             if (!created) throw new Error("review create() returned no document");
             return created;
         });
+    }
+
+    /**
+     * Inserts a draft, retrying on a reference collision only.
+     *
+     * The human reference is `R-<n>`; the unique index is the real guarantee, and a bounded retry
+     * turns the (rare) collision into a new number instead of a 500. Any other duplicate-key error is
+     * rethrown untouched, so a real bug is never retried away.
+     */
+    public async createWithReference(
+        doc: Omit<Partial<ReviewDoc>, "reference">,
+        nextReference: () => string,
+        session: ClientSession,
+    ): Promise<ReviewDoc> {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+            try {
+                return await this.create({ ...doc, reference: nextReference() }, session);
+            } catch (error) {
+                const duplicate = isDuplicateKeyOn(error, "reference");
+                if (!duplicate) throw error;
+            }
+        }
+        throw new Error("Could not allocate a unique review reference.");
     }
 }
 

@@ -197,3 +197,52 @@ export const returnReviewSchema = z
 export type SaveReviewInput = z.infer<typeof saveReviewSchema>;
 export type ApproveReviewInput = z.infer<typeof approveReviewSchema>;
 export type ReturnReviewInput = z.infer<typeof returnReviewSchema>;
+
+/**
+ * Staff-created draft (N-PLAN-02, approved 2026-12-14).
+ *
+ * The estimation service does not exist until M9, so until then a staff member with `review` may
+ * create the draft the queue consumes. Internal only: there is no public create route and the client
+ * cannot choose the human reference (`R-…` is server-generated).
+ *
+ * The estimate **is** supplied here and then owned by the server (RQ-06 + RQ-10 "estimate snapshot
+ * present"): the caller provides the snapshot, the server stores it immutably and never recalculates
+ * it. `clientRef`/`projectRef` are optional references; the display snapshots are required (RQ-17).
+ */
+export const createReviewSchema = z
+    .object({
+        type: z.enum(review_types),
+        confidence: z.number().int().min(0).max(100),
+        language: z.enum(review_languages),
+        brief: z.string().trim().min(20).max(20_000),
+        client: z
+            .object({
+                name: z.string().trim().max(200).optional(),
+                company: z.string().trim().max(200).optional(),
+            })
+            .strict()
+            .refine((value) => Boolean(value.name ?? value.company), {
+                message: "A client name or company is required",
+            }),
+        project: z.object({ title: z.string().trim().min(1).max(200) }).strict(),
+        items: z.array(item).min(1).max(review_item_limit),
+        openQuestions: z
+            .array(z.string().trim().min(1).max(review_question_length))
+            .max(review_question_limit)
+            .default([]),
+        answeredQuestions: z
+            .array(z.string().trim().min(1).max(review_question_length))
+            .max(review_question_limit)
+            .default([]),
+        note: z.string().trim().max(4000).default(""),
+        estimate,
+        /** RQ-13: nullable and policy-free; no SLA is derived here. */
+        slaDueAt: z.iso.datetime().nullable().optional(),
+        /** Optional: assigning at creation carries the same authority as a later assignment. */
+        ownerId: z.string().trim().min(1).nullable().optional(),
+        clientRef: z.string().trim().min(1).optional(),
+        projectRef: z.string().trim().min(1).optional(),
+    })
+    .strict();
+
+export type CreateReviewInput = z.infer<typeof createReviewSchema>;

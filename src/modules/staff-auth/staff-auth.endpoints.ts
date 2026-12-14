@@ -17,6 +17,7 @@ import {
 } from "@modules/notifications/notifications.schemas.js";
 import {
     approveReviewSchema,
+    createReviewSchema,
     returnReviewSchema,
     reviewActionReceiptSchema,
     reviewDetailSchema,
@@ -646,6 +647,26 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
             data: reviewDetailSchema,
         },
         errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/reviews",
+        tag: "Review queue",
+        summary: "Create a review draft (staff-only; the only creator until M9)",
+        access: need("review"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Server-generated unique reference (unique index, bounded retry) plus the idempotency key for the retry window.",
+        },
+        audit: { kind: "events", events: ["review.created"] },
+        body: createReviewSchema,
+        success: {
+            status: 201,
+            description: "Receipt for the new draft; the client then reads the detail by id",
+            data: reviewActionReceiptSchema,
+        },
+        errors: [400, 401, 403, 409, 412, 503],
     },
     {
         method: "patch",

@@ -197,6 +197,114 @@ describe("review queue read surface (M5-T04)", () => {
     });
 });
 
+const createPayload = (overrides: Record<string, unknown> = {}) => ({
+    type: "scope",
+    confidence: 58,
+    language: "en",
+    brief: "A marketplace for second-hand farm equipment with bidding.",
+    client: { name: "Nadia Rahman", company: "Agro Trading" },
+    project: { title: "Farm equipment marketplace" },
+    items: [
+        {
+            itemId: "item-1",
+            featureKey: "base",
+            name: "Accounts and setup",
+            status: "confirmed",
+            hours: { o: 40, m: 60, p: 90 },
+        },
+    ],
+    openQuestions: ["Who handles delivery logistics?"],
+    estimate: { buildHours: 60, lowMinor: 240_000, highMinor: 360_000, currency: "BDT" },
+    ...overrides,
+});
+
+describe("staff-created draft (N-PLAN-02)", () => {
+    it("creates one draft, generates the reference, audits it and replays the receipt", async () => {
+        const admin = await seedStaff("rq.create@example.com", "admin");
+        const token = await signIn(admin.email);
+
+        const first = await request(app)
+            .post(`${prefix}/reviews`)
+            .set({ ...auth(token), "idempotency-key": "k-create-1" })
+            .send(createPayload())
+            .expect(201);
+
+        expect(first.body.data.status).toBe("open");
+        expect(first.body.data.version).toBe(1);
+
+        const detail = await request(app)
+            .get(`${prefix}/reviews/${first.body.data.id}`)
+            .set(auth(token))
+            .expect(200);
+        expect(detail.body.data.reference).toMatch(/^R-\d{4}$/);
+        expect(detail.body.data.client).toBe("Nadia Rahman");
+        expect(detail.body.data.estimate.currency).toBe("BDT");
+
+        const replay = await request(app)
+            .post(`${prefix}/reviews`)
+            .set({ ...auth(token), "idempotency-key": "k-create-1" })
+            .send(createPayload())
+            .expect(201);
+        expect(replay.headers["idempotent-replayed"]).toBe("true");
+        expect(replay.body.data.id).toBe(first.body.data.id);
+
+        const event = await AuditEventModel.findOne({
+            event: "review.created",
+            targetId: first.body.data.id,
+        }).exec();
+        expect(event?.targetSnapshot).toMatchObject({ reference: detail.body.data.reference });
+
+        const list = await request(app).get(`${prefix}/reviews`).set(auth(token)).expect(200);
+        expect(list.body.data.items.map((row: { id: string }) => row.id)).toContain(
+            first.body.data.id,
+        );
+    });
+
+    it("requires an Idempotency-Key and refuses creating work for another analyst", async () => {
+        const analyst = await seedStaff("rq.create.analyst@example.com", "analyst");
+        const other = await seedStaff("rq.create.other@example.com", "analyst");
+        const token = await signIn(analyst.email);
+
+        const noKey = await request(app)
+            .post(`${prefix}/reviews`)
+            .set(auth(token))
+            .send(createPayload())
+            .expect(400);
+        expect(noKey.body.error.code).toBe("IDEMPOTENCY_KEY_REQUIRED");
+
+        const foreign = await request(app)
+            .post(`${prefix}/reviews`)
+            .set({ ...auth(token), "idempotency-key": "k-create-foreign" })
+            .send(createPayload({ ownerId: other._id.toString() }))
+            .expect(403);
+        expect(foreign.body.error.code).toBe("FORBIDDEN");
+    });
+
+    it("applies the approved hour caps at creation", async () => {
+        const admin = await seedStaff("rq.create.caps@example.com", "admin");
+        const token = await signIn(admin.email);
+
+        const res = await request(app)
+            .post(`${prefix}/reviews`)
+            .set({ ...auth(token), "idempotency-key": "k-create-caps" })
+            .send(
+                createPayload({
+                    items: [
+                        {
+                            itemId: "item-1",
+                            featureKey: "base",
+                            name: "Accounts",
+                            status: "confirmed",
+                            hours: { o: 10, m: 250, p: 260 },
+                        },
+                    ],
+                }),
+            )
+            .expect(400);
+        expect(res.body.error.code).toBe("VALIDATION_FAILED");
+    });
+});
+
 describe("save draft (M5-T05)", () => {
     it("rejects a stale version with VERSION_CONFLICT and the current version", async () => {
         const admin = await seedStaff("rq.version@example.com", "admin");

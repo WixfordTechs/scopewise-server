@@ -17,6 +17,7 @@ import {
     review_item_hour_cap,
     review_total_hour_cap,
     type ApproveReviewInput,
+    type CreateReviewInput,
     type ReturnReviewInput,
     type ReviewActionReceipt,
     type ReviewDetailResponse,
@@ -168,6 +169,93 @@ export class ReviewService {
             .sort((a, b) => a.name.localeCompare(b.name));
 
         return { staff, features: [], featuresAvailable: false };
+    }
+
+    /**
+     * Create a draft (N-PLAN-02). Staff-only and internal: the only creator until M9 produces review
+     * requests from the estimation service. The reference is server-generated and the estimate is
+     * stored as given — this method never calculates a price (RQ-06).
+     */
+    public async createDraft(
+        staff: AuthenticatedStaff,
+        input: CreateReviewInput,
+        session?: ClientSession,
+    ): Promise<ReviewDetailResponse> {
+        const items = this.validateItems(input.items);
+        const ownerId =
+            input.ownerId === undefined || input.ownerId === null
+                ? undefined
+                : toInputOwner(input.ownerId);
+
+        // X-RBAC-02(a): assigning to someone else at creation needs the same authority as later.
+        if (
+            ownerId !== undefined &&
+            ownerId !== staff.id &&
+            !hasPermission(staff.role, "approve")
+        ) {
+            throw new ForbiddenError(
+                "Creating a review for another analyst requires the approve permission.",
+            );
+        }
+
+        const run = async (txn: ClientSession) => {
+            const doc = await this.repository.createWithReference(
+                {
+                    status: "open",
+                    version: 1,
+                    type: input.type,
+                    confidence: input.confidence,
+                    language: input.language,
+                    brief: input.brief,
+                    ...(input.clientRef && {
+                        clientRef: new Types.ObjectId(input.clientRef),
+                    }),
+                    ...(input.projectRef && {
+                        projectRef: new Types.ObjectId(input.projectRef),
+                    }),
+                    clientSnapshot: {
+                        ...(input.client.name !== undefined && { name: input.client.name }),
+                        ...(input.client.company !== undefined && {
+                            company: input.client.company,
+                        }),
+                    },
+                    projectSnapshot: { title: input.project.title },
+                    items,
+                    openQuestions: [...input.openQuestions],
+                    answeredQuestions: [...input.answeredQuestions],
+                    note: input.note,
+                    estimate: {
+                        buildHours: input.estimate.buildHours,
+                        lowMinor: input.estimate.lowMinor,
+                        highMinor: input.estimate.highMinor,
+                        currency: input.estimate.currency,
+                    },
+                    ...(input.slaDueAt && { slaDueAt: new Date(input.slaDueAt) }),
+                    ...(ownerId && { ownerId: new Types.ObjectId(ownerId) }),
+                    createdBy: new Types.ObjectId(staff.id),
+                },
+                nextReviewReference,
+                txn,
+            );
+
+            await this.audit.record(
+                {
+                    event: "review.created",
+                    actorId: staff.id,
+                    targetType: "review",
+                    targetId: doc._id,
+                    targetSnapshot: { reference: doc.reference, title: doc.projectSnapshot.title },
+                    metadata: { type: doc.type, version: doc.version, status: doc.status },
+                },
+                { session: txn },
+            );
+
+            return doc;
+        };
+
+        const created = session ? await run(session) : await withTransaction(run);
+        const people = await this.people(idsOf([created]));
+        return this.toDetail(created, people);
     }
 
     public async detail(id: string): Promise<ReviewDetailResponse> {
@@ -546,6 +634,17 @@ export class ReviewService {
 }
 
 type SaveItemInput = SaveReviewInput["items"] extends readonly (infer T)[] | undefined ? T : never;
+
+/**
+ * Human-readable review reference (`R-2041`).
+ *
+ * Server-generated only: the client never supplies it. Uniqueness is enforced by the index and a
+ * bounded retry in the repository, so a collision costs a new number, not a failed request.
+ */
+const nextReviewReference = (): string => {
+    const digits = Math.floor(Math.random() * 9000) + 1000; // R-1000 … R-9999
+    return `R-${digits}`;
+};
 
 const toInputOwner = (value: string): string => {
     if (!Types.ObjectId.isValid(value)) throw new InvalidIdError("ownerId is not a valid id");

@@ -4,9 +4,11 @@ import { validateBody } from "@middleware/validate.middleware.js";
 import { ReviewController } from "@modules/review/controllers/review.controller.js";
 import {
     approveReviewSchema,
+    createReviewSchema,
     returnReviewSchema,
     saveReviewSchema,
 } from "@modules/review/review.schemas.js";
+import type { CreateReviewInput } from "@modules/review/review.schemas.js";
 import { requireBff } from "@modules/staff-auth/middleware/staff-bff.middleware.js";
 import {
     authenticateStaff,
@@ -43,6 +45,40 @@ export const createReviewRouter = (): Router => {
     router.get("/reviews/summary", ...read, asyncHandler(ReviewController.summary));
     router.get("/reviews/options", ...read, asyncHandler(ReviewController.options));
     router.get("/reviews/:reviewId", ...read, asyncHandler(ReviewController.detail));
+
+    // N-PLAN-02: the only creator until M9. A create is not naturally idempotent, so it is a
+    // command; the permanent guard is the unique reference plus the terminal, versioned record.
+    router.post(
+        "/reviews",
+        ...read,
+        validateBody(createReviewSchema),
+        idempotentCommand(
+            {
+                operationId: "review.create",
+                retentionClass: "standard",
+                domainGuard:
+                    "Server-generated unique reference (unique index, bounded retry) plus the idempotency key for the retry window; a duplicate draft is not a financial or commercial risk.",
+            },
+            async ({ req, session }) => {
+                if (!req.staff) throw new UnauthorizedError("Authentication required");
+                const detail = await reviewService.createDraft(
+                    req.staff,
+                    req.body as CreateReviewInput,
+                    session,
+                );
+                return {
+                    status: 201,
+                    message: "Review draft created",
+                    data: {
+                        id: detail.id,
+                        status: detail.status,
+                        version: detail.version,
+                    },
+                    resourceRef: { type: "review", id: detail.id },
+                };
+            },
+        ),
+    );
 
     router.patch(
         "/reviews/:reviewId",
