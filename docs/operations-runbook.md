@@ -168,7 +168,93 @@ pattern, `requestId`) — never email/user id/IP/token — with `warn` capped
 per `(audience, reason)` per minute and suppressed counts reported on the
 next record. See §R4 and alert A1.
 
-## 6. Failure response runbook
+## 6. Outbox inspection (read-only CLI)
+
+`pnpm outbox:status` (`scripts/outbox-status.ts`) prints a snapshot of the
+transactional outbox: pending backlog, unhandled backlog, in-flight claims,
+dead-letter counts and a bounded list of recent dead-letter records. It is
+the executable form of the queries in
+[`notifications-outbox.md`](./notifications-outbox.md) §5.
+
+```bash
+pnpm outbox:status                                   # full snapshot
+pnpm outbox:status --limit 50                        # more dead-letter rows (max 200)
+pnpm outbox:status --type user.verification_code.requested
+pnpm outbox:status --help                            # usage, options, exit codes
+```
+
+| Option         | Rule                                                                     |
+| -------------- | ------------------------------------------------------------------------ |
+| `--limit <n>`  | Dead-letter rows to list. Integer 1–200, default 20. Enforced strictly.  |
+| `--type <t>`   | One **registered** event type (the handler list). Invented types exit 2. |
+| `--help`, `-h` | Usage; no database connection is opened.                                 |
+
+Exit codes: `0` report printed · `1` database unavailable/query failed ·
+`2` invalid arguments. Unknown options, duplicate options, missing values,
+out-of-range limits and unregistered types all exit `2` before connecting.
+
+### Output fields
+
+| Field                                       | Meaning                                                                                                                                                                                        |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Pending backlog (status=pending)`          | Rows waiting to be claimed. The total includes unhandled types.                                                                                                                                |
+| Registered-type lines                       | One line per registered event type, **zeros included**, sorted — a stable diff between runs.                                                                                                   |
+| `Unhandled pending (no registered handler)` | Pending rows whose `type` has no handler in this release.                                                                                                                                      |
+| `Processing (status=processing)`            | Rows a worker holds a claim on right now (in flight, not backlog).                                                                                                                             |
+| `Dead letters (status=failed)`              | Rows that reached the attempt ceiling and are retained for inspection/requeue.                                                                                                                 |
+| `Recent dead letters`                       | Newest first (`updatedAt` desc, `_id` desc), capped by `--limit`; `more exist` marks truncation. Each row shows `type`, `status`, `attempts`, `created`, `updated` and a sanitised last error. |
+
+### Interpreting unhandled backlog
+
+Non-zero `Unhandled pending` means events were enqueued for a type no handler
+in this release registers (e.g. a rollback to an older build, or a typo in an
+enqueue path). Those rows stay `pending` and are never claimed. **Do not
+delete them** — they carry the only record of the intended delivery. Compare
+the type against the handler list in `src/modules/notifications/mail-event-types.ts`;
+the fix is deploying/registering the handler, not data surgery. The same
+condition is exported label-free as `outbox_pending_unhandled`
+(see [`observability-alerts.md`](./observability-alerts.md) A9).
+
+### Interpreting dead letters
+
+`Dead letters` counts rows with `status=failed`. A non-zero
+`outbox_deliveries_total{outcome="dead_letter"}` rate usually explains them.
+Read the sanitised last error for the cause class (SMTP/provider vs internal),
+then follow the manual requeue procedure in
+[`notifications-outbox.md`](./notifications-outbox.md) §5. A rising
+`outcome="superseded"` counter means claims are being lost (duplicate workers
+or slow DB writes), not that deliveries failed.
+
+### Database access and safety
+
+- Uses the application's own connection configuration (`MONGODB_URI`, the
+  same `connectDb`/`disconnectDb` used by the server). Any account that can
+  read `outbox_events` is sufficient; no elevated role or extra grant is
+  required for the tool.
+- **Read-only by construction and by test.** Only `aggregate`, `find` and
+  `countDocuments` are issued, and the module that connects does not compile
+  any mongoose model (model compilation would build indexes as a side effect).
+  `tests/db/outbox-status.db.test.ts` spies on the driver's write methods,
+  asserts no `$out`/`$merge` aggregation stage, and diffs the collection
+  before/after.
+- **This CLI does not retry, replay, delete, repair, claim or release
+  events.** Requeueing is a manual, reviewed operation per
+  `notifications-outbox.md` §5.
+- Never printed: payloads, recipients, aggregate/event ids, OTPs, tokens,
+  sealed secrets, connection strings or environment values. `lastError` is
+  masked (emails, URLs, bearer material, `token=`/`secret=`-style fragments)
+  and truncated to 200 characters.
+
+### Troubleshooting
+
+| Symptom                                                                   | Meaning                                                           | Action                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Exit `1`, "cannot read the outbox - database unavailable or query failed" | No connection, wrong `MONGODB_URI`, or the user lacks read access | Confirm `MONGODB_URI` is present in this environment and the database is reachable (`/health/ready` reports `database`); then retry. The tool deliberately does not echo the driver error (it can contain hosts/credentials). |
+| Exit `2`, "not a registered event type"                                   | The type is not in `mail_event_types`                             | Use a listed type; a new type needs a registered handler first.                                                                                                                                                               |
+| Empty report with a non-empty database                                    | Filter is too narrow, or the rows are `delivered`                 | Re-run without `--type`; `delivered` rows are intentionally excluded.                                                                                                                                                         |
+| Slow response                                                             | Query budget is 5s per query                                      | Investigate DB health/latency; large collections are covered by the `status, nextAttemptAt, createdAt` index.                                                                                                                 |
+
+## 7. Failure response runbook
 
 ### R1. Database unreachable (readiness 503, `database: down`)
 
@@ -218,7 +304,7 @@ next record. See §R4 and alert A1.
   stop are safe no-ops when already down (test-verified). Do not kill -9
   unless the forced-exit timer fires.
 
-## 7. Backup and disaster recovery — pending approval
+## 8. Backup and disaster recovery — pending approval
 
 **Not implemented.** Backup configuration, restore drills, RPO/RTO and DR
 objectives are OPEN under X-OPS-01 (see M16-T10). No backup provider is

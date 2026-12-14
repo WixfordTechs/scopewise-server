@@ -144,7 +144,9 @@ trigger lands as one producer + one handler.
 
 ## 5. Operations
 
-- **Backlog/dead-letter**: watch `outbox_pending{type}`,
+- **Backlog/dead-letter**: run `pnpm outbox:status` for a read-only snapshot
+  (backlog by type, unhandled pending, dead letters, sanitised last errors —
+  see operations runbook §6), or watch `outbox_pending{type}`,
   `outbox_pending_unhandled`, `outbox_deliveries_total{outcome="dead_letter"}`
   and `outbox_deliveries_total{outcome="superseded"}` (a non-zero
   `superseded` rate means claims are being lost — check for duplicate
