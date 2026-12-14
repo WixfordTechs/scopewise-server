@@ -11,7 +11,7 @@ letting code existence imply approval.
 | SA-03/SA-16 — 13 permissions, fixed role matrix, no per-user overrides, `payouts` admin-only | **APPROVED**      | Canonical permission set + matrix below; changing either needs a new decision                                                                                                                             |
 | SA-19 / RBAC-04 — staff-wide scope; assignment is not an access boundary                     | **APPROVED**      | Permission applies to all records; no per-record staff scoping                                                                                                                                            |
 | RBAC-05 — field-level (`review.assign` vs persisted owner)                                   | `PROPOSED`        | **Not implemented.** No field-level rules anywhere                                                                                                                                                        |
-| RBAC-07 — default-deny at middleware + service layers                                        | `PROPOSED` (row)  | The row itself is unapproved, but SA-16's approved text already says "Default-deny; no overrides" and the guard implements exactly that. No _new_ default-deny surface is introduced by this task         |
+| RBAC-07 — default-deny at middleware + service layers                                        | **APPROVED**      | Approved 2026-12-14 (G1-01) as satisfied by SA-16's "Default-deny; no overrides", which the guard implements exactly. No new rule or code. The service-layer checks below deny before querying            |
 | RBAC-09 — audit permission changes + session rotation                                        | `PROPOSED`        | **Not implemented as its own policy.** Role changes are already audited under the approved SA-21 event set (`staff.role_changed` + session revocation) — that pre-existing behavior is kept, not extended |
 | RQ-01…RQ-18 (Review Queue)                                                                   | `OPEN`/`PROPOSED` | No Review Queue access rules exist or are implied                                                                                                                                                         |
 | UA-01…UA-25 (customer identity)                                                              | **APPROVED**      | Customer side pattern (`customer-policy.ts`) as implemented                                                                                                                                               |
@@ -116,7 +116,6 @@ the M7 organisation record (the `canActFor` extension point).
 ## Unresolved (do not implement without approval)
 
 - **RBAC-05** field-level restrictions (owner-assignment rules) — proposed.
-- **RBAC-07** row — proposed; current guard behavior rests on SA-16 text.
 - **RBAC-09** audit of permission denials/changes beyond SA-21 events.
 - **RQ-01…18** Review Queue assignment/visibility rules.
 - **Agency team `canActFor`** extension (M7 organisation record).
