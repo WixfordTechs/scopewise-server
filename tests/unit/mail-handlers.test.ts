@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import {
     mail_event_types,
     makeMailHandlers,
+    registerMailHandlers,
     sealMailSecret,
     type MailHandlerDeps,
 } from "@modules/notifications/mail-handlers.js";
-import { OutboxHandlers } from "@shared/outbox/outbox.service.js";
+import { OutboxHandlers, outboxHandlers } from "@shared/outbox/outbox.service.js";
 import { unseal } from "@shared/security/secret-box.js";
 
 const sealingKey = "unit-test-outbox-mail-sealing-key-00000";
@@ -78,7 +79,7 @@ describe("makeMailHandlers (no database)", () => {
         expect(mailer.send).not.toHaveBeenCalled();
     });
 
-    it("registers exactly the eight approved types in a fresh registry", () => {
+    it("registers exactly the nine approved types in a fresh registry", () => {
         const registry = new OutboxHandlers();
         const handlers = makeMailHandlers(deps(fakeMailer()));
         registry.register(mail_event_types.userVerificationCode, handlers.userVerificationCode);
@@ -101,6 +102,17 @@ describe("makeMailHandlers (no database)", () => {
             "staff.invite.requested",
             "staff.password_reset.requested",
         ]);
+    });
+
+    it("registers the production registry once and only once (idempotent boot)", () => {
+        // server.ts calls this before the scheduler starts; a second call must
+        // be a no-op rather than throwing "handler already registered".
+        registerMailHandlers();
+        const afterFirst = [...outboxHandlers.registeredTypes()].sort();
+
+        expect(afterFirst).toEqual([...Object.values(mail_event_types)].sort());
+        expect(() => registerMailHandlers()).not.toThrow();
+        expect([...outboxHandlers.registeredTypes()].sort()).toEqual(afterFirst);
     });
 
     it("has no push/marketing/whatsapp handlers (approval boundary)", () => {
