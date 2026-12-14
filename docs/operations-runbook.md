@@ -7,8 +7,10 @@ approval** — no RPO/RTO, dashboard URL or alert destination is invented here.
 
 Companion documents: [`mongodb-production-setup.md`](./mongodb-production-setup.md)
 (deploy users, index sync), [`observability-alerts.md`](./observability-alerts.md)
-(alert conditions, severity, calibration), [`local-development.md`](./local-development.md)
-(local boot/smoke), [`hosting-and-proxies.md`](./hosting-and-proxies.md) (proxy facts).
+(alert conditions, severity, calibration),
+[`logging-and-redaction.md`](./logging-and-redaction.md) (what may be logged),
+[`local-development.md`](./local-development.md) (local boot/smoke),
+[`hosting-and-proxies.md`](./hosting-and-proxies.md) (proxy facts).
 
 ## 1. Service health
 
@@ -69,8 +71,16 @@ each tick acquires a Mongo lease (`job_leases`), heartbeats at
 waits for them to settle.
 
 Signals (see §5 for names): `job_runs_total{status}`, `job_retries_total`,
-`job_lease_lost_total`, `job_last_success_timestamp_seconds`,
+`job_lease_lost_total`, `job_lease_failures_total{operation}`,
+`job_lease_recovered_total`, `job_last_success_timestamp_seconds`,
 `job_duration_seconds`.
+
+Lifecycle logs (M2-T10): `job scheduler started` (`registered`, `scheduled`,
+`disabled`, `pollMs`), `job scheduler stopping`/`stopped` (`inFlight`,
+`waitedMs`), `job scheduled`/`job disabled` per job, `recovered expired job
+lease from previous owner`, `job lease renewal failed` (renew error),
+`job run aborted after lease loss`, `job run aborted by shutdown`. None of
+these log the lease owner, job payloads or raw credential values.
 
 Recovery behavior (verified in `job-scheduler.db.test.ts`,
 `observability-scheduler.db.test.ts`, `recovery-scheduler-shutdown.db.test.ts`):
@@ -78,8 +88,21 @@ Recovery behavior (verified in `job-scheduler.db.test.ts`,
 - Job throws → retried with backoff → final failure recorded once per run;
   `job_last_success` does **not** advance on failure.
 - Lease stolen/lost → heartbeat detects, run aborts, `job_lease_lost_total`
-  increments; readiness is **not** gated on lease loss (no approved
-  semantics) — it stays observable, not fatal.
+  increments, the run records the bounded reason `aborted: lease lost` and
+  logs `job run aborted after lease loss`; readiness is **not** gated on
+  lease loss (no approved semantics) — it stays observable, not fatal.
+- Renewal **error** (DB/driver throw) → `job_lease_failures_total{operation="renew"}`
+  and a `job lease renewal failed` warning; it is deliberately _not_ also
+  counted as a lease loss, so one incident cannot appear as two signals.
+- Contended acquisition (another instance is the leader) →
+  `job_lease_failures_total{operation="acquire"}` at `debug` level. This is
+  normal on non-leader instances; alert only together with a stale
+  `job_last_success_timestamp_seconds` (A8).
+- Recovered stale lease (previous owner died, lease expiry passed) →
+  `job_lease_recovered_total` and a `recovered expired job lease` warning.
+- Shutdown abort → the run records `aborted: scheduler shutdown`; shutdown
+  waits for in-flight runs, then logs `job scheduler stopped` with
+  `inFlight`/`waitedMs`.
 - Process restart → old instance releases (or its lease lapses); a fresh
   scheduler re-acquires and runs the job. Verified end-to-end (instance A
   stops, instance B takes over).
@@ -120,15 +143,30 @@ calibration live in [`observability-alerts.md`](./observability-alerts.md).
 | `job_last_success_timestamp_seconds` | `job`                                                                                                                                    | last success (lag alert input)                              |
 | `job_retries_total`                  | `job`                                                                                                                                    | retry attempts beyond the first                             |
 | `job_lease_lost_total`               | `job`                                                                                                                                    | heartbeat/release lease losses                              |
+| `job_lease_failures_total`           | `job`, `operation` (`acquire`\|`renew`\|`release`)                                                                                       | lease operation failures (renew errors, not renew-false)    |
+| `job_lease_recovered_total`          | `job`                                                                                                                                    | stale leases taken over after the previous owner expired    |
+| `outbox_deliveries_total`            | `type`, `outcome` (`delivered`, `retry`, `dead_letter`, `no_handler`, `superseded`)                                                      | recorded outbox transitions only                            |
+| `outbox_pending`                     | `type` (registered types only)                                                                                                           | pending+processing outbox backlog                           |
+| `outbox_pending_unhandled`           | none                                                                                                                                     | outbox backlog with no registered handler                   |
 | `process_uptime_seconds`, `nodejs_*` | `service`                                                                                                                                | process/runtime (prom-client defaults)                      |
 
 Logs: structured Pino JSON in production (pretty in development). Every
 record carries `env`/`pid`; HTTP access logs carry `requestId` and never
-bodies (serializers whitelist method/url/status). Redaction covers
-authorization/cookie headers, BFF shared secrets and forwarded client
-IP/UA, passwords and token-ish fields (`challengeToken`, `recoveryCodes`).
-Unexpected errors log full stack server-side; clients only ever receive
-the standard envelope.
+bodies or query strings (serializers whitelist method/url/status, and the
+query is replaced with `?[REDACTED]` so `?token=` links cannot leak).
+Redaction is two-layer: deep key-based redaction on every wrapper record
+(nested objects, arrays, `Error` properties, Maps, cycles, binary) plus
+pino path redaction for direct `raw` records — covering
+authorization/cookie headers, BFF shared secrets, forwarded client IP/UA,
+passwords/hashes and token-ish fields (`challengeToken`, `recoveryCodes`,
+`verificationCode`, reset/invite tokens). Unexpected errors log full stack
+server-side; clients only ever receive the standard envelope. Full rules:
+[`logging-and-redaction.md`](./logging-and-redaction.md).
+
+Auth failures emit a bounded record (`audience`, `reason`, `method`, route
+pattern, `requestId`) — never email/user id/IP/token — with `warn` capped
+per `(audience, reason)` per minute and suppressed counts reported on the
+next record. See §R4 and alert A1.
 
 ## 6. Failure response runbook
 

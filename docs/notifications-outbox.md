@@ -40,10 +40,24 @@ lease scheduler ──► outbox-delivery job (30s tick, 120s lease)
   stay `pending`, are logged + counted (`no_handler`), and never consume
   attempts or fake-deliver. Scheduler-level tick retries are scheduler
   policy; per-event retry ownership is the worker's.
-- **Observability**: `outbox_deliveries_total{type,outcome}`
-  (`delivered|retry|dead_letter|no_handler`) and `outbox_pending{type}`
-  gauge (closed type labels only — no payload/recipient/secret labels).
-  Dead-letter logs `outbox event dead-lettered` with `lastError` kept.
+- **Observability** (audited and corrected in M2-T10):
+  - `outbox_deliveries_total{type,outcome}` with the bounded outcome enum
+    `delivered|retry|dead_letter|no_handler|superseded`. `type` comes from
+    the handler registry / stored event type; no payload, recipient or
+    error text is ever a label.
+  - `outbox_pending{type}` for **registered** types only, plus
+    `outbox_pending_unhandled` (no `type` label) for rows whose type has no
+    handler. The unhandled backlog is therefore visible without opening a
+    cardinality hole; a type that loses its handler has its series removed.
+  - Counting rules: an outcome is counted **only when the state transition
+    was persisted**. If the claim was lost before `markDelivered` /
+    `markFailed` matched a row, the worker emits `superseded` — never
+    `delivered` or `retry`. A stuck-lease release that crosses the attempt
+    ceiling emits `dead_letter` from the release itself. `no_handler` is
+    counted only when the processing→pending claim release was recorded,
+    and is a scan signal, not a delivery.
+  - Dead-letter logs `outbox event dead-lettered`; `lastError` stays on the
+    row (truncated to 500 chars) and is never a metric label.
 
 Delivery is **at-least-once**: a crash after handler success but before
 the delivered-mark redelivers. Every handler is idempotent:
@@ -130,8 +144,11 @@ trigger lands as one producer + one handler.
 
 ## 5. Operations
 
-- **Backlog/dead-letter**: watch `outbox_pending{type}` and
-  `outbox_deliveries_total{outcome="dead_letter"}`; dead-lettered rows
+- **Backlog/dead-letter**: watch `outbox_pending{type}`,
+  `outbox_pending_unhandled`, `outbox_deliveries_total{outcome="dead_letter"}`
+  and `outbox_deliveries_total{outcome="superseded"}` (a non-zero
+  `superseded` rate means claims are being lost — check for duplicate
+  workers or slow DB writes, not a delivery failure); dead-lettered rows
   keep `lastError` and stay queryable in `outbox_events`. Fix the cause,
   then requeue by setting `status="pending", attempts=0,
 nextAttemptAt=now` (no automated replay UI exists — do not invent one
@@ -151,7 +168,11 @@ nextAttemptAt=now` (no automated replay UI exists — do not invent one
   no-handler, retry-then-deliver, concurrent ticks, rollback sends
   nothing, sealed-secret mail paths, SMTP-failure honesty, staff unread
   count/idempotency/isolation); `tests/unit/mail-handlers.test.ts`
-  (sealing, fail-closed, approval boundary).
+  (sealing, fail-closed, approval boundary); and — M2-T10 metric audit —
+  `tests/db/outbox-metrics.db.test.ts` (one increment per recorded
+  outcome, retry vs dead-letter separation, `superseded` on a lost claim,
+  stuck-lease dead-letter counted, bounded pending gauges, no recipient or
+  credential values in any outbox metric).
 
 ## 6. M2-T07 / M2-T08 evidence summary
 
