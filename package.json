@@ -27,7 +27,7 @@
     ".": "./dist/server.js"
   },
   "engines": {
-    "node": ">=22.0.0 <25",
+    "node": ">=22.0.0 <27",
     "pnpm": ">=10"
   },
   "files": [
