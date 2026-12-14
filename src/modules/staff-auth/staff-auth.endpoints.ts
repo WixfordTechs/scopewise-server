@@ -7,6 +7,7 @@ import {
     type StaffPermission,
 } from "@modules/staff-auth/constants/staff-auth.constants.js";
 import { audit_categories, audit_events } from "@shared/audit/audit.events.js";
+import type { audit_event_metadata } from "@shared/audit/audit.events.js";
 import { auditQuerySchema } from "@modules/staff-auth/validations/staff-audit.validation.js";
 import { overviewQuerySchema, overviewResponseSchema } from "@modules/overview/overview.schemas.js";
 import { settingsResponseSchema } from "@modules/settings/settings.schemas.js";
@@ -52,6 +53,21 @@ export type IdempotencyScope =
 /** A command whose repeat is safe without a key; the reason is mandatory documentation. */
 const repeatable = (reason: string): IdempotencyScope => ({ kind: "none", reason });
 
+/**
+ * Which audit events a command writes (AUDIT-01, approved).
+ *
+ * Every mutating route must declare this. A permission-gated mutation may not use
+ * `none`: a privileged change that writes no audit event is a defect, not a choice.
+ * The names are checked against the registered allow-list (`audit.events.ts`), so a
+ * route cannot invent an event that has no approved metadata shape.
+ */
+export type AuditScope =
+    | {
+          readonly kind: "events";
+          readonly events: readonly (keyof typeof audit_event_metadata)[];
+      }
+    | { readonly kind: "none"; readonly reason: string };
+
 interface StaffEndpointBase {
     /** Relative to `/api/v1/staff`, OpenAPI style (`{param}`). */
     readonly path: string;
@@ -84,6 +100,7 @@ export type StaffEndpoint =
     | (StaffEndpointBase & {
           readonly method: "post" | "patch" | "delete";
           readonly idempotency: IdempotencyScope;
+          readonly audit: AuditScope;
       });
 
 const iso = z.iso.datetime();
@@ -172,6 +189,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         idempotency: repeatable(
             "Authentication attempt: a repeat issues a fresh session by design; there is no business effect to deduplicate.",
         ),
+        audit: { kind: "events", events: ["staff.login_succeeded", "staff.login_failed"] },
         body: loginSchema,
         success: {
             status: 200,
@@ -190,6 +208,10 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         idempotency: repeatable(
             "Rotates the pending enrolment secret; sending it again is an explicit restart.",
         ),
+        audit: {
+            kind: "none",
+            reason: "Creates a pending enrolment challenge only; no account state changes, so there is no registered event to write.",
+        },
         body: twoFactorStartSchema,
         success: {
             status: 200,
@@ -207,6 +229,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         idempotency: repeatable(
             "Consumes a single-use challenge token, so a replay cannot succeed.",
         ),
+        audit: { kind: "events", events: ["staff.two_factor_enabled", "staff.login_succeeded"] },
         body: twoFactorCodeSchema,
         success: {
             status: 200,
@@ -224,6 +247,14 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         idempotency: repeatable(
             "Consumes a single-use challenge token, so a replay cannot succeed.",
         ),
+        audit: {
+            kind: "events",
+            events: [
+                "staff.login_succeeded",
+                "staff.two_factor_failed",
+                "staff.two_factor_recovery_used",
+            ],
+        },
         body: twoFactorCodeSchema,
         success: { status: 200, description: "Signed in", data: signedIn },
         errors: [400, 401, 429, 503],
@@ -248,6 +279,10 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         summary: "Set your own idle timeout",
         access: session,
         idempotency: repeatable("Idempotent set: repeating the same idle timeout is a no-op."),
+        audit: {
+            kind: "none",
+            reason: "Personal preference owned by the caller; not a privileged operation and no audit event is registered for it.",
+        },
         body: preferencesSchema,
         success: {
             status: 200,
@@ -265,6 +300,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         idempotency: repeatable(
             "Naturally idempotent: repeating it revokes nothing and returns the same result.",
         ),
+        audit: { kind: "events", events: ["staff.logout"] },
         success: { status: 204, description: "Session ended" },
         errors: [401, 503],
     },
@@ -277,6 +313,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         idempotency: repeatable(
             "Naturally idempotent: repeating it revokes nothing and returns the same result.",
         ),
+        audit: { kind: "events", events: ["staff.logout_all_devices"] },
         success: { status: 204, description: "All sessions ended" },
         errors: [401, 503],
     },
@@ -289,6 +326,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         idempotency: repeatable(
             "A staff record has at most one pending invitation (a repeat returns 409 and points at resend), so no second invitation is created.",
         ),
+        audit: { kind: "events", events: ["staff.invite_sent"] },
         body: inviteStaffSchema,
         success: { status: 201, description: "Invitation created", data: invitation },
         errors: [400, 401, 403, 409, 503],
@@ -302,6 +340,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         idempotency: repeatable(
             "Explicitly the duplicate path: it invalidates the previous link and issues one new token.",
         ),
+        audit: { kind: "events", events: ["staff.invite_resent"] },
         success: { status: 200, description: "Invitation resent", data: invitation },
         errors: [400, 401, 403, 404, 409, 503],
     },
@@ -312,6 +351,10 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         summary: "Show who an invitation link is for",
         access: open,
         idempotency: repeatable("Read-only lookup of an invitation; no state changes."),
+        audit: {
+            kind: "none",
+            reason: "Read-only lookup of who an invitation is for; no state changes and no event is registered for it.",
+        },
         body: inspectInvitationSchema,
         success: {
             status: 200,
@@ -327,6 +370,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         summary: "Accept an invitation by choosing a name and password",
         access: open,
         idempotency: repeatable("Consumes a single-use invitation token."),
+        audit: { kind: "events", events: ["staff.invite_accepted"] },
         body: acceptInvitationSchema,
         success: {
             status: 200,
@@ -344,6 +388,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         idempotency: repeatable(
             "Rate-limited request whose repeat only re-sends the same intent; no state is created.",
         ),
+        audit: { kind: "events", events: ["staff.password_reset_requested"] },
         body: forgotPasswordSchema,
         success: {
             status: 202,
@@ -358,6 +403,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         summary: "Set a new password from a reset link",
         access: open,
         idempotency: repeatable("Consumes a single-use reset token."),
+        audit: { kind: "events", events: ["staff.password_reset_completed"] },
         body: resetPasswordSchema,
         success: { status: 200, description: "Password updated; all sessions ended" },
         errors: [400, 429, 503],
@@ -398,6 +444,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         idempotency: repeatable(
             "Idempotent set: setting the role a member already has changes nothing.",
         ),
+        audit: { kind: "events", events: ["staff.role_changed"] },
         body: changeRoleSchema,
         success: { status: 200, description: "Role updated", data: member },
         errors: [400, 401, 403, 404, 409, 503],
@@ -411,6 +458,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         idempotency: repeatable(
             "Idempotent transition: a repeat returns 409 'already suspended' and changes nothing.",
         ),
+        audit: { kind: "events", events: ["staff.suspended"] },
         success: { status: 200, description: "Account suspended", data: member },
         errors: [400, 401, 403, 404, 409, 503],
     },
@@ -423,6 +471,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         idempotency: repeatable(
             "Repeating leaves the account in the same state; the member enrols again at next sign-in.",
         ),
+        audit: { kind: "events", events: ["staff.two_factor_reset"] },
         success: { status: 200, description: "Two-factor reset", data: member },
         errors: [400, 401, 403, 404, 409, 503],
     },
@@ -435,6 +484,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         idempotency: repeatable(
             "Idempotent transition: a repeat on an active member changes nothing.",
         ),
+        audit: { kind: "events", events: ["staff.reactivated"] },
         success: { status: 200, description: "Account reactivated", data: member },
         errors: [400, 401, 403, 404, 409, 503],
     },
@@ -468,6 +518,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         summary: "End another session",
         access: need("staff"),
         idempotency: repeatable("Idempotent delete: the second call finds no session."),
+        audit: { kind: "events", events: ["staff.session_revoked"] },
         success: { status: 204, description: "Session ended" },
         errors: [400, 401, 403, 404, 409, 503],
     },

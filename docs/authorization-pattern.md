@@ -82,11 +82,19 @@ idempotency scope check all derive from it. "open" = BFF key only (public
 auth flows with their own token/secret checks); "session" = any signed-in
 staff.
 
-The same registry now carries two compile-enforced declarations per entry:
-`access` (who may call it) and — for every non-GET route — `idempotency`
-(Part H I1/I2, `{ kind: "required"; domainGuard }` or
+The same registry carries three compile-enforced declarations per entry:
+`access` (who may call it) and, for every non-GET route, `idempotency`
+(Part H I1/I2: `{ kind: "required"; domainGuard }` or `{ kind: "none"; reason }`)
+and `audit` (AUDIT-01: `{ kind: "events"; events: [...] }` or
 `{ kind: "none"; reason }`). See `docs/idempotency.md` → "Scope declaration".
-A new admin mutation therefore cannot be mounted without answering both.
+A new admin mutation therefore cannot be mounted without answering all three.
+
+**Audit is not optional for a privileged mutation.** A route whose `access` is
+`permission` must declare at least one event; `tests/unit/staff-endpoint-audit.test.ts`
+fails otherwise, and it also fails when a declared event is not in the approved
+allow-list (`audit_event_metadata`) or when a registered `staff.*` event is
+declared by no route. The event names are therefore checked against the code that
+writes them, not copied from a document.
 
 | Group                                                                                                                                                                                                   | Access                                          |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
