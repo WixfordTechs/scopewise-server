@@ -77,9 +77,16 @@ explicitly.
 
 ## Route inventory (staff, from `staff_endpoints` registry)
 
-Registry is the single source: routers, OpenAPI and the matrix test all
-derive from it. "open" = BFF key only (public auth flows with their own
-token/secret checks); "session" = any signed-in staff.
+Registry is the single source: routers, OpenAPI, the matrix test and the
+idempotency scope check all derive from it. "open" = BFF key only (public
+auth flows with their own token/secret checks); "session" = any signed-in
+staff.
+
+The same registry now carries two compile-enforced declarations per entry:
+`access` (who may call it) and — for every non-GET route — `idempotency`
+(Part H I1/I2, `{ kind: "required"; domainGuard }` or
+`{ kind: "none"; reason }`). See `docs/idempotency.md` → "Scope declaration".
+A new admin mutation therefore cannot be mounted without answering both.
 
 | Group                                                                                                                                                                                                   | Access                                          |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |

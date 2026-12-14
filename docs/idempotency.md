@@ -1,7 +1,8 @@
 # Idempotency (M2-T05 infrastructure)
 
-Status (2026-12-14): **v2 executor implemented (R1); no production route uses it yet.** The owner approved the
-idempotency architecture with conditions (I1–I11, register Part H / I-decisions). This page describes the
+Status (2026-12-14): **v2 executor implemented (R1); no production route is wrapped by `idempotentCommand`
+yet, but every mutating staff route now declares its scope (I1 — see "Scope declaration" below).** The owner
+approved the idempotency architecture with conditions (I1–I11, register Part H / I-decisions). This page describes the
 approved v2 design first; the earlier v1 primitives are kept below as **legacy**, to be removed in step R5 once
 every v1-only test has a stricter v2 replacement.
 
@@ -13,6 +14,25 @@ A record is created **already `completed`, inside the same MongoDB transaction t
 effect.** There is no persisted `processing` or `failed` state, no lease, and no release-on-disconnect. A
 record exists if and only if its effect committed. Code: `src/shared/idempotency/idempotency.executor.ts`
 (`IdempotencyExecutor`), route wrapper `src/shared/idempotency/idempotent-command.ts` (`idempotentCommand`).
+
+### Scope declaration (I1)
+
+I1 requires every non-GET route to declare whether it needs a key, and every keyed operation to name its
+domain guard. This is enforced by the type, not by a convention:
+
+- `StaffEndpoint` (`src/modules/staff-auth/staff-auth.endpoints.ts`) is a discriminated union: a `get` declares
+  nothing, while `post`/`patch`/`delete` **must** carry `idempotency: IdempotencyScope`.
+- `IdempotencyScope` is either
+  `{ kind: "required"; domainGuard }` or `{ kind: "none"; reason }` — a command whose repeat is safe must say
+  why, in a sentence, next to the route it describes.
+- `tests/unit/staff-endpoint-idempotency.test.ts` re-checks all of it at runtime, so a cast, a data-driven
+  registry or a JS consumer cannot bypass the rule.
+
+Current shape of the 27 staff endpoints: 9 reads declare nothing; 18 mutations declare `none`, because each one
+is naturally repeatable (a single-use token/challenge is consumed, or the operation is an idempotent set/state
+transition/delete, or the duplicate is rejected with `409`). No staff command needs a key yet. The first real
+`required` scopes arrive with the Review Queue commands (`approve`, `return`) in M5, which is why the guard is
+part of the type now rather than retrofitted later.
 
 ### State machine
 
