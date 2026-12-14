@@ -126,7 +126,7 @@ export class UserMailService {
 
     private async deliver(to: string, kind: string, email: RenderedEmail): Promise<boolean> {
         if (!this.transport.isConfigured()) {
-            logger.warn({ to, kind }, "smtp is not configured; customer email was not sent");
+            logger.warn({ kind }, "smtp is not configured; customer email was not sent");
             return false;
         }
         try {

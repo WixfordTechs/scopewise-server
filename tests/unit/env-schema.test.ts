@@ -110,6 +110,35 @@ describe("envSchema email", () => {
         expect(parsed.SMTP_PORT).toBe(587);
         expect(parsed.SMTP_SECURE).toBe(false);
     });
+
+    it("rejects implicit TLS port 465 with TLS disabled", () => {
+        // Plaintext against 465 always fails at send time; catch it at boot.
+        const result = envSchema.safeParse({ ...base, SMTP_PORT: "465" });
+
+        expect(result.success).toBe(false);
+        if (!result.success) {
+            expect(result.error.issues.map((issue) => issue.message)).toContain(
+                "SMTP_SECURE must be true for SMTP_PORT 465 (implicit TLS)",
+            );
+            expect(result.error.issues.map((issue) => issue.path.join("."))).toContain(
+                "SMTP_SECURE",
+            );
+        }
+    });
+
+    it("accepts port 465 with implicit TLS enabled", () => {
+        const parsed = envSchema.parse({ ...base, SMTP_PORT: "465", SMTP_SECURE: "true" });
+
+        expect(parsed.SMTP_PORT).toBe(465);
+        expect(parsed.SMTP_SECURE).toBe(true);
+    });
+
+    it("accepts an explicit STARTTLS configuration on 587", () => {
+        const parsed = envSchema.parse({ ...base, SMTP_PORT: "587", SMTP_SECURE: "false" });
+
+        expect(parsed.SMTP_PORT).toBe(587);
+        expect(parsed.SMTP_SECURE).toBe(false);
+    });
 });
 
 describe("envSchema basics", () => {

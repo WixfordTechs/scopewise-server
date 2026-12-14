@@ -284,6 +284,17 @@ export const envSchema = z
             });
         }
 
+        // Port 465 is implicit TLS: `secure: false` there means the client
+        // would start a plaintext session against a TLS port and every send
+        // fails at runtime. Reject the combination at boot instead.
+        if (data.SMTP_SECURE === false && data.SMTP_PORT === 465) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["SMTP_SECURE"],
+                message: "SMTP_SECURE must be true for SMTP_PORT 465 (implicit TLS)",
+            });
+        }
+
         if (
             isPartiallySet([
                 data.CLOUDINARY_CLOUD_NAME,

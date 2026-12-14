@@ -21,6 +21,7 @@ import { UserModel } from "@modules/user-auth/models/user.model.js";
 import { UserTokenModel } from "@modules/user-auth/models/user-token.model.js";
 import { UserVerificationCodeModel } from "@modules/user-auth/models/user-verification-code.model.js";
 import { hashToken } from "@shared/security/token.service.js";
+import { logger } from "@utils/logger.js";
 import { connectIsolatedDb } from "./helpers.js";
 
 let cleanup: () => Promise<void>;
@@ -357,6 +358,105 @@ describe("approved mail handlers (M2-T07/T08)", () => {
         await runTick(handlers);
         expect(fake.sent).toHaveLength(1);
         expect(fake.sent[0]?.text).toContain(`/reset-password?token=${token}`);
+    });
+
+    it("records an unconfigured mail transport as retry, never as a delivery", async () => {
+        const user = await UserModel.create({
+            email: "no-smtp@example.test",
+            name: "No SMTP",
+            status: "active",
+            termsVersion: "draft-1",
+            termsAcceptedAt: new Date(),
+        });
+        const doc = await enqueueMail(
+            mail_event_types.userGoogleActivated,
+            { userId: user._id.toString() },
+            "google-no-smtp-1",
+            "user",
+            user._id.toString(),
+        );
+
+        const fake = makeFakeMailer();
+        const handlers = new OutboxHandlers();
+        handlers.register(
+            mail_event_types.userGoogleActivated,
+            makeMailHandlers(depsWith({ isConfigured: () => false, send: fake.mailer.send }))
+                .userGoogleActivated,
+        );
+        await runTick(handlers);
+
+        const stored = await OutboxModel.findById(doc._id).exec();
+        expect(stored?.status).toBe("pending");
+        expect(stored?.attempts).toBe(1);
+        // The transport was never asked to send: no false acceptance either.
+        expect(fake.mailer.send).not.toHaveBeenCalled();
+    });
+
+    it("writes no recipient, code or token into delivery records", async () => {
+        const user = await UserModel.create({
+            email: "private.person@example.test",
+            name: "Private Person",
+            status: "pending",
+            termsVersion: "draft-1",
+            termsAcceptedAt: new Date(),
+        });
+        const code = "313373";
+        await UserVerificationCodeModel.create({
+            _id: user._id,
+            codeHash: hashCodeForTest(user._id.toString(), code),
+            codeExpiresAt: new Date(Date.now() + 10 * 60_000),
+            failedAttempts: 0,
+            lastSentAt: new Date(),
+            windowStartedAt: new Date(),
+            sentInWindow: 1,
+            purgeAt: new Date(Date.now() + 3_600_000),
+        });
+        await outboxService.enqueue({
+            aggregateType: "user",
+            aggregateId: user._id.toString(),
+            type: mail_event_types.userVerificationCode,
+            payload: {
+                userId: user._id.toString(),
+                sealedCode: sealMailSecret(code, sealingKey),
+            },
+            dedupeKey: "verify-log-privacy-1",
+        });
+
+        const info = vi.spyOn(logger, "info").mockImplementation(() => undefined);
+        const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+        const error = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+        let serialised: string;
+        try {
+            const fake = makeFakeMailer();
+            const handlers = new OutboxHandlers();
+            handlers.register(
+                mail_event_types.userVerificationCode,
+                makeMailHandlers(depsWith(fake.mailer)).userVerificationCode,
+            );
+            await runTick(handlers);
+            // Delivery actually happened (so the log assertion is meaningful).
+            expect(fake.sent).toHaveLength(1);
+            // Snapshot BEFORE restoring: mockRestore clears recorded calls.
+            serialised = JSON.stringify([
+                ...info.mock.calls,
+                ...warn.mock.calls,
+                ...error.mock.calls,
+            ]);
+        } finally {
+            info.mockRestore();
+            warn.mockRestore();
+            error.mockRestore();
+        }
+        for (const sensitive of [
+            "private.person@example.test",
+            code,
+            "verification code",
+            "Sealed",
+        ]) {
+            expect(serialised).not.toContain(sensitive);
+        }
+        // Operational correlation stays: the event type/id are logged.
+        expect(serialised).toContain(mail_event_types.userVerificationCode);
     });
 
     it("records SMTP submission failure for retry instead of claiming success", async () => {
