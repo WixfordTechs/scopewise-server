@@ -85,10 +85,17 @@ export class GetHealthStatusQuery {
 
         if (connection.readyState !== mongoose.ConnectionStates.connected) return "down";
 
+        const db = connection.db;
+        if (!db) {
+            // Connected state without a database handle (e.g. mid-connect or
+            // after a driver reset). Never report `up` without an answer from
+            // the server: an unverified "healthy" is worse than a probe blip.
+            logger.warn({ reason: "connection handle unavailable" }, "readiness ping failed");
+            return "down";
+        }
+
         try {
-            await connection.db
-                ?.admin()
-                .command({ ping: 1 }, { timeoutMS: ping_database_timeout_ms });
+            await db.admin().command({ ping: 1 }, { timeoutMS: ping_database_timeout_ms });
             return "up";
         } catch (err) {
             // Connected but ping failed: observable degradation, logged once
