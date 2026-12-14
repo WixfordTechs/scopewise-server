@@ -15,6 +15,17 @@ import {
     notificationFeedQuerySchema,
     notificationFeedSchema,
 } from "@modules/notifications/notifications.schemas.js";
+import {
+    approveReviewSchema,
+    returnReviewSchema,
+    reviewActionReceiptSchema,
+    reviewDetailSchema,
+    reviewListQuerySchema,
+    reviewListSchema,
+    reviewOptionsSchema,
+    reviewSummaryCountsSchema,
+    saveReviewSchema,
+} from "@modules/review/review.schemas.js";
 import { searchQuerySchema, searchResponseSchema } from "@modules/search/search.schemas.js";
 import {
     loginSchema,
@@ -78,7 +89,8 @@ interface StaffEndpointBase {
         | "Overview"
         | "Platform settings"
         | "Notifications"
-        | "Global search";
+        | "Global search"
+        | "Review queue";
     readonly summary: string;
     readonly access: EndpointAccess;
     readonly body?: z.ZodType;
@@ -88,7 +100,7 @@ interface StaffEndpointBase {
         readonly data?: z.ZodType;
         readonly description: string;
     };
-    readonly errors: readonly (400 | 401 | 403 | 404 | 409 | 429 | 503)[];
+    readonly errors: readonly (400 | 401 | 403 | 404 | 409 | 412 | 429 | 503)[];
 }
 
 /**
@@ -580,5 +592,118 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
             data: searchResponseSchema,
         },
         errors: [400, 401, 503],
+    },
+    {
+        method: "get",
+        path: "/reviews",
+        tag: "Review queue",
+        summary: "Review queue page (cursor paging, status/type/q filters, assignee=me)",
+        access: need("review"),
+        query: reviewListQuerySchema,
+        success: {
+            status: 200,
+            description: "One page of the queue, oldest first by default with the _id tie-breaker",
+            data: reviewListSchema,
+        },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/reviews/summary",
+        tag: "Review queue",
+        summary: "Open queue tab counters, including the caller's own assigned count",
+        access: need("review"),
+        success: {
+            status: 200,
+            description: "Counts for open, mine, medium, custom and scope",
+            data: reviewSummaryCountsSchema,
+        },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/reviews/options",
+        tag: "Review queue",
+        summary: "Assignable staff and scope-editor options",
+        access: need("review"),
+        success: {
+            status: 200,
+            description:
+                "Active staff who hold the review permission; the Feature Library is empty until M9 and reports featuresAvailable=false",
+            data: reviewOptionsSchema,
+        },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/reviews/{reviewId}",
+        tag: "Review queue",
+        summary: "One review with its scope, questions and server-owned estimate",
+        access: need("review"),
+        success: {
+            status: 200,
+            description: "The review detail, including the current version for later mutations",
+            data: reviewDetailSchema,
+        },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "patch",
+        path: "/reviews/{reviewId}",
+        tag: "Review queue",
+        summary: "Save draft scope, questions, note and owner (open reviews only)",
+        access: need("review"),
+        idempotency: repeatable(
+            "Version-guarded compare-and-set: a repeat with the same version is rejected as a conflict and cannot duplicate an effect, so a key adds nothing.",
+        ),
+        audit: { kind: "events", events: ["review.scope.updated", "review.assigned"] },
+        body: saveReviewSchema,
+        success: {
+            status: 200,
+            description:
+                "New status and version; the client sends the version back on the next edit",
+            data: reviewActionReceiptSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 412, 503],
+    },
+    {
+        method: "post",
+        path: "/reviews/{reviewId}/approve",
+        tag: "Review queue",
+        summary: "Approve a review and release the scope (admin permission; idempotent command)",
+        access: need("approve"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Compare-and-set on version plus the terminal status: only status=open at the presented version can transition to approved.",
+        },
+        audit: { kind: "events", events: ["review.approved"] },
+        body: approveReviewSchema,
+        success: {
+            status: 200,
+            description: "Receipt with the terminal status and the new version",
+            data: reviewActionReceiptSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 412, 503],
+    },
+    {
+        method: "post",
+        path: "/reviews/{reviewId}/return",
+        tag: "Review queue",
+        summary: "Return a review to the client with a required note (admin permission)",
+        access: need("approve"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Compare-and-set on version plus the terminal status: only status=open at the presented version can transition to returned.",
+        },
+        audit: { kind: "events", events: ["review.returned"] },
+        body: returnReviewSchema,
+        success: {
+            status: 200,
+            description: "Receipt with the terminal status and the new version",
+            data: reviewActionReceiptSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 412, 503],
     },
 ];

@@ -13,7 +13,8 @@ const error_descriptions = {
     401: "Missing, invalid or expired BFF key or session",
     403: "The role lacks the required permission",
     404: "Not found",
-    409: "Conflicts with the current state",
+    409: "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+    412: "A required precondition is not met (PRECONDITION_FAILED)",
     429: "Too many requests",
     503: "Staff authentication is not configured or the service is unavailable",
 } as const;

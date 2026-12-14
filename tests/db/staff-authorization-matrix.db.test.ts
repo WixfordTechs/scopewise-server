@@ -13,6 +13,7 @@ import { createOverviewRouter } from "@modules/overview/routes/overview.routes.j
 import { createSettingsRouter } from "@modules/settings/routes/settings.routes.js";
 import { createNotificationsRouter } from "@modules/notifications/routes/notifications.routes.js";
 import { createSearchRouter } from "@modules/search/routes/search.routes.js";
+import { createReviewRouter } from "@modules/review/routes/review.routes.js";
 import { hashPassword } from "@shared/security/password.service.js";
 import { staff_endpoints, type StaffEndpoint } from "@modules/staff-auth/staff-auth.endpoints.js";
 import {
@@ -104,6 +105,7 @@ describe("endpoint inventory", () => {
             ...collect(createSettingsRouter(), ""),
             ...collect(createNotificationsRouter(), ""),
             ...collect(createSearchRouter(), ""),
+            ...collect(createReviewRouter(), ""),
         ].sort();
         const documented = staff_endpoints
             .map((e) => `${e.method.toUpperCase()} ${e.path.replace(/\{(\w+)\}/g, ":$1")}`)

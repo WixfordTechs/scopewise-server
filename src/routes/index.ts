@@ -7,6 +7,7 @@ import { createOverviewRouter } from "@modules/overview/routes/overview.routes.j
 import { createSettingsRouter } from "@modules/settings/routes/settings.routes.js";
 import { createNotificationsRouter } from "@modules/notifications/routes/notifications.routes.js";
 import { createSearchRouter } from "@modules/search/routes/search.routes.js";
+import { createReviewRouter } from "@modules/review/routes/review.routes.js";
 
 /**
  * Root router. Every feature module mounts its router here under `/api/v1`
@@ -24,6 +25,7 @@ v1.use("/staff", createOverviewRouter());
 v1.use("/staff", createSettingsRouter());
 v1.use("/staff", createNotificationsRouter());
 v1.use("/staff", createSearchRouter());
+v1.use("/staff", createReviewRouter());
 router.use("/api/v1", v1);
 
 export { router as apiRouter };

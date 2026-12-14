@@ -19,6 +19,12 @@ export interface AuditEventDoc {
     userAgent?: string;
     requestId?: string;
     metadata: Record<string, unknown>;
+    /**
+     * Minimal, immutable display snapshot of the target (AUDIT-03, approved 2026-12-14 as
+     * `{ type, id, displaySnapshot }`). Only the keys in `target_snapshot_keys` survive, each a
+     * short string, so no confidential record content can reach the audit log.
+     */
+    targetSnapshot?: Readonly<Record<string, string>>;
     createdAt: Date;
 }
 
@@ -36,6 +42,7 @@ const auditEventSchema = new Schema<AuditEventDoc>(
         userAgent: immutable(String),
         requestId: immutable(String),
         metadata: { ...immutable(Schema.Types.Mixed), default: {} },
+        targetSnapshot: immutable(Schema.Types.Mixed),
     },
     {
         collection: "audit_events",

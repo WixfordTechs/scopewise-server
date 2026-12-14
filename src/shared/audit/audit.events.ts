@@ -18,6 +18,10 @@ export const audit_event_metadata = {
     "staff.role_changed": ["changedFields", "fromRole", "toRole", "revokedSessions"],
     "staff.suspended": ["changedFields", "fromStatus", "toStatus", "revokedSessions"],
     "staff.reactivated": ["changedFields", "fromStatus", "toStatus"],
+    "review.scope.updated": ["changedFields", "version", "status"],
+    "review.assigned": ["fromOwnerId", "toOwnerId", "version"],
+    "review.approved": ["fromStatus", "toStatus", "version"],
+    "review.returned": ["fromStatus", "toStatus", "version"],
     "user.signed_up": ["role", "method"],
     "user.email_verified": ["sessionId"],
     "user.login_succeeded": ["sessionId", "remember", "method"],
@@ -51,5 +55,5 @@ export const categoryOf = (event: AuditEvent): AuditCategory =>
 export const eventsInCategory = (category: AuditCategory): AuditEvent[] =>
     audit_events.filter((event) => categoryOf(event) === category);
 
-export const audit_target_types = ["staff", "user"] as const;
+export const audit_target_types = ["staff", "user", "review"] as const;
 export type AuditTargetType = (typeof audit_target_types)[number];

@@ -6,6 +6,7 @@ import { createOverviewRouter } from "@modules/overview/routes/overview.routes.j
 import { createSettingsRouter } from "@modules/settings/routes/settings.routes.js";
 import { createNotificationsRouter } from "@modules/notifications/routes/notifications.routes.js";
 import { createSearchRouter } from "@modules/search/routes/search.routes.js";
+import { createReviewRouter } from "@modules/review/routes/review.routes.js";
 
 /**
  * Registry ↔ mounted routes, without a database.
@@ -38,6 +39,7 @@ const mountedRoutes = (): string[] =>
         ...collect(createSettingsRouter(), ""),
         ...collect(createNotificationsRouter(), ""),
         ...collect(createSearchRouter(), ""),
+        ...collect(createReviewRouter(), ""),
     ].sort();
 
 const documentedRoutes = (): string[] =>
