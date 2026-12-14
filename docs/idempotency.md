@@ -1,11 +1,121 @@
 # Idempotency (M2-T05 infrastructure)
 
-Status: **infrastructure implemented, route semantics pending approval.**
-The store, claim/replay primitives and an opt-in middleware exist and are
-tested. No production route uses them yet: which operations require a key,
-retention duration and the replay/error contract are N-DATA-01c decisions
-still awaiting owner approval (RQ-09 Review Queue specifics are separate
-and remain OPEN in M5).
+Status (2026-12-14): **v2 executor implemented (R1); no production route uses it yet.** The owner approved the
+idempotency architecture with conditions (I1–I11, register Part H / I-decisions). This page describes the
+approved v2 design first; the earlier v1 primitives are kept below as **legacy**, to be removed in step R5 once
+every v1-only test has a stricter v2 replacement.
+
+## v2 design (approved with conditions)
+
+### The one invariant
+
+A record is created **already `completed`, inside the same MongoDB transaction that commits the business
+effect.** There is no persisted `processing` or `failed` state, no lease, and no release-on-disconnect. A
+record exists if and only if its effect committed. Code: `src/shared/idempotency/idempotency.executor.ts`
+(`IdempotencyExecutor`), route wrapper `src/shared/idempotency/idempotent-command.ts` (`idempotentCommand`).
+
+### State machine
+
+```
+(absent) --[one transaction: claim + work + seal]--> completed --[expiresAt passes]--> replaceable
+```
+
+| Situation                                                | Behavior                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Work throws / is rejected                                | transaction aborts; nothing recorded; the retry executes                                                                                                                                                                                                                                                                                                       |
+| Client disconnects or the 15 s timeout answers 503       | **not an input.** The work continues and commits; the retry replays. A 503/timeout means _outcome unknown: retry with the same key_                                                                                                                                                                                                                            |
+| Same key, concurrent                                     | unique scope index: one winner. A loser retries with its own bounded loop and then replays (winner committed) or gets **409 + `Retry-After`** (winner still in flight, wait budget spent)                                                                                                                                                                      |
+| Same key, different fingerprint                          | **422 `IDEMPOTENCY_KEY_REUSED`** once the winner has committed. While the winner is in flight a mismatch cannot be told apart from a duplicate, so the loser gets the same retryable 409                                                                                                                                                                       |
+| Commit result unknown (`UnknownTransactionCommitResult`) | the commit is retried; if still unknown the executor does a **majority-read receipt lookup before any re-execution**: receipt with our `claimId` ⇒ it committed (returned as executed, `recoveredAfterAmbiguousCommit`); another claim ⇒ replay/mismatch; absent ⇒ safe to re-run (the unique key makes a still-open original conflict instead of duplicating) |
+| Database unavailable for the whole wait budget           | **503 + `Retry-After`**, nothing recorded                                                                                                                                                                                                                                                                                                                      |
+| Response larger than `maxResponseBytes`                  | aborted **before** commit (500): no effect, no record                                                                                                                                                                                                                                                                                                          |
+| Record expired                                           | the same key is a new request; replacement is a conditional update fenced by `expiresAt <= now` and a fresh `claimId` inside the transaction                                                                                                                                                                                                                   |
+| Process crash before commit                              | nothing persisted. The server may keep the open transaction until it is reaped, so a same-key retry can see conflicts for up to the server's transaction lifetime; never a duplicate                                                                                                                                                                           |
+
+### Transaction boundary
+
+```
+authn -> authz -> rate limit -> validation (body, query) -> idempotency wrapper
+   majority lookup: replay | 422 | continue
+   transaction (snapshot / majority), ONE attempt per loop iteration, executor-owned retry:
+      1 claim   insert record (or fenced takeover of an expired one)   <- loser fails here, before any work
+      2 work    business writes, ledger lines, audit, outbox row         (no external side effects; may re-run)
+      3 seal    store status, headers (allow-list), body bytes, resourceRef
+   commit  -> respond with exactly the stored bytes
+```
+
+The executor deliberately does **not** use `withTransaction`: that helper retries transient errors without
+bound and a lost race would spin past the request timeout (spike B4a). Wait budget defaults to
+`min(5 s, REQUEST_TIMEOUT_MS / 3)` and must stay below the request timeout.
+
+### Replay and responses (I7, P5)
+
+- Replay returns the stored status, the allow-listed headers (`Location`, `Content-Type`) and the **byte-identical
+  body**, plus `Idempotent-Replayed: true`. The body keeps the original `requestId`.
+- Cookies and credentials are never stored or replayed. Non-JSON, streaming and redirect responses are not
+  supported for required-idempotency operations; `204` (empty) is.
+- New command endpoints return compact receipts (id, status, link); details come from `GET` (P5). Existing
+  endpoint contracts are not changed.
+
+### Fingerprint (I6)
+
+`method + operation id + path params + canonical body + declared query`. Undeclared query parameters are rejected
+(400) before any claim; declared ones are validated and canonicalized by the descriptor (`booleanFlagQuery`:
+`false` ≡ absent). The algorithm is versioned (`fpVersion`; a record is always compared with the function of its
+own version; an unknown version is an error, not a mismatch). Headers are never fingerprinted.
+
+### Operation classes (I3 conditions — exact definitions)
+
+| Class                    | Definition                                                                                                                                                                                                                                                                                                                                                                                | Idempotency                                                                  | Status                                                              |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| **T — transactional**    | every effect of the operation is a write to this MongoDB deployment that can join one transaction: state change, ledger lines, audit event, outbox row                                                                                                                                                                                                                                    | **required**; claim + work + seal in one transaction via `idempotentCommand` | implemented (R1)                                                    |
+| **I — intent**           | the operation needs an external system (payment provider, bank). The HTTP command commits only a **durable intent + receipt + outbox command** using the Class T mechanism and answers `202`; a worker calls the provider **outside any transaction** with a provider-side idempotency key derived from the entity id; the result is applied by a compare-and-set on the entity `version` | required; the HTTP part is Class T                                           | **not implemented** — waits for the provider flow (M14-T06/T07/T10) |
+| N — naturally idempotent | repeating has no further effect (e.g. preference `PATCH`, delete-session)                                                                                                                                                                                                                                                                                                                 | none; document the repeat behavior                                           | per-route classification (R3)                                       |
+| X — excluded             | returns or consumes secrets, unauthenticated, webhooks (the provider event id is the key)                                                                                                                                                                                                                                                                                                 | none, with a written reason                                                  | per-route classification (R3)                                       |
+
+Financial operations (P1): funding, release, refund, payout, introduction fee. Retention classes (P3,
+provisional): `standard` 24 h, `financial` 72 h — **replay retention only**.
+
+### Financial uniqueness is independent of retention (INV-6)
+
+The idempotency record protects client retries inside a window. It is never the protection against a duplicate
+debit, credit, payout or refund. Every financial operation must carry its **own immutable, operation-specific
+business key**, enforced by a unique index (and a compare-and-set on `version` for state transitions), written in
+the same transaction as the effect:
+
+- derived from server-generated entity identifiers, **never** from the client `Idempotency-Key`;
+- immutable and unique per business intent, so two different client keys for one intent produce one effect and a
+  retry after expiry returns the existing entity;
+- webhooks/events deduplicated by the provider's unique event id; provider calls carry a provider-side
+  idempotency key derived from the entity id.
+
+The concrete key for each of funding, release, refund, payout and introduction fee is **not defined yet**: the
+money entities and the ledger do not exist (M14-T03/T05 are blocked on X-FIN-04). They must be derived from those
+entities when the ledger is designed and recorded here and in the register; this page does not invent them.
+`tests/db/idempotency-executor.db.test.ts` proves the executor itself stays correct with a stand-in unique key
+(expiry, and two different keys for one intent).
+
+### Cleanup and observability (I11 conditions)
+
+TTL on `expiresAt` is a backstop only; expiry is decided in code. The executor emits events to an optional
+`observer` (`executed`, `replayed`, `conflict_retry`, `infra_retry`, `ambiguous_commit_recovered`,
+`ambiguous_commit_reexecute`, `in_flight_budget_exhausted`, `unavailable`, `oversize`). **Metrics, alerts and
+operational dashboards are not wired yet and are required before production rollout.**
+
+### Verification status and what is still UNVERIFIED
+
+Proven (single node, and a 3-member step-down, on real MongoDB 8.2.6): same-key concurrency, lost commit
+acknowledgement via a real TCP fault, receipt recovery, byte-identical replay through the real middleware chain,
+authn → authz → validation → idempotency ordering. Evidence: `pnpm test:db` (`idempotency-executor`,
+`idempotency-command-http`) and `pnpm test:db:spike`.
+
+**UNVERIFIED — must be closed before production rollout:** multi-node network partition without a primary
+step-down; behavior at the _actual configured_ `transactionLifetimeLimitSeconds` of the target MongoDB (never
+assume 60 s; spikes used 3–5 s) including crash recovery at that limit; half-open TCP connections; production-scale
+throughput and sharding; integration on real production routes (only test routes exist); the Class I provider
+flow; production `fpVersion` tests; metrics and alerting.
+
+## Legacy v1 primitives (to be removed in R5)
 
 ## What is implemented
 
@@ -79,30 +189,17 @@ tokens, session tokens) must **not** be declared idempotency-required
 operations: their responses are replayable by design. Exclude them at
 approval time, or store those responses redacted (decision pending).
 
-## Pending owner approval (N-DATA-01c)
-
-- Operation scope list (which routes get the middleware; money endpoints
-  are expected to require it).
-- Retention window (infrastructure default 24h is not yet approved policy).
-- Unauthenticated operations stay excluded (proposal) until decided.
-- RQ-09 Review Queue specifics (M5, separate).
-
-Until then the middleware is available, tested, and intentionally
-mounted on **no** production route.
-
 ## Task status (M2-T05)
 
-| Criterion                                                         | Status                                           |
-| ----------------------------------------------------------------- | ------------------------------------------------ |
-| Store, claim/replay primitives, atomic expiry takeover            | DONE (tested)                                    |
-| Concurrency: exactly-once claim, failure retry, stale-claim guard | DONE (tested)                                    |
-| Response storage excludes headers/one-time secrets                | DONE (tested: no `Set-Cookie`/credential replay) |
-| Transactional claim (`claimInTransaction`)                        | DONE (tested commit + rollback)                  |
-| Route integration (operation scope)                               | **NEEDS APPROVAL** — N-DATA-01c                  |
-| Retention window (24h infrastructure default)                     | **NEEDS APPROVAL** — N-DATA-01c                  |
-| RQ-09 Review Queue specifics                                      | **BLOCKED** — M5, separate decision              |
+| Criterion                                                                                   | Status                                         |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| v2 executor: bounded retry, atomic claim+work+seal, receipt recovery, byte-identical replay | implemented, tested (R1)                       |
+| Route wrapper with ordering, strict query, fingerprint                                      | implemented, tested (R1)                       |
+| Registry classification of the 34 existing non-GET routes (R3)                              | **not started**                                |
+| OpenAPI `Idempotency-Key` / `Idempotent-Replayed` for required operations (R4)              | **not started** (no required operation exists) |
+| Removal of legacy v1 service/middleware and its superseded tests (R5)                       | **not started**                                |
+| Metrics, alerting, production fpVersion tests, partition test, lifetime-limit test          | **required before production rollout**         |
+| Class I provider behavior                                                                   | **not implemented** (waits for M14)            |
 
-Known limitation left to that approval: stored replay bodies are not
-size-capped. Capping interacts with replay semantics (what to return for
-an oversized body), so it must be decided with the operation scope; it is
-not invented here.
+Legacy v1 limitation, superseded by v2: stored replay bodies were not size-capped and a `failed`/`processing`
+state existed; v2 caps responses and has neither state.
