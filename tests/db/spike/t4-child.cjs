@@ -21,7 +21,11 @@ const [uri, dbName, key] = [process.env.T4_URI, process.env.T4_DB, process.env.T
     await db.collection("t4_effects").insertOne({ key, note: "child-effect" }, { session });
     await db
         .collection("t4_idempotency")
-        .insertOne({ key, status: "completed", by: "child" }, { session });
+        // same scope tuple as the parent's retry, so the unique index really collides
+        .insertOne(
+            { actor: "staff:1", operation: "op.test", key, fingerprint: "f", by: "child" },
+            { session },
+        );
     // The session id lets the parent abort this orphaned transaction deterministically later.
     process.stdout.write(`READY ${session.id.id.toString("hex")}\n`);
     setInterval(() => {}, 1 << 30);

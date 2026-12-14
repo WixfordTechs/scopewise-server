@@ -21,6 +21,8 @@ export default defineConfig({
             STAFF_BFF_SECRET: "test-bff-secret-0123456789-abcdefghijkl",
             USER_BFF_SECRET: "test-user-bff-secret-0123456789-abcdefgh",
             GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com",
+            // real RequestTimeoutMiddleware budget, shortened so the timeout path is testable
+            REQUEST_TIMEOUT_MS: "1200",
         },
         setupFiles: ["./tests/setup.ts"],
         include: ["tests/db/spike/**/*.db.test.ts"],

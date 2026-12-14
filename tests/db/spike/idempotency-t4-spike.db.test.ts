@@ -504,7 +504,7 @@ describe("T4 spike — idempotency concurrency on a real MongoDB replica set", (
         });
     });
 
-    it("T4-7 process killed before commit: nothing visible; orphaned server-side transaction timeline", async () => {
+    it("T4-7 process killed before commit: nothing visible; the orphan holds the key until it is reaped", async () => {
         await resetCollections();
         const LIFETIME_S = 5; // lowered from the 60 s default only to keep the test short
         await admin().command({ setParameter: 1, transactionLifetimeLimitSeconds: LIFETIME_S });
@@ -553,7 +553,7 @@ describe("T4 spike — idempotency concurrency on a real MongoDB replica set", (
             const attempts: Array<{ afterMs: number; open: number; result: string }> = [];
             const started = Date.now();
             let succeeded = false;
-            while (!succeeded && Date.now() - started < 60_000) {
+            while (!succeeded && Date.now() - started < 90_000) {
                 const s = client.startSession();
                 const open = await openTransactions();
                 try {
