@@ -248,3 +248,43 @@ describe("client profile (M7-T02, N-PROF-01)", () => {
         expect(own.status).toBe(404);
     });
 });
+
+describe("verification read model over HTTP (M7-T07)", () => {
+    it("answers for a client with no profile instead of 404", async () => {
+        const user = await seedUser("client");
+        const token = await signIn(user.email);
+
+        const res = await request(app)
+            .get(`${prefix}/profile/verification`)
+            .set(auth(token))
+            .expect(200);
+
+        expect(res.body.data).toMatchObject({
+            status: "not_started",
+            tier: "listed",
+            completed: 0,
+            total: 7,
+            nextStep: { key: "identity", label: "Business identity" },
+        });
+    });
+
+    it("reflects the stored profile checks for an agency", async () => {
+        const agency = await seedUser("agency");
+        const token = await signIn(agency.email);
+
+        await request(app)
+            .patch(`${prefix}/profile/agency`)
+            .set(auth(token))
+            .send({ agencyName: "Northstar Labs" })
+            .expect(200);
+
+        // Staff writes belong to M8; the read model shows the defaults the profile was created with.
+        const res = await request(app)
+            .get(`${prefix}/profile/verification`)
+            .set(auth(token))
+            .expect(200);
+        expect(res.body.data.checks).toHaveLength(7);
+        expect(res.body.data.pending).toHaveLength(7);
+        expect(res.body.data.statusLabel).toBe("Not started");
+    });
+});

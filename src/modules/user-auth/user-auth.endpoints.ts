@@ -7,6 +7,7 @@ import {
 import {
     agencyProfileSchema,
     clientProfileSchema,
+    verificationSummarySchema,
     updateAgencyProfileSchema,
     updateClientProfileSchema,
 } from "@modules/profile/profile.schemas.js";
@@ -257,6 +258,19 @@ export const user_endpoints: readonly UserEndpoint[] = [
         body: updateAgencyProfileSchema,
         success: { status: 200, description: "Saved profile", data: agencyProfileSchema },
         errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "get",
+        path: "/profile/verification",
+        summary:
+            "Verification status and checks for your account (read model; writes are staff-only)",
+        access: session,
+        success: {
+            status: 200,
+            description: "The seven checks, what is pending and what to do next",
+            data: verificationSummarySchema,
+        },
+        errors: [401, 403, 503],
     },
     {
         method: "post",

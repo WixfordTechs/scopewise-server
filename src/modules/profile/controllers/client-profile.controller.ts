@@ -3,6 +3,7 @@ import { UnauthorizedError } from "@shared/errors/app.error.js";
 import { ApiResponse } from "@shared/http/api-response.js";
 import { clientProfileService } from "@modules/profile/services/client-profile.service.js";
 import { agencyProfileService } from "@modules/profile/services/agency-profile.service.js";
+import { verificationService } from "@modules/profile/services/verification.service.js";
 import {
     clientProfileSchema,
     type UpdateAgencyProfileInput,
@@ -34,6 +35,12 @@ export class ClientProfileController {
 
     /** Documented in the registry so the OpenAPI response shape and the code cannot drift. */
     public static readonly schema = clientProfileSchema;
+
+    /** M7-T07: one read for both account kinds; an account without a profile is simply unverified. */
+    public static verification = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        ApiResponse.ok(res, await verificationService.forUser(req.customer.id, req.customer.roles));
+    };
 
     public static getAgency = async (req: Request, res: Response): Promise<void> => {
         if (!req.customer) throw new UnauthorizedError("Authentication required");

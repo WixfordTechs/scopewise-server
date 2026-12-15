@@ -214,3 +214,48 @@ export const agencyProfilePublicSchema = z
 export type AgencyProfileView = z.infer<typeof agencyProfileSchema>;
 export type AgencyProfilePublic = z.infer<typeof agencyProfilePublicSchema>;
 export type UpdateAgencyProfileInput = z.infer<typeof updateAgencyProfileSchema>;
+
+/* ── Verification read model (M7-T07) ───────────────────────────────────────────────────────────── */
+
+export const verificationSummarySchema = z
+    .object({
+        status: z.enum(verification_statuses),
+        statusLabel: z.string(),
+        tier: z.enum(["listed", "verified", "proven"]),
+        checks: z.array(
+            z
+                .object({
+                    key: z.enum(verification_checks),
+                    label: z.string(),
+                    state: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+                    stateLabel: z.string(),
+                })
+                .strict(),
+        ),
+        completed: z.number().int().min(0),
+        total: z.number().int().min(1),
+        pending: z.array(
+            z
+                .object({
+                    key: z.enum(verification_checks),
+                    label: z.string(),
+                    state: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+                    stateLabel: z.string(),
+                })
+                .strict(),
+        ),
+        nextStep: z
+            .object({
+                key: z.enum(verification_checks),
+                label: z.string(),
+                state: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+                stateLabel: z.string(),
+            })
+            .strict()
+            .nullable(),
+        submittedAt: z.iso.datetime().nullable(),
+        reviewedAt: z.iso.datetime().nullable(),
+    })
+    .strict();
+
+export type VerificationSummaryView = z.infer<typeof verificationSummarySchema>;

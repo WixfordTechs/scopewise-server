@@ -54,6 +54,15 @@ export const createUserAuthRouter = (): Router => {
         asyncHandler(ClientProfileController.updateAgency),
     );
 
+    // M7-T07: verification status for either account kind (an account with no profile is unverified).
+    router.get(
+        "/profile/verification",
+        requireUserBff(),
+        authenticateUser(),
+        requireUserRole("client", "agency"),
+        asyncHandler(ClientProfileController.verification),
+    );
+
     const byClientIp = (req: { customerClient?: { ip: string }; ip?: string }): string =>
         ipKeyGenerator(req.customerClient?.ip ?? req.ip ?? "unknown");
 
