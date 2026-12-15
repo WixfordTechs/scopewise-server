@@ -14,6 +14,7 @@ import { createSettingsRouter } from "@modules/settings/routes/settings.routes.j
 import { createNotificationsRouter } from "@modules/notifications/routes/notifications.routes.js";
 import { createSearchRouter } from "@modules/search/routes/search.routes.js";
 import { createReviewRouter } from "@modules/review/routes/review.routes.js";
+import { createVerificationRouter } from "@modules/verification/routes/verification.routes.js";
 import { createStaffUserRouter } from "@modules/staff-auth/routes/staff-user.routes.js";
 import { hashPassword } from "@shared/security/password.service.js";
 import { staff_endpoints, type StaffEndpoint } from "@modules/staff-auth/staff-auth.endpoints.js";
@@ -107,6 +108,7 @@ describe("endpoint inventory", () => {
             ...collect(createNotificationsRouter(), ""),
             ...collect(createSearchRouter(), ""),
             ...collect(createReviewRouter(), ""),
+            ...collect(createVerificationRouter(), ""),
             ...collect(createStaffUserRouter(), "/users"),
         ].sort();
         const documented = staff_endpoints
