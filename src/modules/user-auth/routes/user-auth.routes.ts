@@ -19,8 +19,10 @@ import { requireUserRole } from "@modules/user-auth/policy/customer-policy.js";
 import { validateBody } from "@middleware/validate.middleware.js";
 import { ClientProfileController } from "@modules/profile/controllers/client-profile.controller.js";
 import {
+    createPortfolioItemSchema,
     updateAgencyProfileSchema,
     updateClientProfileSchema,
+    updatePortfolioItemSchema,
 } from "@modules/profile/profile.schemas.js";
 
 export const createUserAuthRouter = (): Router => {
@@ -52,6 +54,31 @@ export const createUserAuthRouter = (): Router => {
         ...agencyProfileGuards,
         validateBody(updateAgencyProfileSchema),
         asyncHandler(ClientProfileController.updateAgency),
+    );
+
+    // M7-T05: portfolio entries. `itemId` is in the path, so ownership is enforced by the query, not
+    // by trusting the id: another agency's item answers 404 exactly like a missing one.
+    router.get(
+        "/profile/agency/portfolio",
+        ...agencyProfileGuards,
+        asyncHandler(ClientProfileController.listPortfolio),
+    );
+    router.post(
+        "/profile/agency/portfolio",
+        ...agencyProfileGuards,
+        validateBody(createPortfolioItemSchema),
+        asyncHandler(ClientProfileController.createPortfolio),
+    );
+    router.patch(
+        "/profile/agency/portfolio/:itemId",
+        ...agencyProfileGuards,
+        validateBody(updatePortfolioItemSchema),
+        asyncHandler(ClientProfileController.updatePortfolio),
+    );
+    router.delete(
+        "/profile/agency/portfolio/:itemId",
+        ...agencyProfileGuards,
+        asyncHandler(ClientProfileController.removePortfolio),
     );
 
     // M7-T07: verification status for either account kind (an account with no profile is unverified).

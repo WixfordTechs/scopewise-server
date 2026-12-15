@@ -259,3 +259,65 @@ export const verificationSummarySchema = z
     .strict();
 
 export type VerificationSummaryView = z.infer<typeof verificationSummarySchema>;
+
+/* ── Agency portfolio items (M7-T05) ────────────────────────────────────────────────────────────── */
+
+const portfolioText = (max: number, label: string) => z.string().trim().min(1, label).max(max);
+
+export const portfolioItemSchema = z
+    .object({
+        id: z.string(),
+        position: z.number().int().min(0),
+        title: z.string(),
+        summary: z.string().nullable(),
+        outcome: z.string().nullable(),
+        domainKeys: z.array(z.string()),
+        skillKeys: z.array(z.string()),
+        media: z.array(
+            z
+                .object({
+                    mediaId: z.string(),
+                    caption: z.string().nullable(),
+                    /** The stored file, so a page does not have to look up each media row itself. */
+                    url: z.string().nullable(),
+                })
+                .strict(),
+        ),
+        createdAt: z.iso.datetime(),
+        updatedAt: z.iso.datetime(),
+    })
+    .strict();
+
+export const portfolioListSchema = z.object({ items: z.array(portfolioItemSchema) });
+
+/** Files are references to media rows the agency owns; a bare URL is not accepted (X-FILE-02). */
+export const portfolioMediaInputSchema = z
+    .object({
+        mediaId: z.string().trim().min(1),
+        caption: z.string().trim().max(160).nullable().optional(),
+    })
+    .strict();
+
+export const createPortfolioItemSchema = z
+    .object({
+        title: portfolioText(120, "Give the project a title."),
+        summary: portfolioText(600, "A summary cannot be empty.").nullable().optional(),
+        outcome: portfolioText(300, "An outcome cannot be empty.").nullable().optional(),
+        domainKeys: z.array(z.string().trim().min(1).max(64)).max(6).optional(),
+        skillKeys: z.array(z.string().trim().min(1).max(64)).max(20).optional(),
+        media: z.array(portfolioMediaInputSchema).max(6).optional(),
+        /** Optional explicit slot; otherwise the entry is appended. */
+        position: z.number().int().min(0).max(12).optional(),
+    })
+    .strict();
+
+export const updatePortfolioItemSchema = createPortfolioItemSchema
+    .partial()
+    .refine((value) => Object.keys(value).length > 0, {
+        message: "Send at least one field to change.",
+    });
+
+export type PortfolioItemView = z.infer<typeof portfolioItemSchema>;
+export type PortfolioList = z.infer<typeof portfolioListSchema>;
+export type CreatePortfolioItemInput = z.infer<typeof createPortfolioItemSchema>;
+export type UpdatePortfolioItemInput = z.infer<typeof updatePortfolioItemSchema>;

@@ -4,9 +4,12 @@ import { ApiResponse } from "@shared/http/api-response.js";
 import { clientProfileService } from "@modules/profile/services/client-profile.service.js";
 import { agencyProfileService } from "@modules/profile/services/agency-profile.service.js";
 import { verificationService } from "@modules/profile/services/verification.service.js";
+import { portfolioService } from "@modules/profile/services/portfolio.service.js";
 import {
     clientProfileSchema,
+    type CreatePortfolioItemInput,
     type UpdateAgencyProfileInput,
+    type UpdatePortfolioItemInput,
     type UpdateClientProfileInput,
 } from "@modules/profile/profile.schemas.js";
 
@@ -40,6 +43,42 @@ export class ClientProfileController {
     public static verification = async (req: Request, res: Response): Promise<void> => {
         if (!req.customer) throw new UnauthorizedError("Authentication required");
         ApiResponse.ok(res, await verificationService.forUser(req.customer.id, req.customer.roles));
+    };
+
+    public static listPortfolio = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        ApiResponse.ok(res, await portfolioService.list(req.customer.id, req.customer.roles));
+    };
+
+    public static createPortfolio = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        const item = await portfolioService.create(
+            req.customer.id,
+            req.customer.roles,
+            req.body as CreatePortfolioItemInput,
+        );
+        ApiResponse.ok(res, item, { message: "Portfolio entry added" });
+    };
+
+    public static updatePortfolio = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        const item = await portfolioService.update(
+            req.customer.id,
+            req.customer.roles,
+            req.params.itemId as string,
+            req.body as UpdatePortfolioItemInput,
+        );
+        ApiResponse.ok(res, item, { message: "Portfolio entry saved" });
+    };
+
+    public static removePortfolio = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        await portfolioService.remove(
+            req.customer.id,
+            req.customer.roles,
+            req.params.itemId as string,
+        );
+        res.status(204).end();
     };
 
     public static getAgency = async (req: Request, res: Response): Promise<void> => {

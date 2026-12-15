@@ -123,6 +123,7 @@ const send = async (
     const target = `${prefix}${path}`;
     if (method === "GET") return request(app).get(target).set(headers);
     if (method === "PATCH") return request(app).patch(target).set(headers).send(body);
+    if (method === "DELETE") return request(app).delete(target).set(headers);
     return request(app).post(target).set(headers).send(body);
 };
 
@@ -132,13 +133,17 @@ describe("profile routes are discovered, not assumed (M7-T09)", () => {
         // `/profile` is the account profile (`auth` group); the rest is the marketplace profile. Both
         // take their subject from the session, so both belong to this suite.
         expect(profileRoutes.sort()).toEqual([
+            "DELETE /profile/agency/portfolio/{itemId}",
             "GET /profile",
             "GET /profile/agency",
+            "GET /profile/agency/portfolio",
             "GET /profile/client",
             "GET /profile/verification",
             "PATCH /profile",
             "PATCH /profile/agency",
+            "PATCH /profile/agency/portfolio/{itemId}",
             "PATCH /profile/client",
+            "POST /profile/agency/portfolio",
         ]);
         for (const endpoint of profileEndpoints) {
             expect(endpoint.access.kind, `${endpoint.path} must need a session`).toBe("session");
