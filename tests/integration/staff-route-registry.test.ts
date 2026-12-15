@@ -8,6 +8,7 @@ import { createNotificationsRouter } from "@modules/notifications/routes/notific
 import { createSearchRouter } from "@modules/search/routes/search.routes.js";
 import { createReviewRouter } from "@modules/review/routes/review.routes.js";
 import { createVerificationRouter } from "@modules/verification/routes/verification.routes.js";
+import { createLibraryRouter } from "@modules/library/routes/library.routes.js";
 import { createStaffUserRouter } from "@modules/staff-auth/routes/staff-user.routes.js";
 
 /**
@@ -43,6 +44,7 @@ const mountedRoutes = (): string[] =>
         ...collect(createSearchRouter(), ""),
         ...collect(createReviewRouter(), ""),
         ...collect(createVerificationRouter(), ""),
+        ...collect(createLibraryRouter(), ""),
         ...collect(createStaffUserRouter(), "/users"),
     ].sort();
 

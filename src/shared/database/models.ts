@@ -21,6 +21,8 @@ import "@modules/profile/models/agency-member.model.js";
 import "@modules/verification/models/verification-application.model.js";
 import "@modules/verification/models/verification-note.model.js";
 import "@modules/verification/models/verification-rule.model.js";
+import "@modules/library/models/library-feature.model.js";
+import "@modules/library/models/library-version.model.js";
 import "@shared/audit/audit.model.js";
 import "@shared/idempotency/idempotency.model.js";
 import "@shared/jobs/job-lease.model.js";

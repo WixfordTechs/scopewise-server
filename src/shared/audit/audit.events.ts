@@ -41,6 +41,12 @@ export const audit_event_metadata = {
     "verification.rule_changed": ["key", "fromMode", "toMode", "version"],
     "verification.document_added": ["documentId", "version"],
     "verification.document_removed": ["documentId", "version"],
+    // M9-T03 / N-AI-02: the library is versioned and immutable once published, so every draft edit and
+    // every publish is audited. A published checksum is the fact that makes an old estimate explainable.
+    "library.feature_created": ["key", "version"],
+    "library.feature_updated": ["key", "version", "fromVersion"],
+    "library.feature_removed": ["key"],
+    "library.published": ["version", "itemCount", "checksum"],
     "user.signed_up": ["role", "method"],
     "user.email_verified": ["sessionId"],
     "user.login_succeeded": ["sessionId", "remember", "method"],
@@ -77,5 +83,5 @@ export const categoryOf = (event: AuditEvent): AuditCategory =>
 export const eventsInCategory = (category: AuditCategory): AuditEvent[] =>
     audit_events.filter((event) => categoryOf(event) === category);
 
-export const audit_target_types = ["staff", "user", "review"] as const;
+export const audit_target_types = ["staff", "user", "review", "library"] as const;
 export type AuditTargetType = (typeof audit_target_types)[number];

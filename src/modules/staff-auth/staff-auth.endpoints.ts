@@ -57,6 +57,17 @@ import {
     eligibility_modes,
 } from "@modules/verification/verification.constants.js";
 import {
+    createLibraryFeatureSchema,
+    libraryFeatureSchema,
+    librarySnapshotSchema,
+    libraryVersionDetailSchema,
+    libraryVersionEntrySchema,
+    libraryVersionsQuerySchema,
+    publishLibrarySchema,
+    removeLibraryFeatureSchema,
+    updateLibraryFeatureSchema,
+} from "@modules/library/library.schemas.js";
+import {
     loginSchema,
     twoFactorCodeSchema,
     twoFactorStartSchema,
@@ -121,6 +132,7 @@ interface StaffEndpointBase {
         | "Global search"
         | "Review queue"
         | "Verification"
+        | "Feature Library"
         | "Customer accounts";
     readonly summary: string;
     readonly access: EndpointAccess;
@@ -1017,5 +1029,126 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
             data: reviewActionReceiptSchema,
         },
         errors: [400, 401, 403, 404, 409, 412, 503],
+    },
+    {
+        method: "get",
+        path: "/library",
+        tag: "Feature Library",
+        summary: "The draft library, what is published, and whether the two differ",
+        access: need("library"),
+        success: {
+            status: 200,
+            description: "Draft features, the published version (or none) and its categories",
+            data: librarySnapshotSchema,
+        },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/library/versions",
+        tag: "Feature Library",
+        summary: "Published library versions, newest first",
+        access: need("library"),
+        query: libraryVersionsQuerySchema,
+        success: {
+            status: 200,
+            description: "Version entries with their checksums",
+            data: z.object({
+                items: z.array(libraryVersionEntrySchema),
+                meta: z.object({ limit: z.number().int(), hasNext: z.boolean() }),
+            }),
+        },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/library/versions/{version}",
+        tag: "Feature Library",
+        summary: "One published version, exactly as it was frozen",
+        access: need("library"),
+        success: {
+            status: 200,
+            description: "The immutable snapshot of that version",
+            data: libraryVersionDetailSchema,
+        },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/library/features",
+        tag: "Feature Library",
+        summary: "Add a feature to the draft (the key is unique and stable)",
+        access: need("library"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "The feature key is unique, so a replay of the same key finds the row it created instead of a duplicate.",
+        },
+        audit: { kind: "events", events: ["library.feature_created"] },
+        body: createLibraryFeatureSchema,
+        success: {
+            status: 200,
+            description: "The draft feature with its version",
+            data: libraryFeatureSchema,
+        },
+        errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "patch",
+        path: "/library/features/{key}",
+        tag: "Feature Library",
+        summary: "Edit one draft feature (compare-and-set on its version)",
+        access: need("library"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Compare-and-set on the feature's version: a stale edit is a 409 instead of a silent overwrite.",
+        },
+        audit: { kind: "events", events: ["library.feature_updated"] },
+        body: updateLibraryFeatureSchema,
+        success: {
+            status: 200,
+            description: "The updated draft feature",
+            data: libraryFeatureSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "delete",
+        path: "/library/features/{key}",
+        tag: "Feature Library",
+        summary: "Remove a feature from the draft (published versions are untouched)",
+        access: need("library"),
+        idempotency: repeatable(
+            "Deleting an absent key is a 404, so a replay cannot remove a feature added afterwards with the same key.",
+        ),
+        audit: { kind: "events", events: ["library.feature_removed"] },
+        body: removeLibraryFeatureSchema,
+        success: {
+            status: 200,
+            description: "The removed key",
+            data: z.object({ key: z.string() }),
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/library/publish",
+        tag: "Feature Library",
+        summary: "Publish the draft as the next immutable library version (idempotent command)",
+        access: need("library"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "The version number is claimed by a unique index, so a replay returns the version it created and a simultaneous publish gets a conflict.",
+        },
+        audit: { kind: "events", events: ["library.published"] },
+        body: publishLibrarySchema,
+        success: {
+            status: 200,
+            description: "The new version entry with its checksum",
+            data: libraryVersionEntrySchema,
+        },
+        errors: [400, 401, 403, 409, 503],
     },
 ];
