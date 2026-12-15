@@ -19,7 +19,9 @@ import { requireUserRole } from "@modules/user-auth/policy/customer-policy.js";
 import { validateBody } from "@middleware/validate.middleware.js";
 import { ClientProfileController } from "@modules/profile/controllers/client-profile.controller.js";
 import {
+    changeAgencyMemberRoleSchema,
     createPortfolioItemSchema,
+    inviteAgencyMemberSchema,
     updateAgencyProfileSchema,
     updateClientProfileSchema,
     updatePortfolioItemSchema,
@@ -79,6 +81,61 @@ export const createUserAuthRouter = (): Router => {
         "/profile/agency/portfolio/:itemId",
         ...agencyProfileGuards,
         asyncHandler(ClientProfileController.removePortfolio),
+    );
+
+    // M7-T04: agency team membership. Reading the team needs a membership; changing it is the owner's.
+    router.get(
+        "/profile/agency/members",
+        requireUserBff(),
+        authenticateUser(),
+        requireUserRole("agency"),
+        asyncHandler(ClientProfileController.listMembers),
+    );
+    router.post(
+        "/profile/agency/members",
+        requireUserBff(),
+        authenticateUser(),
+        requireUserRole("agency"),
+        validateBody(inviteAgencyMemberSchema),
+        asyncHandler(ClientProfileController.inviteMember),
+    );
+    router.patch(
+        "/profile/agency/members/:memberId",
+        requireUserBff(),
+        authenticateUser(),
+        requireUserRole("agency"),
+        validateBody(changeAgencyMemberRoleSchema),
+        asyncHandler(ClientProfileController.changeMemberRole),
+    );
+    router.delete(
+        "/profile/agency/members/:memberId",
+        requireUserBff(),
+        authenticateUser(),
+        requireUserRole("agency"),
+        asyncHandler(ClientProfileController.removeMember),
+    );
+
+    // M7-T04: the invited person's side. An invitation is accepted by them, never by the owner.
+    router.get(
+        "/profile/memberships/invitations",
+        requireUserBff(),
+        authenticateUser(),
+        requireUserRole("client", "agency"),
+        asyncHandler(ClientProfileController.myInvitations),
+    );
+    router.post(
+        "/profile/memberships/invitations/:memberId/accept",
+        requireUserBff(),
+        authenticateUser(),
+        requireUserRole("client", "agency"),
+        asyncHandler(ClientProfileController.acceptInvitation),
+    );
+    router.delete(
+        "/profile/memberships/invitations/:memberId",
+        requireUserBff(),
+        authenticateUser(),
+        requireUserRole("client", "agency"),
+        asyncHandler(ClientProfileController.declineInvitation),
     );
 
     // M7-T07: verification status for either account kind (an account with no profile is unverified).

@@ -3,7 +3,6 @@ import { auditService, type AuditService } from "@shared/audit/audit.service.js"
 import {
     BadRequestError,
     ConflictError,
-    ForbiddenError,
     InvalidIdError,
     NotFoundError,
     ValidationError,
@@ -12,6 +11,7 @@ import {
 import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
 import type { AgencyProfileDoc } from "@modules/profile/models/agency-profile.model.js";
 import { findContactInfo } from "@modules/profile/services/contact-info.js";
+import { resolveAgencyActor, resolveAgencyWriter } from "@modules/profile/services/agency-scope.js";
 import type {
     AgencyProfileView,
     UpdateAgencyProfileInput,
@@ -34,9 +34,13 @@ import type {
 export class AgencyProfileService {
     constructor(private readonly audit: AuditService = auditService) {}
 
+    /**
+     * M7-T10: the profile belongs to the **agency**, not to whichever account is signed in, so a team
+     * member reads the agency's profile (and a manager edits it) through the membership scope.
+     */
     public async get(userId: string, roles: readonly string[]): Promise<AgencyProfileView> {
-        assertAgency(roles);
-        const doc = await AgencyProfileModel.findOne({ userId: toId(userId) }).exec();
+        const actor = await resolveAgencyActor(userId, roles);
+        const doc = await AgencyProfileModel.findOne({ userId: actor.agencyUserId }).exec();
         if (!doc) throw new NotFoundError("No agency profile has been saved yet.");
         return toView(doc);
     }
@@ -46,8 +50,8 @@ export class AgencyProfileService {
         roles: readonly string[],
         input: UpdateAgencyProfileInput,
     ): Promise<AgencyProfileView> {
-        assertAgency(roles);
-        const id = toId(userId);
+        const actor = await resolveAgencyWriter(userId, roles);
+        const id = actor.agencyUserId;
         assertNoContactInfo(input);
 
         const { set, unset } = splitUpdate(input);
@@ -195,12 +199,6 @@ const currentVersion = (version?: number): VersionConflictError =>
             ? "Version conflict"
             : `This profile was already saved. Reload it (current version is ${version}) before saving again.`,
     );
-
-const assertAgency = (roles: readonly string[]): void => {
-    if (!roles.includes("agency")) {
-        throw new ForbiddenError("An agency profile is only available to agency accounts.");
-    }
-};
 
 const freeTextFields = ["agencyName", "city", "country", "summary"] as const;
 

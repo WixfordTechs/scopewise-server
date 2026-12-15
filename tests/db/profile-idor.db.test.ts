@@ -133,17 +133,24 @@ describe("profile routes are discovered, not assumed (M7-T09)", () => {
         // `/profile` is the account profile (`auth` group); the rest is the marketplace profile. Both
         // take their subject from the session, so both belong to this suite.
         expect(profileRoutes.sort()).toEqual([
+            "DELETE /profile/agency/members/{memberId}",
             "DELETE /profile/agency/portfolio/{itemId}",
+            "DELETE /profile/memberships/invitations/{memberId}",
             "GET /profile",
             "GET /profile/agency",
+            "GET /profile/agency/members",
             "GET /profile/agency/portfolio",
             "GET /profile/client",
+            "GET /profile/memberships/invitations",
             "GET /profile/verification",
             "PATCH /profile",
             "PATCH /profile/agency",
+            "PATCH /profile/agency/members/{memberId}",
             "PATCH /profile/agency/portfolio/{itemId}",
             "PATCH /profile/client",
+            "POST /profile/agency/members",
             "POST /profile/agency/portfolio",
+            "POST /profile/memberships/invitations/{memberId}/accept",
         ]);
         for (const endpoint of profileEndpoints) {
             expect(endpoint.access.kind, `${endpoint.path} must need a session`).toBe("session");

@@ -17,6 +17,7 @@ import "@modules/user-auth/models/user.model.js";
 import "@modules/profile/models/client-profile.model.js";
 import "@modules/profile/models/agency-profile.model.js";
 import "@modules/profile/models/portfolio-item.model.js";
+import "@modules/profile/models/agency-member.model.js";
 import "@shared/audit/audit.model.js";
 import "@shared/idempotency/idempotency.model.js";
 import "@shared/jobs/job-lease.model.js";

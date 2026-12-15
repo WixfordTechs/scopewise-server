@@ -5,9 +5,12 @@ import { clientProfileService } from "@modules/profile/services/client-profile.s
 import { agencyProfileService } from "@modules/profile/services/agency-profile.service.js";
 import { verificationService } from "@modules/profile/services/verification.service.js";
 import { portfolioService } from "@modules/profile/services/portfolio.service.js";
+import { agencyMemberService } from "@modules/profile/services/agency-member.service.js";
 import {
     clientProfileSchema,
+    type ChangeAgencyMemberRoleInput,
     type CreatePortfolioItemInput,
+    type InviteAgencyMemberInput,
     type UpdateAgencyProfileInput,
     type UpdatePortfolioItemInput,
     type UpdateClientProfileInput,
@@ -78,6 +81,63 @@ export class ClientProfileController {
             req.customer.roles,
             req.params.itemId as string,
         );
+        res.status(204).end();
+    };
+
+    public static listMembers = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        ApiResponse.ok(res, await agencyMemberService.list(req.customer.id, req.customer.roles));
+    };
+
+    public static inviteMember = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        const member = await agencyMemberService.invite(
+            req.customer.id,
+            req.customer.roles,
+            req.body as InviteAgencyMemberInput,
+        );
+        ApiResponse.ok(res, member, { message: "Invitation sent" });
+    };
+
+    public static changeMemberRole = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        const member = await agencyMemberService.changeRole(
+            req.customer.id,
+            req.customer.roles,
+            req.params.memberId as string,
+            req.body as ChangeAgencyMemberRoleInput,
+        );
+        ApiResponse.ok(res, member, { message: "Role updated" });
+    };
+
+    public static removeMember = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        await agencyMemberService.remove(
+            req.customer.id,
+            req.customer.roles,
+            req.params.memberId as string,
+        );
+        res.status(204).end();
+    };
+
+    /** The invited person's own inbox of pending invitations. */
+    public static myInvitations = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        ApiResponse.ok(res, await agencyMemberService.invitationsFor(req.customer.id));
+    };
+
+    public static acceptInvitation = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        const member = await agencyMemberService.accept(
+            req.customer.id,
+            req.params.memberId as string,
+        );
+        ApiResponse.ok(res, member, { message: "Invitation accepted" });
+    };
+
+    public static declineInvitation = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        await agencyMemberService.decline(req.customer.id, req.params.memberId as string);
         res.status(204).end();
     };
 

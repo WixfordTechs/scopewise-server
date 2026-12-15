@@ -1,11 +1,6 @@
 import { Types } from "mongoose";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
-import {
-    ForbiddenError,
-    InvalidIdError,
-    NotFoundError,
-    ValidationError,
-} from "@shared/errors/app.error.js";
+import { InvalidIdError, NotFoundError, ValidationError } from "@shared/errors/app.error.js";
 import { MediaModel } from "@modules/media/models/media.model.js";
 import {
     AgencyPortfolioItemModel,
@@ -13,6 +8,7 @@ import {
     type AgencyPortfolioItemDoc,
 } from "@modules/profile/models/portfolio-item.model.js";
 import { findContactInfo } from "@modules/profile/services/contact-info.js";
+import { resolveAgencyActor, resolveAgencyWriter } from "@modules/profile/services/agency-scope.js";
 import type {
     CreatePortfolioItemInput,
     PortfolioItemView,
@@ -39,8 +35,8 @@ export class PortfolioService {
     constructor(private readonly audit: AuditService = auditService) {}
 
     public async list(userId: string, roles: readonly string[]): Promise<PortfolioList> {
-        assertAgency(roles);
-        const items = await AgencyPortfolioItemModel.find({ agencyUserId: toId(userId) })
+        const actor = await resolveAgencyActor(userId, roles);
+        const items = await AgencyPortfolioItemModel.find({ agencyUserId: actor.agencyUserId })
             .sort({ position: 1, createdAt: 1 })
             .exec();
         return { items: await Promise.all(items.map((item) => this.toView(item))) };
@@ -51,8 +47,8 @@ export class PortfolioService {
         roles: readonly string[],
         input: CreatePortfolioItemInput,
     ): Promise<PortfolioItemView> {
-        assertAgency(roles);
-        const agencyUserId = toId(userId);
+        const actor = await resolveAgencyWriter(userId, roles);
+        const agencyUserId = actor.agencyUserId;
         assertNoContactInfo([input.title, input.summary, input.outcome, ...captionsOf(input)]);
 
         const count = await AgencyPortfolioItemModel.countDocuments({ agencyUserId }).exec();
@@ -92,8 +88,8 @@ export class PortfolioService {
         itemId: string,
         input: UpdatePortfolioItemInput,
     ): Promise<PortfolioItemView> {
-        assertAgency(roles);
-        const agencyUserId = toId(userId);
+        const actor = await resolveAgencyWriter(userId, roles);
+        const agencyUserId = actor.agencyUserId;
         const id = toItemId(itemId);
         assertNoContactInfo([input.title, input.summary, input.outcome, ...captionsOf(input)]);
 
@@ -138,11 +134,11 @@ export class PortfolioService {
         roles: readonly string[],
         itemId: string,
     ): Promise<{ readonly deleted: true }> {
-        assertAgency(roles);
+        const actor = await resolveAgencyWriter(userId, roles);
         const id = toItemId(itemId);
         const { deletedCount } = await AgencyPortfolioItemModel.deleteOne({
             _id: id,
-            agencyUserId: toId(userId),
+            agencyUserId: actor.agencyUserId,
         }).exec();
         if (deletedCount === 0) throw new NotFoundError("That portfolio entry does not exist.");
 
@@ -243,12 +239,6 @@ const toId = (value: string): Types.ObjectId => {
 const toItemId = (value: string): Types.ObjectId => {
     if (!Types.ObjectId.isValid(value)) throw new InvalidIdError("itemId is not a valid id");
     return new Types.ObjectId(value);
-};
-
-const assertAgency = (roles: readonly string[]): void => {
-    if (!roles.includes("agency")) {
-        throw new ForbiddenError("A portfolio belongs to agency accounts.");
-    }
 };
 
 const uniqueKeys = (keys: string[] | undefined): string[] =>

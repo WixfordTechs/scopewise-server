@@ -321,3 +321,37 @@ export type PortfolioItemView = z.infer<typeof portfolioItemSchema>;
 export type PortfolioList = z.infer<typeof portfolioListSchema>;
 export type CreatePortfolioItemInput = z.infer<typeof createPortfolioItemSchema>;
 export type UpdatePortfolioItemInput = z.infer<typeof updatePortfolioItemSchema>;
+
+/* ── Agency members (M7-T04) ────────────────────────────────────────────────────────────────────── */
+
+export const agencyMemberSchema = z
+    .object({
+        id: z.string(),
+        userId: z.string(),
+        email: z.string(),
+        role: z.enum(["owner", "manager", "member"]),
+        status: z.enum(["invited", "active", "removed"]),
+        invitedAt: z.iso.datetime(),
+        joinedAt: z.iso.datetime().nullable(),
+    })
+    .strict();
+
+export const agencyMemberListSchema = z.object({ members: z.array(agencyMemberSchema) });
+export const agencyInvitationListSchema = z.object({ invitations: z.array(agencyMemberSchema) });
+
+/** Only an account that already exists can be invited; the email flow itself is M12. */
+export const inviteAgencyMemberSchema = z
+    .object({
+        email: z.string().trim().toLowerCase().email("Enter a valid email address.").max(254),
+        role: z.enum(["manager", "member"]).default("member"),
+    })
+    .strict();
+
+export const changeAgencyMemberRoleSchema = z
+    .object({ role: z.enum(["manager", "member"]) })
+    .strict();
+
+export type AgencyMemberView = z.infer<typeof agencyMemberSchema>;
+export type AgencyMemberList = z.infer<typeof agencyMemberListSchema>;
+export type InviteAgencyMemberInput = z.infer<typeof inviteAgencyMemberSchema>;
+export type ChangeAgencyMemberRoleInput = z.infer<typeof changeAgencyMemberRoleSchema>;
