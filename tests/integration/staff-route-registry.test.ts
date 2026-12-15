@@ -10,6 +10,7 @@ import { createReviewRouter } from "@modules/review/routes/review.routes.js";
 import { createVerificationRouter } from "@modules/verification/routes/verification.routes.js";
 import { createLibraryRouter } from "@modules/library/routes/library.routes.js";
 import { createRateCardRouter } from "@modules/rates/routes/rate-card.routes.js";
+import { createEstimateRouter } from "@modules/estimate/routes/estimate.routes.js";
 import { createStaffUserRouter } from "@modules/staff-auth/routes/staff-user.routes.js";
 
 /**
@@ -47,6 +48,7 @@ const mountedRoutes = (): string[] =>
         ...collect(createVerificationRouter(), ""),
         ...collect(createLibraryRouter(), ""),
         ...collect(createRateCardRouter(), ""),
+        ...collect(createEstimateRouter(), ""),
         ...collect(createStaffUserRouter(), "/users"),
     ].sort();
 

@@ -4640,6 +4640,7 @@
                               "library.published",
                               "rate_card.updated",
                               "rate_card.published",
+                              "estimate.previewed",
                               "user.signed_up",
                               "user.email_verified",
                               "user.login_succeeded",
@@ -14700,6 +14701,344 @@
           },
           "409": {
             "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/estimates/preview": {
+      "post": {
+        "tags": [
+          "Estimation"
+        ],
+        "summary": "Compute hours, roles, weeks and the confidence gate from the published library (no price yet)",
+        "description": "Requires the `library` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "featureKeys": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "minItems": 1,
+                    "maxItems": 40
+                  },
+                  "mvpKeys": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "maxItems": 40
+                  },
+                  "openQuestions": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 20
+                  },
+                  "integ": {
+                    "type": "string",
+                    "enum": [
+                      "known",
+                      "unknown",
+                      "ns"
+                    ]
+                  },
+                  "answers": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    }
+                  }
+                },
+                "required": [
+                  "featureKeys"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Hours, roles, drivers, weeks and the confidence gate; price is null with the blocking row named",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "libraryVersion": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "libraryFeatures": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "risk": {
+                          "type": "number"
+                        },
+                        "full": {
+                          "type": "object",
+                          "properties": {
+                            "expectedHours": {
+                              "type": "number"
+                            },
+                            "lowHours": {
+                              "type": "number"
+                            },
+                            "highHours": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "expectedHours",
+                            "lowHours",
+                            "highHours"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "mvp": {
+                          "type": "object",
+                          "properties": {
+                            "expectedHours": {
+                              "type": "number"
+                            },
+                            "lowHours": {
+                              "type": "number"
+                            },
+                            "highHours": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "expectedHours",
+                            "lowHours",
+                            "highHours"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "roles": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "hours": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "hours"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "drivers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "hours": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "name",
+                              "hours"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "timelineWeeks": {
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "integer"
+                            }
+                          ]
+                        },
+                        "confidence": {
+                          "type": "object",
+                          "properties": {
+                            "score": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100
+                            },
+                            "level": {
+                              "type": "string",
+                              "enum": [
+                                "high",
+                                "med",
+                                "low"
+                              ]
+                            },
+                            "gate": {
+                              "type": "string",
+                              "enum": [
+                                "range",
+                                "analyst",
+                                "no_number"
+                              ]
+                            },
+                            "reason": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "score",
+                            "level",
+                            "gate",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "price": {
+                          "type": "null"
+                        },
+                        "priceBlocked": {
+                          "type": "object",
+                          "properties": {
+                            "row": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "row",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "coefficients": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "libraryVersion",
+                        "libraryFeatures",
+                        "risk",
+                        "full",
+                        "mvp",
+                        "roles",
+                        "drivers",
+                        "timelineWeeks",
+                        "confidence",
+                        "price",
+                        "priceBlocked",
+                        "coefficients"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "A required precondition is not met (PRECONDITION_FAILED)",
             "content": {
               "application/json": {
                 "schema": {

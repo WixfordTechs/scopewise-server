@@ -50,6 +50,9 @@ export const audit_event_metadata = {
     // M9-T04: a rate card is money. Saving a draft and publishing a card are both audited.
     "rate_card.updated": ["version", "fromVersion"],
     "rate_card.published": ["version", "checksum"],
+    // M9-T05: a preview writes nothing, but recording which library version a number came from is what lets a
+    // quoted estimate be explained later.
+    "estimate.previewed": ["libraryVersion", "featureCount", "gate"],
     "user.signed_up": ["role", "method"],
     "user.email_verified": ["sessionId"],
     "user.login_succeeded": ["sessionId", "remember", "method"],

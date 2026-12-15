@@ -57,6 +57,10 @@ import {
     eligibility_modes,
 } from "@modules/verification/verification.constants.js";
 import {
+    estimatePreviewResponseSchema,
+    estimatePreviewSchema,
+} from "@modules/estimate/estimate.schemas.js";
+import {
     publishRateCardSchema,
     rateCardSnapshotSchema,
     rateCardVersionEntrySchema,
@@ -141,6 +145,7 @@ interface StaffEndpointBase {
         | "Verification"
         | "Feature Library"
         | "Rate card"
+        | "Estimation"
         | "Customer accounts";
     readonly summary: string;
     readonly access: EndpointAccess;
@@ -1242,5 +1247,25 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
             data: rateCardVersionEntrySchema,
         },
         errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/estimates/preview",
+        tag: "Estimation",
+        summary:
+            "Compute hours, roles, weeks and the confidence gate from the published library (no price yet)",
+        access: need("library"),
+        idempotency: repeatable(
+            "Computes and returns without writing anything, so repeating it returns the same numbers for the same input.",
+        ),
+        audit: { kind: "events", events: ["estimate.previewed"] },
+        body: estimatePreviewSchema,
+        success: {
+            status: 200,
+            description:
+                "Hours, roles, drivers, weeks and the confidence gate; price is null with the blocking row named",
+            data: estimatePreviewResponseSchema,
+        },
+        errors: [400, 401, 403, 412, 503],
     },
 ];

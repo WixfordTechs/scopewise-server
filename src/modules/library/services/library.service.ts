@@ -146,13 +146,19 @@ export class LibraryService {
      * ever been published. A draft with a hundred features is still `null` here — that is the point.
      */
     public async publishedFeatures(): Promise<{
+        id: string;
         version: number;
         checksum: string;
         features: readonly LibraryVersionFeature[];
     } | null> {
         const row = await LibraryVersionModel.findOne().sort({ version: -1 }).exec();
         return row
-            ? { version: row.version, checksum: row.checksum, features: row.features }
+            ? {
+                  id: row._id.toString(),
+                  version: row.version,
+                  checksum: row.checksum,
+                  features: row.features,
+              }
             : null;
     }
 
