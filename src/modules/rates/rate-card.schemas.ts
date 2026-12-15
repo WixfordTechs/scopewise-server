@@ -80,6 +80,8 @@ export const rateCardRoleSchema = role;
 export const rateCardDraftSchema = z
     .object({
         currency: z.string(),
+        /** The minor-unit exponent from the currency registry, so a client never assumes 2 (X-FIN-04 (3)). */
+        exponent: z.number().int().min(0).max(4),
         rates: rateCardRatesSchema,
         pmShareBps: z.number().int(),
         version: z.number().int().min(1),
@@ -93,6 +95,7 @@ export const rateCardVersionEntrySchema = z
     .object({
         version: z.number().int().min(1),
         currency: z.string(),
+        exponent: z.number().int().min(0).max(4),
         pmShareBps: z.number().int(),
         rates: rateCardRatesSchema,
         checksum: z.string(),

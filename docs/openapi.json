@@ -13627,6 +13627,11 @@
                             "currency": {
                               "type": "string"
                             },
+                            "exponent": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 4
+                            },
                             "rates": {
                               "type": "object",
                               "properties": {
@@ -13682,6 +13687,7 @@
                           },
                           "required": [
                             "currency",
+                            "exponent",
                             "rates",
                             "pmShareBps",
                             "version",
@@ -13702,6 +13708,11 @@
                             },
                             "currency": {
                               "type": "string"
+                            },
+                            "exponent": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 4
                             },
                             "pmShareBps": {
                               "type": "integer"
@@ -13764,6 +13775,7 @@
                           "required": [
                             "version",
                             "currency",
+                            "exponent",
                             "pmShareBps",
                             "rates",
                             "checksum",
@@ -13961,6 +13973,11 @@
                         "currency": {
                           "type": "string"
                         },
+                        "exponent": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 4
+                        },
                         "rates": {
                           "type": "object",
                           "properties": {
@@ -14016,6 +14033,7 @@
                       },
                       "required": [
                         "currency",
+                        "exponent",
                         "rates",
                         "pmShareBps",
                         "version",
@@ -14152,6 +14170,11 @@
                               "currency": {
                                 "type": "string"
                               },
+                              "exponent": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 4
+                              },
                               "pmShareBps": {
                                 "type": "integer"
                               },
@@ -14213,6 +14236,7 @@
                             "required": [
                               "version",
                               "currency",
+                              "exponent",
                               "pmShareBps",
                               "rates",
                               "checksum",
@@ -14354,6 +14378,11 @@
                         "currency": {
                           "type": "string"
                         },
+                        "exponent": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 4
+                        },
                         "pmShareBps": {
                           "type": "integer"
                         },
@@ -14415,6 +14444,7 @@
                       "required": [
                         "version",
                         "currency",
+                        "exponent",
                         "pmShareBps",
                         "rates",
                         "checksum",
@@ -14551,6 +14581,11 @@
                         "currency": {
                           "type": "string"
                         },
+                        "exponent": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 4
+                        },
                         "pmShareBps": {
                           "type": "integer"
                         },
@@ -14612,6 +14647,7 @@
                       "required": [
                         "version",
                         "currency",
+                        "exponent",
                         "pmShareBps",
                         "rates",
                         "checksum",

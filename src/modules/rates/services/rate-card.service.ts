@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Types } from "mongoose";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import { ConflictError, NotFoundError, ValidationError } from "@shared/errors/app.error.js";
+import { currencyDefinition } from "@shared/money/currency.js";
 import {
     rate_card_currency,
     rate_card_labels,
@@ -66,6 +67,7 @@ const toDraftView = (row: RateCardDraftDoc | null) => {
         // "Not set yet" is a real state: a zero card would price everything at nothing.
         return {
             currency: rate_card_currency,
+            exponent: currencyDefinition(rate_card_currency).exponent,
             rates: zeroRates(),
             pmShareBps: 0,
             version: 0,
@@ -75,6 +77,7 @@ const toDraftView = (row: RateCardDraftDoc | null) => {
     }
     return {
         currency: row.currency,
+        exponent: currencyDefinition(rate_card_currency).exponent,
         rates: toRates(row.rates),
         pmShareBps: row.pmShareBps,
         version: row.version,
@@ -86,6 +89,7 @@ const toDraftView = (row: RateCardDraftDoc | null) => {
 const toVersionEntry = (row: RateCardVersionDoc) => ({
     version: row.version,
     currency: row.currency,
+    exponent: currencyDefinition(rate_card_currency).exponent,
     pmShareBps: row.pmShareBps,
     rates: toRates(row.rates),
     checksum: row.checksum,
@@ -147,6 +151,7 @@ export class RateCardService {
     public async publishedCard(): Promise<{
         version: number;
         currency: string;
+        exponent: number;
         pmShareBps: number;
         rates: Record<RateCardRole, number>;
         checksum: string;
@@ -157,6 +162,7 @@ export class RateCardService {
             : {
                   version: row.version,
                   currency: row.currency,
+                  exponent: currencyDefinition(rate_card_currency).exponent,
                   pmShareBps: row.pmShareBps,
                   rates: toRates(row.rates),
                   checksum: row.checksum,
