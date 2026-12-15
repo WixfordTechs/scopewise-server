@@ -114,10 +114,10 @@ export const reviewVerificationDocumentSchema = z
     });
 
 /** M8-T04: an analyst records what a reference call concluded. */
+/** The reference is addressed by its position in the URL, so the body carries only the verdict. */
 export const setReferenceStatusSchema = z
     .object({
         version: z.number().int().min(1),
-        index: z.number().int().min(0),
         status: z.enum(["verified", "unreachable"]),
         note: z.string().trim().max(500).nullable().optional(),
     })
@@ -166,4 +166,5 @@ export type SetVerificationChecksInput = z.infer<typeof setVerificationChecksSch
 export type AttachVerificationDocumentInput = z.infer<typeof attachVerificationDocumentSchema>;
 export type AddVerificationReferenceInput = z.infer<typeof addVerificationReferenceSchema>;
 export type ReviewVerificationDocumentInput = z.infer<typeof reviewVerificationDocumentSchema>;
-export type SetReferenceStatusInput = z.infer<typeof setReferenceStatusSchema>;
+export type SetReferenceStatusBody = z.infer<typeof setReferenceStatusSchema>;
+export type SetReferenceStatusInput = SetReferenceStatusBody & { readonly index: number };

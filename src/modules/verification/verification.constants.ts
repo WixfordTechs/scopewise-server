@@ -39,6 +39,19 @@ export type ReferenceStatus = (typeof reference_statuses)[number];
  */
 export const verification_min_verified_references = 2;
 
+/**
+ * X-AUTH-03 (4): the six eligibility rules staff set per key, plus the default. The keys are the prototype's
+ * own (`fit`, `stack`, `budget`, `capacity`, `tz`, `domain`), so the admin rules tab and the server agree.
+ */
+export const eligibility_keys = ["fit", "stack", "budget", "capacity", "tz", "domain"] as const;
+export type EligibilityKey = (typeof eligibility_keys)[number];
+
+export const eligibility_modes = ["block", "warn", "off"] as const;
+export type EligibilityMode = (typeof eligibility_modes)[number];
+
+/** X-AUTH-03 (4): "block/warn/off … default warn". */
+export const eligibility_default_mode: EligibilityMode = "warn";
+
 /** X-AUTH-03 note (6): 3 today, and changeable without a new decision row. */
 export const proven_min_completed_projects = 3;
 

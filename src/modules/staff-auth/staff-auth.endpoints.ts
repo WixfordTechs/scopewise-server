@@ -36,6 +36,27 @@ import {
 } from "@modules/review/review.schemas.js";
 import { searchQuerySchema, searchResponseSchema } from "@modules/search/search.schemas.js";
 import {
+    addVerificationNoteSchema,
+    setEligibilityRuleSchema,
+    verificationDetailSchema,
+    verificationNoteSchema,
+    verificationQueueSchema,
+    verificationRulesSchema,
+    verificationSummaryCountsSchema,
+} from "@modules/verification/verification.staff.schemas.js";
+import {
+    addVerificationReferenceSchema,
+    reviewVerificationDocumentSchema,
+    setReferenceStatusSchema,
+    setVerificationChecksSchema,
+    verificationApplicationSchema,
+    verificationDecisionSchema,
+} from "@modules/verification/verification.schemas.js";
+import {
+    eligibility_keys,
+    eligibility_modes,
+} from "@modules/verification/verification.constants.js";
+import {
     loginSchema,
     twoFactorCodeSchema,
     twoFactorStartSchema,
@@ -99,6 +120,7 @@ interface StaffEndpointBase {
         | "Notifications"
         | "Global search"
         | "Review queue"
+        | "Verification"
         | "Customer accounts";
     readonly summary: string;
     readonly access: EndpointAccess;
@@ -666,6 +688,216 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
             data: reviewListSchema,
         },
         errors: [400, 401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/verification/applications",
+        tag: "Verification",
+        summary: "One page of verification applications with the checks an analyst triages on",
+        access: need("vet"),
+        success: {
+            status: 200,
+            description: "A page of applications and the cursor for the next one",
+            data: verificationQueueSchema,
+        },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/verification/summary",
+        tag: "Verification",
+        summary: "Tab counters per application status, plus suspended",
+        access: need("vet"),
+        success: {
+            status: 200,
+            description: "Counts per status",
+            data: verificationSummaryCountsSchema,
+        },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/verification/rules",
+        tag: "Verification",
+        summary: "The six eligibility rules, with the documented default where nothing was changed",
+        access: need("vet"),
+        success: {
+            status: 200,
+            description: "Eligibility rules with versions",
+            data: verificationRulesSchema,
+        },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "patch",
+        path: "/verification/rules/{key}",
+        tag: "Verification",
+        summary: "Set one eligibility rule to block, warn or off (versioned and audited)",
+        access: need("vet"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Compare-and-set on the rule's version: a replay either replays its result or finds a version it did not present.",
+        },
+        audit: { kind: "events", events: ["verification.rule_changed"] },
+        body: setEligibilityRuleSchema,
+        success: {
+            status: 200,
+            description: "The rule with its new version",
+            data: z.object({
+                key: z.enum(eligibility_keys),
+                mode: z.enum(eligibility_modes),
+                version: z.number().int().min(1),
+            }),
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "get",
+        path: "/verification/applications/{applicationId}",
+        tag: "Verification",
+        summary: "One application with documents, references, checks and the note history",
+        access: need("vet"),
+        success: {
+            status: 200,
+            description: "The application as the agency sees it, plus the staff conversation",
+            data: verificationDetailSchema,
+        },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "patch",
+        path: "/verification/applications/{applicationId}",
+        tag: "Verification",
+        summary:
+            "Record check states and affiliation (first write moves the application to review)",
+        access: need("vet"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Compare-and-set on version: the same key replays the same check edit, and a stale version is a 409.",
+        },
+        audit: { kind: "events", events: ["verification.check_changed"] },
+        body: setVerificationChecksSchema,
+        success: {
+            status: 200,
+            description: "The application with the new checks and version",
+            data: verificationApplicationSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/verification/applications/{applicationId}/decision",
+        tag: "Verification",
+        summary: "Approve, reject, ask for more information, or suspend (idempotent command)",
+        access: need("vet"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Compare-and-set on version plus the decided status: only an open application at the presented version can be decided.",
+        },
+        audit: { kind: "events", events: ["verification.decided"] },
+        body: verificationDecisionSchema,
+        success: {
+            status: 200,
+            description: "The decided application with its tier and new version",
+            data: verificationApplicationSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 412, 503],
+    },
+    {
+        method: "get",
+        path: "/verification/applications/{applicationId}/notes",
+        tag: "Verification",
+        summary: "The staff notes on an application, newest first",
+        access: need("vet"),
+        success: {
+            status: 200,
+            description: "The note history",
+            data: z.object({ notes: z.array(verificationNoteSchema) }),
+        },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/verification/applications/{applicationId}/notes",
+        tag: "Verification",
+        summary: "Append a staff note (append-only, idempotent command)",
+        access: need("vet"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Notes are append-only; the same Idempotency-Key replays the first note instead of writing a second identical one.",
+        },
+        audit: { kind: "events", events: ["verification.note_added"] },
+        body: addVerificationNoteSchema,
+        success: {
+            status: 201,
+            description: "The stored note",
+            data: verificationNoteSchema,
+        },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/verification/applications/{applicationId}/references",
+        tag: "Verification",
+        summary: "Add a client reference (references are staff-owned, N-PROF-01 Q6)",
+        access: need("vet"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Compare-and-set on version: a replayed add either replays its own result or finds a version it did not present.",
+        },
+        audit: { kind: "events", events: ["verification.check_changed"] },
+        body: addVerificationReferenceSchema,
+        success: {
+            status: 200,
+            description: "The application with the new reference",
+            data: verificationApplicationSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "patch",
+        path: "/verification/applications/{applicationId}/references/{index}",
+        tag: "Verification",
+        summary: "Record what a reference call concluded (verified or unreachable)",
+        access: need("vet"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Compare-and-set on version: recording the same call twice cannot double-count it towards the references check.",
+        },
+        audit: { kind: "events", events: ["verification.check_changed"] },
+        body: setReferenceStatusSchema,
+        success: {
+            status: 200,
+            description: "The application with the updated reference",
+            data: verificationApplicationSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/verification/applications/{applicationId}/documents/{mediaId}/review",
+        tag: "Verification",
+        summary: "Accept or reject one attached document (a reason is required to reject)",
+        access: need("vet"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Compare-and-set on version: a retried review either replays its verdict or finds a version it did not present.",
+        },
+        audit: { kind: "events", events: ["verification.check_changed"] },
+        body: reviewVerificationDocumentSchema,
+        success: {
+            status: 200,
+            description: "The application with the document's verdict",
+            data: verificationApplicationSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
     },
     {
         method: "get",
