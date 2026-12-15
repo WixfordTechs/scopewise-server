@@ -112,6 +112,13 @@ export const reviewDetailSchema = z.object({
     openQuestions: z.array(z.string()),
     answeredQuestions: z.array(z.string()),
     estimate,
+    /**
+     * N-EST-01 (approved 2026-12-15): the stored estimate predates the current hours.
+     *
+     * Always present, so the client never has to guess. The queue still approves a stale review; the
+     * approval audit event records the flag.
+     */
+    estimateStale: z.boolean(),
 });
 
 export const reviewListSchema = z.object({

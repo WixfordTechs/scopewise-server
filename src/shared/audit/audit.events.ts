@@ -21,7 +21,8 @@ export const audit_event_metadata = {
     "review.created": ["type", "version", "status"],
     "review.scope.updated": ["changedFields", "version", "status"],
     "review.assigned": ["fromOwnerId", "toOwnerId", "version"],
-    "review.approved": ["fromStatus", "toStatus", "version"],
+    // N-EST-01: a stale price may still be approved, so the decision has to say so.
+    "review.approved": ["fromStatus", "toStatus", "version", "estimateStale"],
     "review.returned": ["fromStatus", "toStatus", "version"],
     "user.signed_up": ["role", "method"],
     "user.email_verified": ["sessionId"],

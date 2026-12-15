@@ -305,6 +305,115 @@ describe("staff-created draft (N-PLAN-02)", () => {
     });
 });
 
+describe("stale estimate flag (N-EST-01, option c)", () => {
+    const itemsWith = (m: number) => [
+        {
+            itemId: "item-1",
+            featureKey: "base",
+            name: "Accounts and setup",
+            status: "confirmed" as const,
+            hours: { o: 40, m, p: 90 },
+        },
+    ];
+
+    it("marks the estimate stale when hours change, and never clears it by editing back", async () => {
+        const admin = await seedStaff("rq.stale@example.com", "admin");
+        const token = await signIn(admin.email);
+        const review = await seedReview();
+
+        const before = await request(app)
+            .get(`${prefix}/reviews/${id(review)}`)
+            .set(auth(token))
+            .expect(200);
+        expect(before.body.data.estimateStale).toBe(false);
+
+        await request(app)
+            .patch(`${prefix}/reviews/${id(review)}`)
+            .set(auth(token))
+            .send({ version: 1, items: itemsWith(70) })
+            .expect(200);
+
+        const after = await request(app)
+            .get(`${prefix}/reviews/${id(review)}`)
+            .set(auth(token))
+            .expect(200);
+        expect(after.body.data.estimateStale).toBe(true);
+        // RQ-06 still holds: the price is exactly what the estimation source supplied.
+        expect(after.body.data.estimate).toEqual({
+            buildHours: 60,
+            lowMinor: 210_000,
+            highMinor: 320_000,
+            currency: "BDT",
+        });
+
+        await request(app)
+            .patch(`${prefix}/reviews/${id(review)}`)
+            .set(auth(token))
+            .send({ version: 2, items: itemsWith(60) })
+            .expect(200);
+
+        const reverted = await request(app)
+            .get(`${prefix}/reviews/${id(review)}`)
+            .set(auth(token))
+            .expect(200);
+        expect(reverted.body.data.estimateStale).toBe(true);
+    });
+
+    it("does not mark a note or a rename as stale", async () => {
+        const admin = await seedStaff("rq.notstale@example.com", "admin");
+        const token = await signIn(admin.email);
+        const review = await seedReview();
+
+        await request(app)
+            .patch(`${prefix}/reviews/${id(review)}`)
+            .set(auth(token))
+            .send({
+                version: 1,
+                note: "Client confirmed by phone.",
+                items: [
+                    {
+                        itemId: "item-1",
+                        featureKey: "base",
+                        name: "Accounts, setup and billing",
+                        status: "confirmed",
+                        hours: { o: 40, m: 60, p: 90 },
+                    },
+                ],
+            })
+            .expect(200);
+
+        const after = await request(app)
+            .get(`${prefix}/reviews/${id(review)}`)
+            .set(auth(token))
+            .expect(200);
+        expect(after.body.data.estimateStale).toBe(false);
+    });
+
+    it("approves a stale review and records the flag on the audit event", async () => {
+        const admin = await seedStaff("rq.stale.approve@example.com", "admin");
+        const token = await signIn(admin.email);
+        const review = await seedReview();
+
+        await request(app)
+            .patch(`${prefix}/reviews/${id(review)}`)
+            .set(auth(token))
+            .send({ version: 1, items: itemsWith(70) })
+            .expect(200);
+
+        await request(app)
+            .post(`${prefix}/reviews/${id(review)}/approve`)
+            .set({ ...auth(token), "idempotency-key": "k-stale-approve" })
+            .send({ version: 2 })
+            .expect(200);
+
+        const event = await AuditEventModel.findOne({
+            event: "review.approved",
+            targetId: id(review),
+        }).exec();
+        expect(event?.metadata).toMatchObject({ estimateStale: true });
+    });
+});
+
 describe("save draft (M5-T05)", () => {
     it("rejects a stale version with VERSION_CONFLICT and the current version", async () => {
         const admin = await seedStaff("rq.version@example.com", "admin");

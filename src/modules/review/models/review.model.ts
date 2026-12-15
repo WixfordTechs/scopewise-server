@@ -87,6 +87,14 @@ export interface ReviewDoc {
     answeredQuestions: string[];
     note: string;
     estimate: ReviewEstimate;
+    /**
+     * N-EST-01 (approved 2026-12-15, option c): true once the hours behind the estimate were edited.
+     *
+     * The stored estimate stays exactly as supplied (RQ-06) and is never recalculated here, so this
+     * flag is the record's own admission that the price predates its hours. It is not cleared by a
+     * further edit: only a fresh estimate can make the two agree again (P3 server-side recompute).
+     */
+    estimateStale?: boolean;
     slaDueAt?: Date;
     closedAt?: Date;
     closedBy?: Types.ObjectId;
@@ -152,6 +160,7 @@ const reviewSchema = new Schema<ReviewDoc>(
         answeredQuestions: { type: [String], default: [] },
         note: { type: String, trim: true, maxlength: 4000, default: "" },
         estimate: { type: estimateSchema, required: true },
+        estimateStale: { type: Boolean, default: false },
         slaDueAt: { type: Date },
         closedAt: { type: Date },
         closedBy: { type: Schema.Types.ObjectId },

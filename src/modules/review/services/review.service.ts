@@ -293,6 +293,14 @@ export class ReviewService {
             const items = this.validateItems(input.items);
             changes.items = items;
             changedFields.push("items");
+
+            // N-EST-01 (option c): the estimate is never recomputed here, so any edit to the hours
+            // that produced it is recorded as a stale price. Reverting the numbers does not clear
+            // the flag — only a fresh estimate can, which is why this is a one-way edge.
+            if (!current.estimateStale && hoursBasisChanged(current.items, items)) {
+                changes.estimateStale = true;
+                changedFields.push("estimateStale");
+            }
         }
         if (input.openQuestions) {
             changes.openQuestions = [...input.openQuestions];
@@ -458,6 +466,11 @@ export class ReviewService {
                         fromStatus: current.status,
                         toStatus: doc.status,
                         version: doc.version,
+                        // Only on approval: this is the record that a price older than its hours was
+                        // deliberately released (N-EST-01), and it must survive without the document.
+                        ...(status === "approved" && {
+                            estimateStale: doc.estimateStale === true,
+                        }),
                     },
                 },
                 { session },
@@ -629,6 +642,8 @@ export class ReviewService {
                 highMinor: doc.estimate.highMinor,
                 currency: doc.estimate.currency,
             },
+            // N-EST-01: the client shows the stored estimate and the edited hours, with a warning.
+            estimateStale: doc.estimateStale === true,
         };
     }
 }
@@ -644,6 +659,31 @@ type SaveItemInput = SaveReviewInput["items"] extends readonly (infer T)[] | und
 const nextReviewReference = (): string => {
     const digits = Math.floor(Math.random() * 9000) + 1000; // R-1000 … R-9999
     return `R-${digits}`;
+};
+
+/**
+ * True when the fields that feed an estimate differ between two scope snapshots.
+ *
+ * Only what a price depends on counts: which feature, how it is costed and whether it is in scope.
+ * Renaming an item or editing its note does not make a price stale.
+ */
+const hoursBasisChanged = (
+    previous: readonly ReviewDoc["items"][number][],
+    next: readonly ReviewDoc["items"][number][],
+): boolean => {
+    const basis = (items: readonly ReviewDoc["items"][number][]): string =>
+        JSON.stringify(
+            [...items]
+                .map((item) => ({
+                    key: item.featureKey ?? null,
+                    status: item.status,
+                    hours: item.hours
+                        ? { o: item.hours.o, m: item.hours.m, p: item.hours.p }
+                        : null,
+                }))
+                .sort((left, right) => String(left.key).localeCompare(String(right.key))),
+        );
+    return basis(previous) !== basis(next);
 };
 
 const toInputOwner = (value: string): string => {

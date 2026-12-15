@@ -6763,6 +6763,9 @@
                             "currency"
                           ],
                           "additionalProperties": false
+                        },
+                        "estimateStale": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -6788,7 +6791,8 @@
                         "items",
                         "openQuestions",
                         "answeredQuestions",
-                        "estimate"
+                        "estimate",
+                        "estimateStale"
                       ]
                     }
                   },
