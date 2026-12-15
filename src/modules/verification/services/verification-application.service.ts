@@ -26,6 +26,7 @@ import {
 import {
     open_vetting_statuses,
     proven_min_completed_projects,
+    verification_min_verified_references,
     reapply_window_ms,
     verification_document_limit,
     verification_reference_limit,
@@ -35,6 +36,8 @@ import {
 import type {
     AddVerificationReferenceInput,
     AttachVerificationDocumentInput,
+    ReviewVerificationDocumentInput,
+    SetReferenceStatusInput,
     SetVerificationChecksInput,
     VerificationApplicationView,
     VerificationDecisionInput,
@@ -288,6 +291,110 @@ export class VerificationApplicationService {
         return toApplicationView(updated);
     }
 
+    /**
+     * Staff: accept or reject one attached document (M8-T04). Rejecting needs a reason, because the agency
+     * sees it and will re-upload; accepting records who took responsibility for it and when.
+     */
+    public async reviewDocument(
+        applicationId: string,
+        actorId: string,
+        input: ReviewVerificationDocumentInput,
+    ): Promise<VerificationApplicationView> {
+        const application = await this.byId(applicationId);
+        assertOpen(application);
+        const mediaId = toId(input.mediaId, "media");
+        if (!application.documents.some((document) => document.mediaId.equals(mediaId))) {
+            throw new NotFoundError("That document is not attached to this application.");
+        }
+
+        const updated = await withTransaction(async (session: ClientSession) => {
+            const doc = await VerificationApplicationModel.findOneAndUpdate(
+                // The array element condition is part of the filter: without it the positional `$` has
+                // nothing to point at and the update silently matches nothing.
+                { _id: application._id, version: input.version, "documents.mediaId": mediaId },
+                {
+                    $set: {
+                        "documents.$.status": input.decision === "accept" ? "accepted" : "rejected",
+                        "documents.$.reviewedBy": toId(actorId, "staff"),
+                        "documents.$.reviewedAt": new Date(),
+                        ...(input.note ? { "documents.$.reviewNote": input.note } : {}),
+                    },
+                    $inc: { version: 1 },
+                },
+                { new: true, session },
+            ).exec();
+            if (!doc) throw staleVersion();
+            await this.audit.record(
+                {
+                    event: "verification.check_changed",
+                    actorId,
+                    targetType: "user",
+                    targetId: application.agencyUserId,
+                    metadata: {
+                        changedFields: [`documents.${mediaId.toString()}`],
+                        fromStatus: application.status,
+                        toStatus: doc.status,
+                        version: doc.version,
+                    },
+                },
+                { session },
+            );
+            return doc;
+        });
+
+        return toApplicationView(updated);
+    }
+
+    /**
+     * Staff: record what a reference call concluded (M8-T04). Only `verified` references count towards the
+     * `refs` check and towards Proven (N-VET-01 Q5).
+     */
+    public async setReferenceStatus(
+        applicationId: string,
+        actorId: string,
+        input: SetReferenceStatusInput,
+    ): Promise<VerificationApplicationView> {
+        const application = await this.byId(applicationId);
+        assertOpen(application);
+        if (input.index >= application.references.length) {
+            throw new NotFoundError("That reference does not exist on this application.");
+        }
+        const updated = await withTransaction(async (session: ClientSession) => {
+            const doc = await VerificationApplicationModel.findOneAndUpdate(
+                { _id: application._id, version: input.version },
+                {
+                    $set: {
+                        [`references.${input.index}.status`]: input.status,
+                        ...(input.note !== undefined && {
+                            [`references.${input.index}.note`]: input.note ?? undefined,
+                        }),
+                    },
+                    $inc: { version: 1 },
+                },
+                { new: true, session },
+            ).exec();
+            if (!doc) throw staleVersion();
+            await this.audit.record(
+                {
+                    event: "verification.check_changed",
+                    actorId,
+                    targetType: "user",
+                    targetId: application.agencyUserId,
+                    metadata: {
+                        changedFields: [`references.${input.index}.status`],
+                        fromStatus: application.status,
+                        toStatus: doc.status,
+                        version: doc.version,
+                    },
+                },
+                { session },
+            );
+            return doc;
+        });
+
+        return toApplicationView(updated);
+    }
+
     /** Staff: record check states. The first write moves `new`/`more` to `review` (contract §5). */
     public async setChecks(
         applicationId: string,
@@ -296,6 +403,25 @@ export class VerificationApplicationService {
     ): Promise<VerificationApplicationView> {
         const application = await this.byId(applicationId);
         assertOpen(application);
+
+        // X-AUTH-03 (1) calls this check "two past clients": it cannot be passed on one verified call, and a
+        // staff member must not be able to assert it while the evidence says otherwise.
+        if (input.checks.refs === 1) {
+            const verified = application.references.filter(
+                (reference) => reference.status === "verified",
+            ).length;
+            if (verified < verification_min_verified_references) {
+                throw new ValidationError(
+                    [
+                        {
+                            field: "checks.refs",
+                            message: `Verify at least ${verification_min_verified_references} client references before passing this check (${verified} verified so far).`,
+                        },
+                    ],
+                    `Verify at least ${verification_min_verified_references} client references before passing this check (${verified} verified so far).`,
+                );
+            }
+        }
 
         const changed = Object.keys(input.checks) as VerificationCheckKey[];
         const by = toId(actorId, "staff");
@@ -712,6 +838,12 @@ const statusLabels: Readonly<Record<VettingStatus, string>> = {
     verified: "Verified",
 };
 
+const documentStatusLabels: Readonly<Record<string, string>> = {
+    pending: "Awaiting review",
+    accepted: "Accepted",
+    rejected: "Not accepted",
+};
+
 const referenceLabels: Readonly<Record<string, string>> = {
     pending: "Not contacted",
     verified: "Verified",
@@ -742,6 +874,10 @@ export const toApplicationView = (
         mediaId: document.mediaId.toString(),
         caption: document.caption ?? null,
         addedAt: document.addedAt.toISOString(),
+        status: document.status ?? "pending",
+        statusLabel: documentStatusLabels[document.status ?? "pending"] ?? "Awaiting review",
+        reviewNote: document.reviewNote ?? null,
+        reviewedAt: document.reviewedAt?.toISOString() ?? null,
     })),
     references: doc.references.map((reference) => ({
         name: reference.name,

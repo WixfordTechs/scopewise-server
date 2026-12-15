@@ -22,9 +22,22 @@ export type VettingDecision = (typeof vetting_decisions)[number];
 export const open_vetting_statuses = ["new", "review", "more"] as const;
 export type OpenVettingStatus = (typeof open_vetting_statuses)[number];
 
+/**
+ * A document's own review state (M8-T04). The agency attaches it; an analyst accepts or rejects it with a
+ * reason, so "the file is there" and "the file proves the check" stay two different facts.
+ */
+export const document_statuses = ["pending", "accepted", "rejected"] as const;
+export type DocumentStatus = (typeof document_statuses)[number];
+
 /** A client reference on the application; staff verify it and log calls against it (M8-T04/T05). */
 export const reference_statuses = ["pending", "verified", "unreachable"] as const;
 export type ReferenceStatus = (typeof reference_statuses)[number];
+
+/**
+ * X-AUTH-03 (1) calls the references check "two past clients", so `refs` cannot pass on a single call. It
+ * lives here because it is the same kind of value as the rest: config, never a literal in a service.
+ */
+export const verification_min_verified_references = 2;
 
 /** X-AUTH-03 note (6): 3 today, and changeable without a new decision row. */
 export const proven_min_completed_projects = 3;

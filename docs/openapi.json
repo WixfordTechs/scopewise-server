@@ -14280,12 +14280,40 @@
                               "addedAt": {
                                 "type": "string",
                                 "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "accepted",
+                                  "rejected"
+                                ]
+                              },
+                              "statusLabel": {
+                                "type": "string"
+                              },
+                              "reviewNote": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "reviewedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
                               }
                             },
                             "required": [
                               "mediaId",
                               "caption",
-                              "addedAt"
+                              "addedAt",
+                              "status",
+                              "statusLabel",
+                              "reviewNote",
+                              "reviewedAt"
                             ],
                             "additionalProperties": false
                           }
@@ -14655,12 +14683,40 @@
                               "addedAt": {
                                 "type": "string",
                                 "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "accepted",
+                                  "rejected"
+                                ]
+                              },
+                              "statusLabel": {
+                                "type": "string"
+                              },
+                              "reviewNote": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "reviewedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
                               }
                             },
                             "required": [
                               "mediaId",
                               "caption",
-                              "addedAt"
+                              "addedAt",
+                              "status",
+                              "statusLabel",
+                              "reviewNote",
+                              "reviewedAt"
                             ],
                             "additionalProperties": false
                           }

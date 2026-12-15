@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { verification_checks } from "@modules/profile/models/client-profile.model.js";
 import {
+    document_statuses,
     reference_statuses,
     vetting_decisions,
     vetting_statuses,
@@ -50,6 +51,11 @@ export const verificationDocumentSchema = z
         mediaId: z.string(),
         caption: z.string().nullable(),
         addedAt: z.iso.datetime(),
+        /** M8-T04: `pending` until an analyst reviews it, with a reason when rejected. */
+        status: z.enum(document_statuses),
+        statusLabel: z.string(),
+        reviewNote: z.string().nullable(),
+        reviewedAt: z.iso.datetime().nullable(),
     })
     .strict();
 
@@ -89,6 +95,30 @@ export const addVerificationReferenceSchema = z
     .object({
         name: z.string().trim().min(2).max(120),
         company: z.string().trim().max(120).nullable().optional(),
+        note: z.string().trim().max(500).nullable().optional(),
+    })
+    .strict();
+
+/** M8-T04: an analyst accepts or rejects one attached document, with a reason when rejecting. */
+export const reviewVerificationDocumentSchema = z
+    .object({
+        version: z.number().int().min(1),
+        mediaId: z.string().trim().min(1),
+        decision: z.enum(["accept", "reject"]),
+        note: z.string().trim().min(3).max(300).optional(),
+    })
+    .strict()
+    .refine((value) => value.decision === "accept" || value.note !== undefined, {
+        message: "Say why the document is not enough.",
+        path: ["note"],
+    });
+
+/** M8-T04: an analyst records what a reference call concluded. */
+export const setReferenceStatusSchema = z
+    .object({
+        version: z.number().int().min(1),
+        index: z.number().int().min(0),
+        status: z.enum(["verified", "unreachable"]),
         note: z.string().trim().max(500).nullable().optional(),
     })
     .strict();
@@ -135,3 +165,5 @@ export type VerificationDecisionInput = z.infer<typeof verificationDecisionSchem
 export type SetVerificationChecksInput = z.infer<typeof setVerificationChecksSchema>;
 export type AttachVerificationDocumentInput = z.infer<typeof attachVerificationDocumentSchema>;
 export type AddVerificationReferenceInput = z.infer<typeof addVerificationReferenceSchema>;
+export type ReviewVerificationDocumentInput = z.infer<typeof reviewVerificationDocumentSchema>;
+export type SetReferenceStatusInput = z.infer<typeof setReferenceStatusSchema>;

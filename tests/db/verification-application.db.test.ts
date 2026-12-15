@@ -243,6 +243,22 @@ describe("verification state machine (M8-T03)", () => {
         });
         await expect(early).rejects.toThrow(/check/i);
 
+        // X-AUTH-03 (1): this check is "two past clients", so the service refuses to pass it on an empty
+        // reference list — the approval test has to earn it like an analyst would.
+        await verificationApplicationService.addReference(id, staffId(), {
+            name: "Rina Chowdhury",
+        });
+        let withRefs = await verificationApplicationService.addReference(id, staffId(), {
+            name: "Tanvir Ahmed",
+        });
+        for (const index of [0, 1]) {
+            withRefs = await verificationApplicationService.setReferenceStatus(id, staffId(), {
+                version: withRefs.version,
+                index,
+                status: "verified",
+            });
+        }
+
         const all = Object.fromEntries(
             ["identity", "team", "portfolio", "stack", "refs", "rates", "review"].map((key) => [
                 key,
@@ -250,7 +266,7 @@ describe("verification state machine (M8-T03)", () => {
             ]),
         );
         const afterChecks = await verificationApplicationService.setChecks(id, staffId(), {
-            version: application?.version as number,
+            version: withRefs.version,
             checks: all,
         });
 

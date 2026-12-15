@@ -1,9 +1,11 @@
 import { Schema, model, type Types } from "mongoose";
 import {
+    document_statuses,
     reference_statuses,
     vetting_statuses,
     verification_document_limit,
     verification_reference_limit,
+    type DocumentStatus,
     type ReferenceStatus,
     type VettingStatus,
 } from "@modules/verification/verification.constants.js";
@@ -39,6 +41,11 @@ export interface VerificationDocumentRef {
     readonly caption?: string;
     readonly addedBy: Types.ObjectId;
     readonly addedAt: Date;
+    /** M8-T04: an attached file is `pending` until an analyst accepts or rejects it, with a reason. */
+    readonly status: DocumentStatus;
+    readonly reviewedBy?: Types.ObjectId;
+    readonly reviewedAt?: Date;
+    readonly reviewNote?: string;
 }
 
 export interface VerificationReference {
@@ -94,6 +101,10 @@ const documentSchema = new Schema<VerificationDocumentRef>(
         caption: { type: String, trim: true, maxlength: 160 },
         addedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
         addedAt: { type: Date, required: true, default: () => new Date() },
+        status: { type: String, enum: document_statuses, required: true, default: "pending" },
+        reviewedBy: { type: Schema.Types.ObjectId, ref: "StaffUser" },
+        reviewedAt: { type: Date },
+        reviewNote: { type: String, trim: true, maxlength: 300 },
     },
     { _id: false },
 );
