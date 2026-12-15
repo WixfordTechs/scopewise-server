@@ -55,9 +55,11 @@ import type {
  *   reapply date, so `submit`/`attach` keep refusing until a human clears the flag.
  * - **Q5**: `proven` is computed at approval from verified references and the completed-project count, and
  *   both are snapshotted on the row so the decision stays explainable afterwards.
- * - **Q9**: evidence comes first — attaching the first document is what opens the application, so a
- *   submission can never be empty. References stay staff-entered (N-PROF-01 Q6), so they gate the `refs`
- *   check at approval instead of the application; that split is recorded as N-VET-02.
+ * - **Q9 (as re-read by N-VET-02, approved 2026-12-15)**: applying needs a saved agency profile, one
+ *   portfolio entry and one document — nothing else. Evidence comes first, so attaching the first document
+ *   is what opens the application and a submission can never be empty. References stay staff-entered
+ *   (N-PROF-01 Q6, unchanged) and gate the `refs` check, which is what keeps references mandatory for
+ *   Verified and Proven without asking an agency for something it may not write.
  * - **X-AUTH-03 note (6)**: every number comes from `verification.constants.ts`, never from a literal here.
  *
  * Writes run in `withTransaction` and audit inside the same transaction (AUDIT-01), using the seven event
