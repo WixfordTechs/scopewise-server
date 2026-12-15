@@ -18,7 +18,10 @@ import { requireUserBff } from "@modules/user-auth/middleware/user-bff.middlewar
 import { requireUserRole } from "@modules/user-auth/policy/customer-policy.js";
 import { validateBody } from "@middleware/validate.middleware.js";
 import { ClientProfileController } from "@modules/profile/controllers/client-profile.controller.js";
-import { updateClientProfileSchema } from "@modules/profile/profile.schemas.js";
+import {
+    updateAgencyProfileSchema,
+    updateClientProfileSchema,
+} from "@modules/profile/profile.schemas.js";
 
 export const createUserAuthRouter = (): Router => {
     const router = Router();
@@ -35,6 +38,20 @@ export const createUserAuthRouter = (): Router => {
         ...clientProfileGuards,
         validateBody(updateClientProfileSchema),
         asyncHandler(ClientProfileController.update),
+    );
+
+    // M7-T03: the agency profile, same guard shape with the agency role.
+    const agencyProfileGuards = [requireUserBff(), authenticateUser(), requireUserRole("agency")];
+    router.get(
+        "/profile/agency",
+        ...agencyProfileGuards,
+        asyncHandler(ClientProfileController.getAgency),
+    );
+    router.patch(
+        "/profile/agency",
+        ...agencyProfileGuards,
+        validateBody(updateAgencyProfileSchema),
+        asyncHandler(ClientProfileController.updateAgency),
     );
 
     const byClientIp = (req: { customerClient?: { ip: string }; ip?: string }): string =>

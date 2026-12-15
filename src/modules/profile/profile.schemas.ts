@@ -90,3 +90,127 @@ export const updateClientProfileSchema = z
 export type ClientProfileView = z.infer<typeof clientProfileSchema>;
 export type ClientProfilePublic = z.infer<typeof clientProfilePublicSchema>;
 export type UpdateClientProfileInput = z.infer<typeof updateClientProfileSchema>;
+
+/* ── Agency profile (M7-T03, N-PROF-01) ─────────────────────────────────────────────────────────── */
+
+const money = z.number().int().min(0).max(1_000_000_000);
+const keyArray = (max: number, label: string) =>
+    z.array(z.string().trim().min(1).max(64)).max(max, label);
+
+/**
+ * What an agency sends. `tier` and `verification` are **not** here: they are staff-owned (M8), so an
+ * agency cannot promote itself by writing a field it does not own.
+ */
+export const updateAgencyProfileSchema = z
+    .object({
+        version: z.number().int().min(1).optional(),
+        agencyName: text(120, "An agency name").optional(),
+        /** A deliberate change only: existing links keep working because an old slug is never reused. */
+        slug: z
+            .string()
+            .trim()
+            .toLowerCase()
+            .min(3)
+            .max(120)
+            .regex(
+                /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+                "Use lowercase letters, numbers and single dashes.",
+            )
+            .optional(),
+        city: optionalText(64),
+        country: optionalText(64),
+        stack: keyArray(12, "Pick at most 12 technologies.").optional(),
+        domains: keyArray(6, "Pick at most 6 domains.").optional(),
+        skills: keyArray(20, "Pick at most 20 skills.").optional(),
+        minimumProjectMinor: money.nullable().optional(),
+        rateRange: z
+            .object({ minMinor: money, maxMinor: money })
+            .strict()
+            .refine((range) => range.minMinor <= range.maxMinor, {
+                message: "The minimum rate cannot be above the maximum.",
+                path: ["maxMinor"],
+            })
+            .nullable()
+            .optional(),
+        capacity: z
+            .object({
+                concurrentProjects: z.number().int().min(1).max(20),
+                availableFrom: z.iso.datetime().nullable().optional(),
+            })
+            .strict()
+            .nullable()
+            .optional(),
+        teamSize: z.number().int().min(1).max(200).nullable().optional(),
+        yearsActive: z.number().int().min(0).max(60).nullable().optional(),
+        summary: optionalText(1200),
+    })
+    .strict()
+    .refine((value) => Object.keys(value).some((key) => key !== "version"), {
+        message: "Send at least one field to change.",
+    });
+
+/** The owner's own view; includes the staff-only fields so an agency can keep them current. */
+export const agencyProfileSchema = z
+    .object({
+        id: z.string(),
+        version: z.number().int().min(1),
+        slug: z.string(),
+        publicUrl: z.string(),
+        agencyName: z.string(),
+        city: z.string().nullable(),
+        country: z.string().nullable(),
+        tier: z.enum(["listed", "verified", "proven"]),
+        stack: z.array(z.string()),
+        domains: z.array(z.string()),
+        skills: z.array(z.string()),
+        minimumProjectMinor: z.number().int().nullable(),
+        rateRange: z
+            .object({ minMinor: z.number().int(), maxMinor: z.number().int() })
+            .strict()
+            .nullable(),
+        capacity: z
+            .object({
+                concurrentProjects: z.number().int(),
+                availableFrom: z.iso.datetime().nullable(),
+            })
+            .strict()
+            .nullable(),
+        teamSize: z.number().int().nullable(),
+        yearsActive: z.number().int().nullable(),
+        summary: z.string().nullable(),
+        verification: verificationReadSchema,
+        completeness: z.number().int().min(0).max(100),
+        createdAt: z.iso.datetime(),
+        updatedAt: z.iso.datetime(),
+    })
+    .strict();
+
+/** What a marketplace page may show: no rates, no verification internals (Q6). */
+export const agencyProfilePublicSchema = z
+    .object({
+        slug: z.string(),
+        agencyName: z.string(),
+        city: z.string().nullable(),
+        country: z.string().nullable(),
+        tier: z.enum(["listed", "verified", "proven"]),
+        stack: z.array(z.string()),
+        domains: z.array(z.string()),
+        skills: z.array(z.string()),
+        minimumProjectMinor: z.number().int().nullable(),
+        capacity: z
+            .object({
+                concurrentProjects: z.number().int(),
+                availableFrom: z.iso.datetime().nullable(),
+            })
+            .strict()
+            .nullable(),
+        teamSize: z.number().int().nullable(),
+        yearsActive: z.number().int().nullable(),
+        summary: z.string().nullable(),
+        verificationStatus: z.enum(verification_statuses),
+    })
+    .strict();
+
+export type AgencyProfileView = z.infer<typeof agencyProfileSchema>;
+export type AgencyProfilePublic = z.infer<typeof agencyProfilePublicSchema>;
+export type UpdateAgencyProfileInput = z.infer<typeof updateAgencyProfileSchema>;

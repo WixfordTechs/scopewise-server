@@ -67,7 +67,10 @@ const protectedEndpoints = user_endpoints.filter((e) => e.access.kind === "sessi
 const publicEndpoints = user_endpoints.filter((e) => e.access.kind === "public");
 
 let counter = 0;
-const makeUser = async (status: "pending" | "active" | "suspended" = "active") => {
+const makeUser = async (
+    status: "pending" | "active" | "suspended" = "active",
+    role: "client" | "agency" = "client",
+) => {
     const user = await userRepository.create({
         email: `matrix${++counter}@example.com`,
         name: "Matrix",
@@ -76,9 +79,19 @@ const makeUser = async (status: "pending" | "active" | "suspended" = "active") =
         termsVersion: "draft-1",
         termsAcceptedAt: new Date(),
     });
-    await UserRoleModel.create({ userId: user._id, role: "client" });
+    await UserRoleModel.create({ userId: user._id, role });
     return user;
 };
+
+/**
+ * The role an endpoint is scoped to, when it is scoped at all.
+ *
+ * `/profile/client` and `/profile/agency` are single-role by design (a client has no agency profile), so
+ * "a session is enough" would be the wrong assertion for them: a client session on the agency endpoint
+ * must be 403. Everything else accepts either customer role.
+ */
+const roleFor = (path: string): "client" | "agency" =>
+    path.includes("/profile/agency") ? "agency" : "client";
 
 describe("endpoint inventory", () => {
     it("lists exactly the routes the server mounts", () => {
@@ -155,8 +168,8 @@ describe("protected customer endpoints", () => {
     });
 
     it("accepts a live customer session on every protected endpoint", async () => {
-        const user = await makeUser();
         for (const endpoint of protectedEndpoints) {
+            const user = await makeUser("active", roleFor(endpoint.path));
             const live = await userSessionService.create(user, true);
             const res = await send(endpoint, { ...bff(), authorization: `Bearer ${live.token}` });
             expect([label(endpoint), [401, 403].includes(res.status)]).toEqual([

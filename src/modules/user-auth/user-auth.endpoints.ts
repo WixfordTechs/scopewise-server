@@ -5,7 +5,9 @@ import {
     week_starts,
 } from "@modules/user-auth/constants/user-auth.constants.js";
 import {
+    agencyProfileSchema,
     clientProfileSchema,
+    updateAgencyProfileSchema,
     updateClientProfileSchema,
 } from "@modules/profile/profile.schemas.js";
 import {
@@ -236,6 +238,24 @@ export const user_endpoints: readonly UserEndpoint[] = [
         access: session,
         body: updateClientProfileSchema,
         success: { status: 200, description: "Saved profile", data: clientProfileSchema },
+        errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "get",
+        path: "/profile/agency",
+        summary: "Your agency marketplace profile",
+        access: session,
+        success: { status: 200, description: "The profile", data: agencyProfileSchema },
+        errors: [401, 403, 404, 503],
+    },
+    {
+        method: "patch",
+        path: "/profile/agency",
+        summary:
+            "Create or update your agency profile (slug must be free; tier and verification are staff-owned)",
+        access: session,
+        body: updateAgencyProfileSchema,
+        success: { status: 200, description: "Saved profile", data: agencyProfileSchema },
         errors: [400, 401, 403, 409, 503],
     },
     {
