@@ -37,6 +37,9 @@ export const audit_event_metadata = {
     "user.password_changed": ["revokedSessions"],
     "user.session_revoked": ["sessionId"],
     "user.profile_updated": ["fields"],
+    // X-AUTH-05: suspension is reversible and always carries a reason, so both edges are audited.
+    "user.suspended": ["changedFields", "fromStatus", "toStatus", "revokedSessions", "reason"],
+    "user.reinstated": ["changedFields", "fromStatus", "toStatus", "reason"],
     "user.deletion_requested": ["method"],
     "user.deletion_cancelled": ["reason"],
     "user.account_erased": [],

@@ -31,6 +31,11 @@ export interface UserDoc {
     lastLoginAt?: Date;
     passwordChangedAt?: Date;
     suspendedAt?: Date;
+    /**
+     * Why staff suspended the account (X-AUTH-05: "suspend and unsuspend with a reason, audited").
+     * The same text is written to the audit event, so it must not carry client personal data.
+     */
+    suspensionReason?: string;
     preferences?: UserPreferences;
     deletionScheduledAt?: Date;
     erasedAt?: Date;
@@ -53,6 +58,7 @@ const userSchema = new Schema<UserDoc>(
         lastLoginAt: Date,
         passwordChangedAt: Date,
         suspendedAt: Date,
+        suspensionReason: { type: String, trim: true, maxlength: 500 },
         // Nested paths without defaults: a partial update must not fill in the rest.
         preferences: {
             language: { type: String, enum: user_languages },

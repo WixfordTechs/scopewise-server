@@ -3,6 +3,7 @@ import { createHealthRouter } from "@modules/health/health.controller.js";
 import { createUserAuthRouter } from "@modules/user-auth/routes/user-auth.routes.js";
 import { createStaffAuthRouter } from "@modules/staff-auth/routes/staff-auth.routes.js";
 import { createStaffManagementRouter } from "@modules/staff-auth/routes/staff-management.routes.js";
+import { createStaffUserRouter } from "@modules/staff-auth/routes/staff-user.routes.js";
 import { createOverviewRouter } from "@modules/overview/routes/overview.routes.js";
 import { createSettingsRouter } from "@modules/settings/routes/settings.routes.js";
 import { createNotificationsRouter } from "@modules/notifications/routes/notifications.routes.js";
@@ -26,6 +27,7 @@ v1.use("/staff", createSettingsRouter());
 v1.use("/staff", createNotificationsRouter());
 v1.use("/staff", createSearchRouter());
 v1.use("/staff", createReviewRouter());
+v1.use("/staff/users", createStaffUserRouter());
 router.use("/api/v1", v1);
 
 export { router as apiRouter };

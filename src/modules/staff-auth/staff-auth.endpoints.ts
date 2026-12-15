@@ -9,6 +9,13 @@ import {
 import { audit_categories, audit_events } from "@shared/audit/audit.events.js";
 import type { audit_event_metadata } from "@shared/audit/audit.events.js";
 import { auditQuerySchema } from "@modules/staff-auth/validations/staff-audit.validation.js";
+import {
+    reinstateCustomerSchema,
+    staffCustomerListSchema,
+    staffCustomerQuerySchema,
+    staffCustomerSchema,
+    suspendCustomerSchema,
+} from "@modules/user-auth/user-moderation.schemas.js";
 import { overviewQuerySchema, overviewResponseSchema } from "@modules/overview/overview.schemas.js";
 import { settingsResponseSchema } from "@modules/settings/settings.schemas.js";
 import {
@@ -91,7 +98,8 @@ interface StaffEndpointBase {
         | "Platform settings"
         | "Notifications"
         | "Global search"
-        | "Review queue";
+        | "Review queue"
+        | "Customer accounts";
     readonly summary: string;
     readonly access: EndpointAccess;
     readonly body?: z.ZodType;
@@ -509,6 +517,57 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         access: need("staff"),
         success: { status: 200, description: "Sessions", data: z.array(activeSession) },
         errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/users",
+        tag: "Customer accounts",
+        summary: "List customer accounts (moderation view)",
+        access: need("moderate"),
+        query: staffCustomerQuerySchema,
+        success: {
+            status: 200,
+            description: "A page of accounts; `meta.cursor` fetches the next page",
+            data: staffCustomerListSchema,
+        },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/users/{userId}",
+        tag: "Customer accounts",
+        summary: "One customer account",
+        access: need("moderate"),
+        success: { status: 200, description: "The account", data: staffCustomerSchema },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/users/{userId}/suspend",
+        tag: "Customer accounts",
+        summary: "Suspend a customer account and end its sessions (reversible)",
+        access: need("moderate"),
+        idempotency: repeatable(
+            "Idempotent transition: a repeat on a suspended account returns 409 and changes nothing.",
+        ),
+        audit: { kind: "events", events: ["user.suspended"] },
+        body: suspendCustomerSchema,
+        success: { status: 200, description: "Account suspended", data: staffCustomerSchema },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/users/{userId}/reinstate",
+        tag: "Customer accounts",
+        summary: "Reinstate a suspended customer account",
+        access: need("moderate"),
+        idempotency: repeatable(
+            "Idempotent transition: a repeat on an account that is not suspended returns 409.",
+        ),
+        audit: { kind: "events", events: ["user.reinstated"] },
+        body: reinstateCustomerSchema,
+        success: { status: 200, description: "Account reinstated", data: staffCustomerSchema },
+        errors: [400, 401, 403, 404, 409, 503],
     },
     {
         method: "get",
