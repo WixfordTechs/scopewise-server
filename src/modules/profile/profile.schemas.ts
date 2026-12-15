@@ -259,6 +259,10 @@ export const verificationSummarySchema = z
             .nullable(),
         submittedAt: z.iso.datetime().nullable(),
         reviewedAt: z.iso.datetime().nullable(),
+        applicationId: z.string().nullable(),
+        decisionReason: z.string().nullable(),
+        reapplyEligibleAt: z.iso.datetime().nullable(),
+        suspended: z.boolean(),
     })
     .strict();
 

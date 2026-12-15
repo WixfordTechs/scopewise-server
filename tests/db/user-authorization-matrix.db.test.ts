@@ -90,8 +90,14 @@ const makeUser = async (
  * "a session is enough" would be the wrong assertion for them: a client session on the agency endpoint
  * must be 403. Everything else accepts either customer role.
  */
+/**
+ * The role each endpoint needs. Vetting writes belong to agencies (X-AUTH-03), so the path rule has to
+ * name them too; the read model `/profile/verification` answers for both kinds.
+ */
 const roleFor = (path: string): "client" | "agency" =>
-    path.includes("/profile/agency") ? "agency" : "client";
+    path.includes("/profile/agency") || path.includes("/profile/verification/")
+        ? "agency"
+        : "client";
 
 describe("endpoint inventory", () => {
     it("lists exactly the routes the server mounts", () => {

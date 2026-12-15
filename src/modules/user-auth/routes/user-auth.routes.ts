@@ -19,6 +19,10 @@ import { requireUserRole } from "@modules/user-auth/policy/customer-policy.js";
 import { validateBody } from "@middleware/validate.middleware.js";
 import { ClientProfileController } from "@modules/profile/controllers/client-profile.controller.js";
 import {
+    applyForVerificationSchema,
+    attachVerificationDocumentSchema,
+} from "@modules/verification/verification.schemas.js";
+import {
     changeAgencyMemberRoleSchema,
     createPortfolioItemSchema,
     inviteAgencyMemberSchema,
@@ -147,6 +151,31 @@ export const createUserAuthRouter = (): Router => {
         asyncHandler(ClientProfileController.verification),
     );
 
+    // M8 (N-VET-01): the agency's own side of vetting. Evidence is attached first — that attach is what
+    // opens the application — and `apply` marks it ready for review.
+    router.post(
+        "/profile/verification/apply",
+        requireUserBff(),
+        authenticateUser(),
+        requireUserRole("agency"),
+        validateBody(applyForVerificationSchema),
+        asyncHandler(ClientProfileController.applyForVerification),
+    );
+    router.post(
+        "/profile/verification/documents",
+        requireUserBff(),
+        authenticateUser(),
+        requireUserRole("agency"),
+        validateBody(attachVerificationDocumentSchema),
+        asyncHandler(ClientProfileController.attachVerificationDocument),
+    );
+    router.delete(
+        "/profile/verification/documents/:mediaId",
+        requireUserBff(),
+        authenticateUser(),
+        requireUserRole("agency"),
+        asyncHandler(ClientProfileController.removeVerificationDocument),
+    );
     const byClientIp = (req: { customerClient?: { ip: string }; ip?: string }): string =>
         ipKeyGenerator(req.customerClient?.ip ?? req.ip ?? "unknown");
 

@@ -8,6 +8,7 @@ const error_descriptions = {
     403: "Email not verified, or the account has no password yet",
     404: "Not found",
     409: "The profile was saved elsewhere; reload to get the current version",
+    412: "A precondition is not met yet (evidence missing, reapply window closed, or the record already decided)",
     429: "Too many requests",
     503: "Customer authentication is not configured or the service is unavailable",
 } as const;

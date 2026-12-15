@@ -21,6 +21,11 @@ import {
     updateClientProfileSchema,
 } from "@modules/profile/profile.schemas.js";
 import {
+    applyForVerificationSchema,
+    attachVerificationDocumentSchema,
+    verificationApplicationSchema,
+} from "@modules/verification/verification.schemas.js";
+import {
     changePasswordSchema,
     deleteAccountSchema,
     exportDownloadSchema,
@@ -49,7 +54,7 @@ export interface UserEndpoint {
         readonly data?: z.ZodType;
         readonly description: string;
     };
-    readonly errors: readonly (400 | 401 | 403 | 404 | 409 | 429 | 503)[];
+    readonly errors: readonly (400 | 401 | 403 | 404 | 409 | 412 | 429 | 503)[];
 }
 
 const iso = z.iso.datetime();
@@ -372,6 +377,44 @@ export const user_endpoints: readonly UserEndpoint[] = [
             data: z.object({ declined: z.literal(true) }),
         },
         errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/profile/verification/apply",
+        summary: "Mark your agency's verification application ready for review (evidence first)",
+        access: session,
+        body: applyForVerificationSchema,
+        success: {
+            status: 200,
+            description: "The application after submission",
+            data: verificationApplicationSchema,
+        },
+        errors: [400, 401, 403, 409, 412, 503],
+    },
+    {
+        method: "post",
+        path: "/profile/verification/documents",
+        summary: "Attach a document to the verification application (a file you own)",
+        access: session,
+        body: attachVerificationDocumentSchema,
+        success: {
+            status: 200,
+            description: "The application with the document attached",
+            data: verificationApplicationSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 412, 503],
+    },
+    {
+        method: "delete",
+        path: "/profile/verification/documents/{mediaId}",
+        summary: "Detach a document from the open application",
+        access: session,
+        success: {
+            status: 200,
+            description: "Removed",
+            data: z.object({ removed: z.literal(true) }),
+        },
+        errors: [400, 401, 403, 404, 412, 503],
     },
     {
         method: "get",

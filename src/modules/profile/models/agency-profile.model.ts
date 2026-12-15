@@ -95,6 +95,10 @@ const verificationSchema = new Schema<VerificationReadModel>(
         submittedAt: Date,
         reviewedAt: Date,
         reviewedBy: { type: Schema.Types.ObjectId },
+        applicationId: { type: Schema.Types.ObjectId },
+        decisionReason: { type: String, trim: true, maxlength: 500 },
+        reapplyEligibleAt: Date,
+        suspended: { type: Boolean },
     },
     { _id: false },
 );

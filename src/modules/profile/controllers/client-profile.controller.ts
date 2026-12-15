@@ -6,6 +6,8 @@ import { agencyProfileService } from "@modules/profile/services/agency-profile.s
 import { verificationService } from "@modules/profile/services/verification.service.js";
 import { portfolioService } from "@modules/profile/services/portfolio.service.js";
 import { agencyMemberService } from "@modules/profile/services/agency-member.service.js";
+import { verificationApplicationService } from "@modules/verification/services/verification-application.service.js";
+import type { AttachVerificationDocumentInput } from "@modules/verification/verification.schemas.js";
 import {
     clientProfileSchema,
     type ChangeAgencyMemberRoleInput,
@@ -80,6 +82,42 @@ export class ClientProfileController {
             req.customer.id,
             req.customer.roles,
             req.params.itemId as string,
+        );
+        res.status(204).end();
+    };
+
+    /** M8: mark the agency's application ready for review (evidence must already be attached). */
+    public static applyForVerification = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        const application = await verificationApplicationService.submit(
+            req.customer.id,
+            req.customer.roles,
+        );
+        ApiResponse.ok(res, application, { message: "Application submitted" });
+    };
+
+    public static attachVerificationDocument = async (
+        req: Request,
+        res: Response,
+    ): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        const application = await verificationApplicationService.attachDocument(
+            req.customer.id,
+            req.customer.roles,
+            req.body as AttachVerificationDocumentInput,
+        );
+        ApiResponse.ok(res, application, { message: "Document attached" });
+    };
+
+    public static removeVerificationDocument = async (
+        req: Request,
+        res: Response,
+    ): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        await verificationApplicationService.removeDocument(
+            req.customer.id,
+            req.customer.roles,
+            req.params.mediaId as string,
         );
         res.status(204).end();
     };

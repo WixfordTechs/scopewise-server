@@ -24,6 +24,23 @@ export const audit_event_metadata = {
     // N-EST-01: a stale price may still be approved, so the decision has to say so.
     "review.approved": ["fromStatus", "toStatus", "version", "estimateStale"],
     "review.returned": ["fromStatus", "toStatus", "version"],
+    // M8 / N-VET-01 Q7: verification is a staff decision about a customer, so it is audited end to end.
+    "verification.applied": ["version", "fromStatus", "toStatus", "documents"],
+    "verification.check_changed": ["changedFields", "fromStatus", "toStatus", "version"],
+    "verification.note_added": ["version"],
+    "verification.reference_called": ["outcome", "index"],
+    "verification.decided": [
+        "decision",
+        "fromStatus",
+        "toStatus",
+        "fromTier",
+        "toTier",
+        "reason",
+        "version",
+    ],
+    "verification.rule_changed": ["key", "fromMode", "toMode", "version"],
+    "verification.document_added": ["documentId", "version"],
+    "verification.document_removed": ["documentId", "version"],
     "user.signed_up": ["role", "method"],
     "user.email_verified": ["sessionId"],
     "user.login_succeeded": ["sessionId", "remember", "method"],

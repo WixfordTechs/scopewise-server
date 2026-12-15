@@ -136,6 +136,7 @@ describe("profile routes are discovered, not assumed (M7-T09)", () => {
             "DELETE /profile/agency/members/{memberId}",
             "DELETE /profile/agency/portfolio/{itemId}",
             "DELETE /profile/memberships/invitations/{memberId}",
+            "DELETE /profile/verification/documents/{mediaId}",
             "GET /profile",
             "GET /profile/agency",
             "GET /profile/agency/members",
@@ -151,6 +152,8 @@ describe("profile routes are discovered, not assumed (M7-T09)", () => {
             "POST /profile/agency/members",
             "POST /profile/agency/portfolio",
             "POST /profile/memberships/invitations/{memberId}/accept",
+            "POST /profile/verification/apply",
+            "POST /profile/verification/documents",
         ]);
         for (const endpoint of profileEndpoints) {
             expect(endpoint.access.kind, `${endpoint.path} must need a session`).toBe("session");

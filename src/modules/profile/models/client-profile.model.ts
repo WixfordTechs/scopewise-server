@@ -50,6 +50,14 @@ export interface VerificationReadModel {
     readonly submittedAt?: Date;
     readonly reviewedAt?: Date;
     readonly reviewedBy?: Types.ObjectId;
+    /**
+     * M8 (N-VET-01): the mirror points at the application it reflects, so a reader can open the decision
+     * without a second lookup, and a rejection can say why and until when reapplying is closed.
+     */
+    readonly applicationId?: Types.ObjectId;
+    readonly decisionReason?: string;
+    readonly reapplyEligibleAt?: Date;
+    readonly suspended?: boolean;
 }
 
 export interface ClientProfileDoc {
@@ -97,6 +105,10 @@ const verificationSchema = new Schema<VerificationReadModel>(
         submittedAt: Date,
         reviewedAt: Date,
         reviewedBy: { type: Schema.Types.ObjectId },
+        applicationId: { type: Schema.Types.ObjectId },
+        decisionReason: { type: String, trim: true, maxlength: 500 },
+        reapplyEligibleAt: Date,
+        suspended: { type: Boolean },
     },
     { _id: false },
 );

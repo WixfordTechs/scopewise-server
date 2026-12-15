@@ -64,6 +64,11 @@ export interface VerificationSummary {
     readonly nextStep: VerificationCheckView | null;
     readonly submittedAt: string | null;
     readonly reviewedAt: string | null;
+    /** M8 (N-VET-01): what the decision said, and whether the agency may apply again yet. */
+    readonly applicationId: string | null;
+    readonly decisionReason: string | null;
+    readonly reapplyEligibleAt: string | null;
+    readonly suspended: boolean;
 }
 
 export type VerificationStatusView = (typeof verification_statuses)[number];
@@ -107,5 +112,9 @@ export const toVerificationSummary = (verification: VerificationReadModel): Veri
         nextStep: pending[0] ?? null,
         submittedAt: verification.submittedAt?.toISOString() ?? null,
         reviewedAt: verification.reviewedAt?.toISOString() ?? null,
+        applicationId: verification.applicationId?.toString() ?? null,
+        decisionReason: verification.decisionReason ?? null,
+        reapplyEligibleAt: verification.reapplyEligibleAt?.toISOString() ?? null,
+        suspended: verification.suspended ?? false,
     };
 };
