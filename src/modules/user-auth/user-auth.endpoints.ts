@@ -5,6 +5,10 @@ import {
     week_starts,
 } from "@modules/user-auth/constants/user-auth.constants.js";
 import {
+    clientProfileSchema,
+    updateClientProfileSchema,
+} from "@modules/profile/profile.schemas.js";
+import {
     changePasswordSchema,
     deleteAccountSchema,
     exportDownloadSchema,
@@ -33,7 +37,7 @@ export interface UserEndpoint {
         readonly data?: z.ZodType;
         readonly description: string;
     };
-    readonly errors: readonly (400 | 401 | 403 | 404 | 429 | 503)[];
+    readonly errors: readonly (400 | 401 | 403 | 404 | 409 | 429 | 503)[];
 }
 
 const iso = z.iso.datetime();
@@ -215,6 +219,24 @@ export const user_endpoints: readonly UserEndpoint[] = [
         body: updateProfileSchema,
         success: { status: 200, description: "Updated profile", data: profileView },
         errors: [400, 401, 503],
+    },
+    {
+        method: "get",
+        path: "/profile/client",
+        summary: "Your marketplace client profile",
+        access: session,
+        success: { status: 200, description: "The profile", data: clientProfileSchema },
+        errors: [401, 403, 404, 503],
+    },
+    {
+        method: "patch",
+        path: "/profile/client",
+        summary:
+            "Create or update your marketplace client profile (send a version once it exists; contact details are refused)",
+        access: session,
+        body: updateClientProfileSchema,
+        success: { status: 200, description: "Saved profile", data: clientProfileSchema },
+        errors: [400, 401, 403, 409, 503],
     },
     {
         method: "post",

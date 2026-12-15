@@ -7,6 +7,7 @@ const error_descriptions = {
     401: "Missing or invalid BFF key or session, or invalid credentials",
     403: "Email not verified, or the account has no password yet",
     404: "Not found",
+    409: "The profile was saved elsewhere; reload to get the current version",
     429: "Too many requests",
     503: "Customer authentication is not configured or the service is unavailable",
 } as const;

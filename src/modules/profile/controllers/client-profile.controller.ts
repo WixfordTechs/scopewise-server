@@ -1,0 +1,35 @@
+import type { Request, Response } from "express";
+import { UnauthorizedError } from "@shared/errors/app.error.js";
+import { ApiResponse } from "@shared/http/api-response.js";
+import { clientProfileService } from "@modules/profile/services/client-profile.service.js";
+import {
+    clientProfileSchema,
+    type UpdateClientProfileInput,
+} from "@modules/profile/profile.schemas.js";
+
+/**
+ * The caller's own marketplace profile (M7-T02).
+ *
+ * Ownership is implicit: the id always comes from the session, never from the URL, so there is no IDOR
+ * surface to forget here (M7-T09 tests the routes that do take an id).
+ */
+export class ClientProfileController {
+    public static get = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        const profile = await clientProfileService.get(req.customer.id, req.customer.roles);
+        ApiResponse.ok(res, profile);
+    };
+
+    public static update = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        const profile = await clientProfileService.upsert(
+            req.customer.id,
+            req.customer.roles,
+            req.body as UpdateClientProfileInput,
+        );
+        ApiResponse.ok(res, profile, { message: "Profile saved" });
+    };
+
+    /** Documented in the registry so the OpenAPI response shape and the code cannot drift. */
+    public static readonly schema = clientProfileSchema;
+}

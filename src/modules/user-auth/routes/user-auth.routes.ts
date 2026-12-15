@@ -15,9 +15,27 @@ import {
 import { UserAuthController } from "@modules/user-auth/controllers/user-auth.controller.js";
 import { authenticateUser } from "@modules/user-auth/middleware/user-authenticate.middleware.js";
 import { requireUserBff } from "@modules/user-auth/middleware/user-bff.middleware.js";
+import { requireUserRole } from "@modules/user-auth/policy/customer-policy.js";
+import { validateBody } from "@middleware/validate.middleware.js";
+import { ClientProfileController } from "@modules/profile/controllers/client-profile.controller.js";
+import { updateClientProfileSchema } from "@modules/profile/profile.schemas.js";
 
 export const createUserAuthRouter = (): Router => {
     const router = Router();
+    // M7-T02: the signed-in customer's own marketplace profile. Declared here (rather than as a
+    // sub-router) so the endpoint inventory test sees it and the registry cannot drift from reality.
+    const clientProfileGuards = [requireUserBff(), authenticateUser(), requireUserRole("client")];
+    router.get(
+        "/profile/client",
+        ...clientProfileGuards,
+        asyncHandler(ClientProfileController.get),
+    );
+    router.patch(
+        "/profile/client",
+        ...clientProfileGuards,
+        validateBody(updateClientProfileSchema),
+        asyncHandler(ClientProfileController.update),
+    );
 
     const byClientIp = (req: { customerClient?: { ip: string }; ip?: string }): string =>
         ipKeyGenerator(req.customerClient?.ip ?? req.ip ?? "unknown");
