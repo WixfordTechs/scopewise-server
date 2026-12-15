@@ -97,6 +97,7 @@ describe("agency team membership (M7-T04)", () => {
             .expect(200);
 
         expect(res.body.data.members).toHaveLength(1);
+        expect(res.body.data.viewerRole).toBe("owner");
         expect(res.body.data.members[0]).toMatchObject({
             userId: owner._id.toString(),
             email: owner.email,
@@ -149,6 +150,7 @@ describe("agency team membership (M7-T04)", () => {
             .get(`${prefix}/profile/agency/members`)
             .set(auth(token))
             .expect(200);
+        expect(team.body.data.viewerRole).toBe("owner");
         expect(team.body.data.members).toHaveLength(2);
         expect(owner._id.toString()).toBe(
             team.body.data.members.find((row: { role: string }) => row.role === "owner").userId,

@@ -16,6 +16,7 @@ import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model
 import { UserModel } from "@modules/user-auth/models/user.model.js";
 import { resolveAgencyActor, resolveAgencyOwner } from "@modules/profile/services/agency-scope.js";
 import type {
+    AgencyMemberList,
     AgencyMemberView,
     ChangeAgencyMemberRoleInput,
     InviteAgencyMemberInput,
@@ -37,10 +38,7 @@ import type {
 export class AgencyMemberService {
     constructor(private readonly audit: AuditService = auditService) {}
 
-    public async list(
-        userId: string,
-        roles: readonly string[],
-    ): Promise<{ readonly members: readonly AgencyMemberView[] }> {
+    public async list(userId: string, roles: readonly string[]): Promise<AgencyMemberList> {
         const actor = await resolveAgencyActor(userId, roles);
         await this.ensureOwnerRow(actor.agencyUserId);
         const rows = await AgencyMemberModel.find({
@@ -49,7 +47,7 @@ export class AgencyMemberService {
         })
             .sort({ role: 1, invitedAt: 1 })
             .exec();
-        return { members: rows.map(toView) };
+        return { members: rows.map(toView), viewerRole: actor.role };
     }
 
     public async invite(

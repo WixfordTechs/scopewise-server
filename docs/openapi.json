@@ -10384,19 +10384,6 @@
                             "null"
                           ]
                         },
-                        "typicalBudgetBand": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "enum": [
-                            "under_2l",
-                            "2l_5l",
-                            "5l_10l",
-                            "above_10l",
-                            null
-                          ]
-                        },
                         "verification": {
                           "type": "object",
                           "properties": {
@@ -10625,7 +10612,6 @@
                         "city",
                         "timezone",
                         "bio",
-                        "typicalBudgetBand",
                         "verification",
                         "completeness",
                         "createdAt",
@@ -10833,19 +10819,6 @@
                             "null"
                           ]
                         },
-                        "typicalBudgetBand": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "enum": [
-                            "under_2l",
-                            "2l_5l",
-                            "5l_10l",
-                            "above_10l",
-                            null
-                          ]
-                        },
                         "verification": {
                           "type": "object",
                           "properties": {
@@ -11074,7 +11047,6 @@
                         "city",
                         "timezone",
                         "bio",
-                        "typicalBudgetBand",
                         "verification",
                         "completeness",
                         "createdAt",
@@ -13157,10 +13129,19 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "viewerRole": {
+                          "type": "string",
+                          "enum": [
+                            "owner",
+                            "manager",
+                            "member"
+                          ]
                         }
                       },
                       "required": [
-                        "members"
+                        "members",
+                        "viewerRole"
                       ]
                     }
                   },

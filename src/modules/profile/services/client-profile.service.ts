@@ -201,9 +201,10 @@ const completenessOf = (doc: ClientProfileDoc): number => {
         doc.city,
         doc.bio,
         doc.timezone,
-        doc.typicalBudgetBand,
     ].filter((value) => value !== undefined && value !== null && value !== "").length;
-    return Math.round((filled / 7) * 100);
+    // Six fields, and only the six the client controls: completeness must never depend on a staff-only
+    // column, or 100 % would be unreachable.
+    return Math.round((filled / 6) * 100);
 };
 
 const toView = (doc: ClientProfileDoc): ClientProfileView => ({
@@ -215,7 +216,6 @@ const toView = (doc: ClientProfileDoc): ClientProfileView => ({
     city: doc.city ?? null,
     timezone: doc.timezone ?? null,
     bio: doc.bio ?? null,
-    typicalBudgetBand: doc.typicalBudgetBand ?? null,
     verification: {
         status: doc.verification.status,
         tier: doc.verification.tier,

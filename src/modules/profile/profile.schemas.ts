@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { agency_member_roles } from "@modules/profile/models/agency-member.model.js";
 import {
     client_budget_bands,
     verification_checks,
@@ -40,8 +41,6 @@ export const clientProfileSchema = z
         city: z.string().nullable(),
         timezone: z.string().nullable(),
         bio: z.string().nullable(),
-        /** Staff-only (N-PROF-01 Q1). Kept out of `clientProfilePublicSchema` on purpose. */
-        typicalBudgetBand: z.enum(client_budget_bands).nullable(),
         verification: verificationReadSchema,
         completeness: z.number().int().min(0).max(100),
         createdAt: z.iso.datetime(),
@@ -80,9 +79,14 @@ export const updateClientProfileSchema = z
         city: optionalText(64),
         timezone: optionalText(64),
         bio: optionalText(600),
+        /** Accepted only so the refusal can name the field instead of dropping it (N-PROF-01 Q1). */
         typicalBudgetBand: z.enum(client_budget_bands).nullable().optional(),
     })
     .strict()
+    .refine((value) => value.typicalBudgetBand === undefined, {
+        message: "The budget band is set by ScopeWise staff and cannot be changed here.",
+        path: ["typicalBudgetBand"],
+    })
     .refine((value) => Object.keys(value).some((key) => key !== "version"), {
         message: "Send at least one field to change.",
     });
@@ -336,7 +340,14 @@ export const agencyMemberSchema = z
     })
     .strict();
 
-export const agencyMemberListSchema = z.object({ members: z.array(agencyMemberSchema) });
+/**
+ * `viewerRole` is the caller's own role in the agency, so a screen can show the controls that will
+ * actually work instead of offering buttons that always answer 403.
+ */
+export const agencyMemberListSchema = z.object({
+    members: z.array(agencyMemberSchema),
+    viewerRole: z.enum(agency_member_roles),
+});
 export const agencyInvitationListSchema = z.object({ invitations: z.array(agencyMemberSchema) });
 
 /** Only an account that already exists can be invited; the email flow itself is M12. */

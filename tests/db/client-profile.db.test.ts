@@ -13,9 +13,13 @@ import { connectIsolatedDb } from "./helpers.js";
  * Client marketplace profile (M7-T02) against a real MongoDB replica set.
  *
  * Acceptance evidence for **N-PROF-01** (approved 2026-12-15): `bio` exists, `typicalBudgetBand` is
- * staff-only data on the owner's own read, contact details are **refused** rather than masked
- * (Q5 mechanics), and the profile is client-only. The relationship-based exception lives in M7-T06,
- * because it needs an approved bid, which does not exist until M11.
+ * **staff-only — the client can neither write nor read it**, contact details are **refused** rather than
+ * masked (Q5 mechanics), and the profile is client-only. The relationship-based exception lives in
+ * M7-T06, because it needs an approved bid, which does not exist until M11.
+ *
+ * The staff-only band is enforced in two directions on purpose: refusing the write by field name keeps
+ * the rule visible to whoever tries, and keeping it out of the owner's read stops a screen from showing a
+ * number the client cannot change. `completeness` therefore counts only the six client-writable fields.
  */
 
 const bff_secret = "test-user-bff-secret-0123456789-abcdefgh";
@@ -86,7 +90,6 @@ describe("client profile (M7-T02, N-PROF-01)", () => {
                 city: "Dhaka",
                 country: "Bangladesh",
                 bio: "I import farm equipment and want an inventory tool.",
-                typicalBudgetBand: "2l_5l",
             })
             .expect(200);
 
@@ -94,17 +97,37 @@ describe("client profile (M7-T02, N-PROF-01)", () => {
             displayName: "Nadia Rahman",
             version: 1,
             city: "Dhaka",
-            typicalBudgetBand: "2l_5l",
             verification: { status: "not_started", tier: "listed" },
         });
-        // Seven fields exist; all seven filled would be 100.
-        expect(created.body.data.completeness).toBe(86);
+        expect(created.body.data).not.toHaveProperty("typicalBudgetBand");
+        // Six client-writable fields exist; five are filled here.
+        expect(created.body.data.completeness).toBe(83);
 
         const read = await request(app)
             .get(`${prefix}/profile/client`)
             .set(auth(token))
             .expect(200);
         expect(read.body.data.company).toBe("Agro Trading");
+    });
+
+    it("refuses the staff-only budget band by name, and never lets one be stored (Q1)", async () => {
+        const user = await seedUser("client");
+        const token = await signIn(user.email);
+
+        const refused = await request(app)
+            .patch(`${prefix}/profile/client`)
+            .set(auth(token))
+            .send({ displayName: "Nadia Rahman", typicalBudgetBand: "2l_5l" });
+        expect(refused.status).toBe(400);
+
+        await request(app)
+            .patch(`${prefix}/profile/client`)
+            .set(auth(token))
+            .send({ displayName: "Nadia Rahman", bio: "I buy farm equipment." })
+            .expect(200);
+
+        const stored = await ClientProfileModel.findOne({ userId: user._id }).exec();
+        expect(stored?.typicalBudgetBand ?? null).toBeNull();
     });
 
     it("refuses contact details in free text instead of masking them (Q5)", async () => {
