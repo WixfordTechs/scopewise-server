@@ -47,6 +47,9 @@ export const audit_event_metadata = {
     "library.feature_updated": ["key", "version", "fromVersion"],
     "library.feature_removed": ["key"],
     "library.published": ["version", "itemCount", "checksum"],
+    // M9-T04: a rate card is money. Saving a draft and publishing a card are both audited.
+    "rate_card.updated": ["version", "fromVersion"],
+    "rate_card.published": ["version", "checksum"],
     "user.signed_up": ["role", "method"],
     "user.email_verified": ["sessionId"],
     "user.login_succeeded": ["sessionId", "remember", "method"],
@@ -83,5 +86,5 @@ export const categoryOf = (event: AuditEvent): AuditCategory =>
 export const eventsInCategory = (category: AuditCategory): AuditEvent[] =>
     audit_events.filter((event) => categoryOf(event) === category);
 
-export const audit_target_types = ["staff", "user", "review", "library"] as const;
+export const audit_target_types = ["staff", "user", "review", "library", "rate_card"] as const;
 export type AuditTargetType = (typeof audit_target_types)[number];

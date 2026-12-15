@@ -11,6 +11,7 @@ import { createSearchRouter } from "@modules/search/routes/search.routes.js";
 import { createReviewRouter } from "@modules/review/routes/review.routes.js";
 import { createVerificationRouter } from "@modules/verification/routes/verification.routes.js";
 import { createLibraryRouter } from "@modules/library/routes/library.routes.js";
+import { createRateCardRouter } from "@modules/rates/routes/rate-card.routes.js";
 
 /**
  * Root router. Every feature module mounts its router here under `/api/v1`
@@ -31,6 +32,7 @@ v1.use("/staff", createSearchRouter());
 v1.use("/staff", createReviewRouter());
 v1.use("/staff", createVerificationRouter());
 v1.use("/staff", createLibraryRouter());
+v1.use("/staff", createRateCardRouter());
 v1.use("/staff/users", createStaffUserRouter());
 router.use("/api/v1", v1);
 

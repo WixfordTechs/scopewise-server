@@ -57,6 +57,13 @@ import {
     eligibility_modes,
 } from "@modules/verification/verification.constants.js";
 import {
+    publishRateCardSchema,
+    rateCardSnapshotSchema,
+    rateCardVersionEntrySchema,
+    rateCardVersionsQuerySchema,
+    saveRateCardSchema,
+} from "@modules/rates/rate-card.schemas.js";
+import {
     createLibraryFeatureSchema,
     libraryFeatureSchema,
     librarySnapshotSchema,
@@ -133,6 +140,7 @@ interface StaffEndpointBase {
         | "Review queue"
         | "Verification"
         | "Feature Library"
+        | "Rate card"
         | "Customer accounts";
     readonly summary: string;
     readonly access: EndpointAccess;
@@ -1148,6 +1156,90 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
             status: 200,
             description: "The new version entry with its checksum",
             data: libraryVersionEntrySchema,
+        },
+        errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "get",
+        path: "/rates",
+        tag: "Rate card",
+        summary: "The draft platform rate card, the published card and whether they differ",
+        access: need("library"),
+        success: {
+            status: 200,
+            description:
+                "Draft rates in minor units, the published card (or none), and role labels",
+            data: rateCardSnapshotSchema,
+        },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/rates/versions",
+        tag: "Rate card",
+        summary: "Published rate cards, newest first",
+        access: need("library"),
+        query: rateCardVersionsQuerySchema,
+        success: {
+            status: 200,
+            description: "Card versions with their checksums",
+            data: z.object({
+                items: z.array(rateCardVersionEntrySchema),
+                meta: z.object({ limit: z.number().int(), hasNext: z.boolean() }),
+            }),
+        },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/rates/versions/{version}",
+        tag: "Rate card",
+        summary: "One published rate card, exactly as it was frozen",
+        access: need("library"),
+        success: {
+            status: 200,
+            description: "The immutable card",
+            data: rateCardVersionEntrySchema,
+        },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "patch",
+        path: "/rates",
+        tag: "Rate card",
+        summary: "Save the draft card (version 0 creates it; otherwise compare-and-set)",
+        access: need("library"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Compare-and-set on the draft version (0 = create): a replay finds the version it wrote or a conflict, never a silent overwrite.",
+        },
+        audit: { kind: "events", events: ["rate_card.updated"] },
+        body: saveRateCardSchema,
+        success: {
+            status: 200,
+            description: "The saved draft with its new version",
+            data: rateCardSnapshotSchema.shape.draft,
+        },
+        errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/rates/publish",
+        tag: "Rate card",
+        summary: "Publish the draft as the next immutable rate card (idempotent command)",
+        access: need("library"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "The version number is claimed by a unique index, so a replay returns the card it created and a simultaneous publish gets a conflict.",
+        },
+        audit: { kind: "events", events: ["rate_card.published"] },
+        body: publishRateCardSchema,
+        success: {
+            status: 200,
+            description: "The new card version with its checksum",
+            data: rateCardVersionEntrySchema,
         },
         errors: [400, 401, 403, 409, 503],
     },

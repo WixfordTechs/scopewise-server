@@ -23,6 +23,8 @@ import "@modules/verification/models/verification-note.model.js";
 import "@modules/verification/models/verification-rule.model.js";
 import "@modules/library/models/library-feature.model.js";
 import "@modules/library/models/library-version.model.js";
+import "@modules/rates/models/rate-card-draft.model.js";
+import "@modules/rates/models/rate-card-version.model.js";
 import "@shared/audit/audit.model.js";
 import "@shared/idempotency/idempotency.model.js";
 import "@shared/jobs/job-lease.model.js";
