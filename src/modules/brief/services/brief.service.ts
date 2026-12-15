@@ -1,0 +1,262 @@
+import { Types } from "mongoose";
+import { auditService, type AuditService } from "@shared/audit/audit.service.js";
+import {
+    ConflictError,
+    InvalidIdError,
+    NotFoundError,
+    PreconditionFailedError,
+    ValidationError,
+} from "@shared/errors/app.error.js";
+import {
+    brief_draft_retention_days,
+    brief_max_open_drafts,
+    type BriefLanguage,
+} from "@modules/brief/brief.constants.js";
+import { BriefModel, type BriefDoc } from "@modules/brief/models/brief.model.js";
+import type { CreateBriefInput, UpdateBriefInput } from "@modules/brief/brief.schemas.js";
+
+/**
+ * Brief intake (M9-T06): the customer's own brief, from first keystroke to a submitted record.
+ *
+ * Two behaviours are the whole point of the module:
+ *
+ * - **A draft expires; a submitted brief does not.** DS-11 deletes abandoned drafts after 12 months, so a draft
+ *   carries `purgeAfter` and a submitted brief clears it. The sweep itself lives in `purgeAbandoned()` and runs
+ *   from the retention job (M16 owns scheduling).
+ * - **Erasure anonymises, it does not delete.** DS-11 keeps the brief because it is the basis of what was agreed
+ *   with an agency, and removes the person: `eraseStep()` cuts the owner link and records `anonymisedAt`.
+ *
+ * The customer sees only their own rows: every read and write is scoped by `userId`, so an id from another
+ * account is a 404 rather than a 403 (there is nothing to confirm exists).
+ */
+
+const wordsIn = (text: string): number => text.split(/\s+/).filter(Boolean).length;
+
+/** Bangla script anywhere in the text means the brief is Bangla; the client does not have to declare it. */
+export const detectLanguage = (text: string): BriefLanguage =>
+    /[\u0980-\u09FF]/.test(text) ? "bn" : "en";
+
+const toView = (doc: BriefDoc) => ({
+    id: doc._id.toString(),
+    text: doc.text,
+    language: doc.language,
+    status: doc.status,
+    wordCount: doc.wordCount,
+    charCount: doc.charCount,
+    version: doc.version,
+    submittedAt: doc.submittedAt ? doc.submittedAt.toISOString() : null,
+    purgeAfter: doc.purgeAfter ? doc.purgeAfter.toISOString() : null,
+    createdAt: doc.createdAt.toISOString(),
+    updatedAt: doc.updatedAt.toISOString(),
+});
+
+export class BriefService {
+    constructor(private readonly audit: AuditService = auditService) {}
+
+    public async create(userId: string, input: CreateBriefInput) {
+        const openDrafts = await BriefModel.countDocuments({
+            userId: new Types.ObjectId(userId),
+            status: "draft",
+        }).exec();
+        if (openDrafts >= brief_max_open_drafts) {
+            throw new ValidationError([
+                {
+                    field: "text",
+                    message: `You already have ${brief_max_open_drafts} drafts. Submit or delete one first.`,
+                },
+            ]);
+        }
+
+        const now = new Date();
+        const created = await BriefModel.create({
+            userId: new Types.ObjectId(userId),
+            text: input.text,
+            language: input.language ?? detectLanguage(input.text),
+            status: "draft",
+            wordCount: wordsIn(input.text),
+            charCount: input.text.length,
+            version: 1,
+            purgeAfter: new Date(now.getTime() + brief_draft_retention_days * 86_400_000),
+            submittedAt: null,
+            anonymisedAt: null,
+            createdAt: now,
+            updatedAt: now,
+        });
+
+        await this.audit.record({
+            event: "brief.created",
+            actorId: userId,
+            targetType: "user",
+            targetId: userId,
+            metadata: { briefId: created._id.toString(), language: created.language },
+        });
+        return toView(created);
+    }
+
+    public async list(userId: string) {
+        const rows = await BriefModel.find({ userId: new Types.ObjectId(userId) })
+            .sort({ createdAt: -1 })
+            .exec();
+        return rows.map(toView);
+    }
+
+    public async get(userId: string, briefId: string) {
+        const doc = await BriefModel.findOne({
+            _id: briefIdOf(briefId),
+            userId: new Types.ObjectId(userId),
+        }).exec();
+        if (!doc) throw new NotFoundError("That brief was not found.");
+        return toView(doc);
+    }
+
+    /** Only a draft can be edited, and only at the version the editor read. */
+    public async update(userId: string, briefId: string, input: UpdateBriefInput) {
+        const id = briefIdOf(briefId);
+        const current = await BriefModel.findOne({
+            _id: id,
+            userId: new Types.ObjectId(userId),
+        }).exec();
+        if (!current) throw new NotFoundError("That brief was not found.");
+        if (current.status !== "draft") {
+            throw new PreconditionFailedError(
+                "A submitted brief cannot be edited. Start a new brief instead.",
+            );
+        }
+
+        const updated = await BriefModel.findOneAndUpdate(
+            { _id: id, userId: current.userId, version: input.version, status: "draft" },
+            {
+                $set: {
+                    text: input.text,
+                    language: detectLanguage(input.text),
+                    wordCount: wordsIn(input.text),
+                    charCount: input.text.length,
+                    updatedAt: new Date(),
+                },
+                $inc: { version: 1 },
+            },
+            { new: true },
+        ).exec();
+        if (!updated) {
+            throw new ConflictError(
+                "Someone else changed this brief. Reload to get the latest version.",
+            );
+        }
+
+        await this.audit.record({
+            event: "brief.updated",
+            actorId: userId,
+            targetType: "user",
+            targetId: userId,
+            metadata: { briefId: id.toString(), version: updated.version },
+        });
+        return toView(updated);
+    }
+
+    /** Submitting clears the draft purge date: a submitted brief is kept until the account is erased. */
+    public async submit(userId: string, briefId: string, version: number) {
+        const id = briefIdOf(briefId);
+        const current = await BriefModel.findOne({
+            _id: id,
+            userId: new Types.ObjectId(userId),
+        }).exec();
+        if (!current) throw new NotFoundError("That brief was not found.");
+        if (current.status === "submitted") {
+            throw new ConflictError("That brief has already been submitted.");
+        }
+
+        const now = new Date();
+        const updated = await BriefModel.findOneAndUpdate(
+            { _id: id, userId: current.userId, version, status: "draft" },
+            {
+                $set: { status: "submitted", submittedAt: now, purgeAfter: null, updatedAt: now },
+                $inc: { version: 1 },
+            },
+            { new: true },
+        ).exec();
+        if (!updated) {
+            throw new ConflictError(
+                "Someone else changed this brief. Reload to get the latest version.",
+            );
+        }
+
+        await this.audit.record({
+            event: "brief.submitted",
+            actorId: userId,
+            targetType: "user",
+            targetId: userId,
+            metadata: { briefId: id.toString(), version: updated.version },
+        });
+        return toView(updated);
+    }
+
+    /** A customer may delete their own draft. A submitted brief is a record, not a draft. */
+    public async remove(userId: string, briefId: string): Promise<{ id: string }> {
+        const id = briefIdOf(briefId);
+        const deleted = await BriefModel.findOneAndDelete({
+            _id: id,
+            userId: new Types.ObjectId(userId),
+            status: "draft",
+        }).exec();
+        if (!deleted) {
+            const exists = await BriefModel.exists({
+                _id: id,
+                userId: new Types.ObjectId(userId),
+            });
+            if (!exists) throw new NotFoundError("That brief was not found.");
+            throw new PreconditionFailedError(
+                "A submitted brief cannot be deleted. Erase your account to anonymise it.",
+            );
+        }
+
+        await this.audit.record({
+            event: "brief.deleted",
+            actorId: userId,
+            targetType: "user",
+            targetId: userId,
+            metadata: { briefId: id.toString() },
+        });
+        return { id: id.toString() };
+    }
+
+    /**
+     * The module's erasure step (DS-11). It keeps the brief text and removes the person: the owner link is cut and
+     * `anonymisedAt` records when. It runs inside the account-erasure transaction, so a failure rolls the whole
+     * erase back instead of leaving a half-anonymised account.
+     */
+    public async eraseStep(
+        userId: string,
+        now: Date,
+        options: { session?: import("mongoose").ClientSession } = {},
+    ): Promise<number> {
+        const result = await BriefModel.updateMany(
+            { userId: new Types.ObjectId(userId) },
+            {
+                $set: { userId: null, anonymisedAt: now, updatedAt: now },
+                // A draft has no value to anyone once its author is gone, so its purge date comes forward.
+                $min: { purgeAfter: now },
+            },
+            options.session ? { session: options.session } : {},
+        ).exec();
+        return result.modifiedCount;
+    }
+
+    /**
+     * DS-11's 12-month rule: delete abandoned drafts whose purge date has passed. Submitted briefs never match —
+     * their `purgeAfter` is null — so this sweep cannot remove the record of agreed work.
+     */
+    public async purgeAbandoned(now = new Date()): Promise<number> {
+        const result = await BriefModel.deleteMany({
+            status: "draft",
+            purgeAfter: { $lte: now },
+        }).exec();
+        return result.deletedCount;
+    }
+}
+
+const briefIdOf = (briefId: string): Types.ObjectId => {
+    if (!Types.ObjectId.isValid(briefId)) throw new InvalidIdError("That brief id is not valid.");
+    return new Types.ObjectId(briefId);
+};
+
+export const briefService = new BriefService();

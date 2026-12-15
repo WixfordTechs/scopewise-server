@@ -53,6 +53,12 @@ export const audit_event_metadata = {
     // M9-T05: a preview writes nothing, but recording which library version a number came from is what lets a
     // quoted estimate be explained later.
     "estimate.previewed": ["libraryVersion", "featureCount", "gate"],
+    // M9-T06: the brief is the customer's own text. Only ids, counts and language are recorded — never the text.
+    "brief.created": ["briefId", "language"],
+    "brief.updated": ["briefId", "version"],
+    "brief.submitted": ["briefId", "version"],
+    "brief.deleted": ["briefId"],
+    "brief.anonymised": ["briefs"],
     "user.signed_up": ["role", "method"],
     "user.email_verified": ["sessionId"],
     "user.login_succeeded": ["sessionId", "remember", "method"],

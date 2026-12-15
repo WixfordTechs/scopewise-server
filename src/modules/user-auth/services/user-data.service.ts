@@ -18,6 +18,7 @@ import {
     export_link_ttl_ms,
     export_request_cooldown_ms,
 } from "@modules/user-auth/constants/user-auth.constants.js";
+import { briefService } from "@modules/brief/services/brief.service.js";
 import { UserRoleModel } from "@modules/user-auth/models/user-role.model.js";
 import { UserSessionModel } from "@modules/user-auth/models/user-session.model.js";
 import { UserTokenModel } from "@modules/user-auth/models/user-token.model.js";
@@ -269,6 +270,22 @@ export class UserDataService {
             await UserTokenModel.deleteMany({ userId: user._id }, { session });
             await UserVerificationCodeModel.deleteOne({ _id: user._id }, { session });
             await UserRoleModel.deleteMany({ userId: user._id }, { session });
+            // DS-11 (2026-12-15): a module cannot ship without its erase step. The brief is kept because it is
+            // the basis of what was agreed with an agency; the client is anonymised. Runs in this transaction so
+            // a failure rolls the whole erase back rather than leaving a half-anonymised account.
+            const briefs = await briefService.eraseStep(user._id.toString(), now, { session });
+            if (briefs > 0) {
+                await this.audit.record(
+                    {
+                        event: "brief.anonymised",
+                        actorId: user._id,
+                        targetType: "user",
+                        targetId: user._id,
+                        metadata: { briefs },
+                    },
+                    { session },
+                );
+            }
             await this.audit.record(
                 {
                     event: "user.account_erased",

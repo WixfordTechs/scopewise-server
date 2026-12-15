@@ -3,6 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashPassword } from "@shared/security/password.service.js";
 import { AuditEventModel } from "@shared/audit/audit.model.js";
+import { BriefModel } from "@modules/brief/models/brief.model.js";
 import { UserRoleModel } from "@modules/user-auth/models/user-role.model.js";
 import { UserSessionModel } from "@modules/user-auth/models/user-session.model.js";
 import { UserTokenModel } from "@modules/user-auth/models/user-token.model.js";
@@ -232,6 +233,33 @@ describe("erasure", () => {
         expect(
             (await request(app).post(`${base}/login`).set(bff()).send({ email, password })).status,
         ).toBe(401);
+    });
+
+    it("anonymises the customer's briefs and keeps the text (DS-11)", async () => {
+        const { user, token } = await makeUser();
+        const created = await request(app)
+            .post(`${base}/briefs`)
+            .set(bff(token))
+            .send({ text: "A marketplace where sellers list items and buyers pay by card." });
+        expect(created.status).toBe(200);
+        const briefId = created.body.data.id as string;
+        await request(app)
+            .post(`${base}/briefs/${briefId}/submit`)
+            .set(bff(token))
+            .send({ version: 1 });
+
+        await api("post", "/account/deletion", token, { password });
+        await userDataService.erasePending(new Date(Date.now() + deletion_grace_ms + 60_000));
+
+        const brief = await BriefModel.findById(briefId).lean().exec();
+        // The text stays — it is the basis of what was agreed — and the person is gone.
+        expect(brief?.text).toMatch(/marketplace where sellers/);
+        expect(brief?.userId).toBeNull();
+        expect(brief?.anonymisedAt).not.toBeNull();
+        expect(brief?.status).toBe("submitted");
+
+        const audit = await AuditEventModel.findOne({ event: "brief.anonymised" }).lean().exec();
+        expect(audit?.metadata).toMatchObject({ briefs: 1 });
     });
 
     it("frees the email address for a new sign-up", async () => {

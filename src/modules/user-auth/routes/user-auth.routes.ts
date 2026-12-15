@@ -22,6 +22,12 @@ import {
     applyForVerificationSchema,
     attachVerificationDocumentSchema,
 } from "@modules/verification/verification.schemas.js";
+import { BriefController } from "@modules/brief/controllers/brief.controller.js";
+import {
+    createBriefSchema,
+    submitBriefSchema,
+    updateBriefSchema,
+} from "@modules/brief/brief.schemas.js";
 import {
     changeAgencyMemberRoleSchema,
     createPortfolioItemSchema,
@@ -262,6 +268,30 @@ export const createUserAuthRouter = (): Router => {
         limiter("account", account_ip_max_requests),
         asyncHandler(UserAuthController.downloadExport),
     );
+    // M9-T06: the customer's own brief. Declared here (like the client profile routes) so the endpoint
+    // inventory test sees them and the registry cannot drift from what is mounted.
+    router.post(
+        "/briefs",
+        ...clientProfileGuards,
+        validateBody(createBriefSchema),
+        asyncHandler(BriefController.create),
+    );
+    router.get("/briefs", ...clientProfileGuards, asyncHandler(BriefController.list));
+    router.get("/briefs/:briefId", ...clientProfileGuards, asyncHandler(BriefController.get));
+    router.patch(
+        "/briefs/:briefId",
+        ...clientProfileGuards,
+        validateBody(updateBriefSchema),
+        asyncHandler(BriefController.update),
+    );
+    router.post(
+        "/briefs/:briefId/submit",
+        ...clientProfileGuards,
+        validateBody(submitBriefSchema),
+        asyncHandler(BriefController.submit),
+    );
+    router.delete("/briefs/:briefId", ...clientProfileGuards, asyncHandler(BriefController.remove));
+
     router.post("/logout", authenticateUser(), asyncHandler(UserAuthController.logout));
     router.post("/logout-all", authenticateUser(), asyncHandler(UserAuthController.logoutAll));
 

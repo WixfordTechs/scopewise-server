@@ -1,5 +1,11 @@
 import { z } from "zod";
 import {
+    briefSchema,
+    createBriefSchema,
+    submitBriefSchema,
+    updateBriefSchema,
+} from "@modules/brief/brief.schemas.js";
+import {
     user_languages,
     user_roles,
     week_starts,
@@ -482,5 +488,64 @@ export const user_endpoints: readonly UserEndpoint[] = [
         access: session,
         success: { status: 204, description: "Signed out everywhere" },
         errors: [401, 503],
+    },
+    {
+        method: "post",
+        path: "/briefs",
+        summary: "Save a project brief as a draft (at least three words, at most 600 characters)",
+        access: session,
+        body: createBriefSchema,
+        success: { status: 200, description: "The draft brief", data: briefSchema },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/briefs",
+        summary: "Your briefs, newest first",
+        access: session,
+        success: {
+            status: 200,
+            description: "Your briefs",
+            data: z.object({ briefs: z.array(briefSchema) }),
+        },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/briefs/{briefId}",
+        summary: "One of your briefs",
+        access: session,
+        success: { status: 200, description: "The brief", data: briefSchema },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "patch",
+        path: "/briefs/{briefId}",
+        summary: "Edit a draft brief (compare-and-set on its version)",
+        access: session,
+        body: updateBriefSchema,
+        success: { status: 200, description: "The updated draft", data: briefSchema },
+        errors: [400, 401, 403, 404, 409, 412, 503],
+    },
+    {
+        method: "post",
+        path: "/briefs/{briefId}/submit",
+        summary: "Submit a draft brief (a submitted brief is kept until the account is erased)",
+        access: session,
+        body: submitBriefSchema,
+        success: { status: 200, description: "The submitted brief", data: briefSchema },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "delete",
+        path: "/briefs/{briefId}",
+        summary: "Delete one of your draft briefs",
+        access: session,
+        success: {
+            status: 200,
+            description: "The deleted brief id",
+            data: z.object({ id: z.string() }),
+        },
+        errors: [400, 401, 403, 404, 412, 503],
     },
 ];
