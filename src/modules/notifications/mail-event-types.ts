@@ -24,6 +24,8 @@ export const mail_event_types = {
     verificationDecided: "verification.decided",
     /** In-app notice from a marketplace staff action (P6 M-07). No email. */
     marketplaceNotice: "marketplace.notice",
+    /** The P7 dispute decision, consumed by the money service (X-FIN-03). Not an email. */
+    disputeDecided: "dispute.decided",
 } as const;
 
 export type MailEventType = (typeof mail_event_types)[keyof typeof mail_event_types];

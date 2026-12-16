@@ -54,6 +54,7 @@
     "openapi:generate": "tsx scripts/generate-openapi.ts",
     "seed:staff": "node --env-file-if-exists=.env --import tsx scripts/seed-staff.ts",
     "seed:consent-demo": "node --env-file-if-exists=.env --import tsx scripts/seed-demo-consent.ts",
+    "seed:fees-demo": "node --env-file-if-exists=.env --import tsx scripts/seed-demo-fees.ts",
     "indexes:check": "node --env-file-if-exists=.env --import tsx scripts/sync-indexes.ts",
     "indexes:sync": "node --env-file-if-exists=.env --import tsx scripts/sync-indexes.ts --apply",
     "db:provision-roles": "node --env-file-if-exists=.env --import tsx scripts/provision-db-roles.ts",

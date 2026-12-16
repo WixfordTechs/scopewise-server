@@ -17,6 +17,8 @@ import {
     password_reset_token_ttl_ms,
     role_labels,
 } from "@modules/staff-auth/constants/staff-auth.constants.js";
+import { withTransaction } from "@shared/database/transaction.js";
+import { moneyService } from "@modules/money/services/money.service.js";
 import {
     userNotificationService,
     vettingNotice,
@@ -276,6 +278,28 @@ export const makeMailHandlers = (deps: MailHandlerDeps = defaultMailHandlerDeps(
         });
     };
 
+    /** X-FIN-03: settles the fund the dispute decision names. A repeat finds it settled and does nothing. */
+    const disputeDecided = async (doc: OutboxDoc): Promise<void> => {
+        const p = doc.payload as {
+            disputeId?: string;
+            fundId?: string | null;
+            kind?: "release" | "refund" | "split";
+            agencyPercent?: number;
+        };
+        if (!p.disputeId || !p.kind) throw expiredError(mail_event_types.disputeDecided);
+        await withTransaction((session) =>
+            moneyService.applyDispute(
+                {
+                    disputeId: p.disputeId!,
+                    fundId: p.fundId ?? null,
+                    kind: p.kind as "release",
+                    agencyPercent: p.agencyPercent ?? 0,
+                },
+                session,
+            ),
+        );
+    };
+
     const userAccountErased = async (doc: OutboxDoc): Promise<void> => {
         const to = asString(doc.payload.to);
         const name = asString(doc.payload.name);
@@ -347,6 +371,7 @@ export const makeMailHandlers = (deps: MailHandlerDeps = defaultMailHandlerDeps(
         userAccountErased,
         verificationDecided,
         marketplaceNotice,
+        disputeDecided,
         staffInvite,
         staffPasswordReset,
     };
@@ -373,6 +398,7 @@ export const registerMailHandlers = (deps: MailHandlerDeps = defaultMailHandlerD
     outboxHandlers.register(mail_event_types.userAccountErased, handlers.userAccountErased);
     outboxHandlers.register(mail_event_types.verificationDecided, handlers.verificationDecided);
     outboxHandlers.register(mail_event_types.marketplaceNotice, handlers.marketplaceNotice);
+    outboxHandlers.register(mail_event_types.disputeDecided, handlers.disputeDecided);
     outboxHandlers.register(mail_event_types.staffInvite, handlers.staffInvite);
     outboxHandlers.register(mail_event_types.staffPasswordReset, handlers.staffPasswordReset);
 };

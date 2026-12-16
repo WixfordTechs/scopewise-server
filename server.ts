@@ -6,6 +6,7 @@ import { logger } from "@utils/logger.js";
 import { closeServer, listenServer } from "@utils/http.server.js";
 import { mailer } from "@utils/mailer.js";
 import { userErasureJob } from "@modules/user-auth/services/user-erasure.job.js";
+import { moneyDailyJob } from "@modules/money/services/money.job.js";
 import { mediaCleanupJob } from "@modules/media/services/media-cleanup.service.js";
 import { staffInviteExpiryJob } from "@modules/staff-auth/services/staff-invite-expiry.job.js";
 import { jobScheduler } from "@shared/jobs/job.scheduler.js";
@@ -209,6 +210,7 @@ const startServer = async (): Promise<void> => {
     registerMailHandlers();
     jobScheduler.register(mediaCleanupJob);
     jobScheduler.register(userErasureJob);
+    jobScheduler.register(moneyDailyJob);
     jobScheduler.register(staffInviteExpiryJob);
     jobScheduler.register(makeOutboxJob());
     jobScheduler.start();

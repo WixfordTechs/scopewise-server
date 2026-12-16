@@ -113,3 +113,14 @@ Seams for M9-T08: `AiEvaluator` (`ai-evaluator.ts`, unconfigured by default), `A
 - Disputes (`moderate`): `GET /staff/disputes`, `POST /disputes/{id}/ask {who, question}`, `POST /disputes/{id}/decide {kind: release|refund|split, agencyPercent, reason}` (reason 20+ characters, split 5–95). Opening freezes the milestone; a decision is final, unfreezes it with a non-monetary label, audits, and enqueues `dispute.decided {disputeId, milestoneId, fundId, kind, agencyPercent}` for the money phase. No ledger entry is written and no money moves.
 - Reviews: the moderation snapshot now carries `reviews`. `POST /marketplace/reviews/{id}/publish|hide {reason}|restore|remove`. Reviews start `pending`; hide and restore are reversible; remove is final and only from hidden.
 - Customer-side services exist but have no route yet: `raise`/`decide` for changes, `open`/`answer` for disputes, `submit` for reviews (hired client, completed project or approved milestone, one per project).
+
+## 11. Money (P8, N-FIN-06)
+
+BDT only, integer minor units. No payment partner is chosen (X-FIN-01), so nothing calls one: `recordFunding` and `failPayout` are internal commands the future webhook handler will use; no staff route can fund a milestone.
+
+- **Ledger** (`money_ledger_entries`): append-only double entry; a posting must balance and has a unique `txKey`, so a replay writes nothing. Update/delete are refused at model level. Invariant checked daily: debits = credits and `partner_cash = client_held + agency_owed + fees_unswept + payout_in_transit + refund_in_transit + revenue`.
+- **Release**: agency amount = `amount × percent` half-up; fee = half-up(agency × bps / 10 000) from the fee version in force, held in `fees_unswept`. No transaction fee scheduled → 412, nothing moves. Paths: client approval (service only, customer route not built), auto-release 14 days after submission (daily job, after 06:00 Asia/Dhaka, in-app reminders day 7 and 13, never for a disputed milestone), dispute decision (outbox `dispute.decided` → release / refund / split; refund carries no fee).
+- **Payouts**: request ≥ minimum (placeholder ৳2,000) and ≤ available; `send` needs all four server-computed checks (agency eligible, method verified, account name matches the agency, no open red flag). The payout-method store is not built, so `methodVerified` is false unless set by the (future) request path.
+- **Staff routes**: view `revenue` (`GET /staff/funds|revenue|payments`), fee versions `fees` (`GET /staff/fees`, `POST /staff/fees/schedule`), money actions `payouts` (admin): remind, release-run, sweep, refund confirm, payout send/reject/ask/paid. Statement entry and discrepancy resolve are `revenue` (finance). All idempotent and audited.
+- **Payments** view is read-only with `providerConfigured: false`; subscriptions, events and invoices are empty until a provider is chosen.
+- **Dev only**: `pnpm seed:fees-demo` schedules placeholder fee versions; refuses in production.

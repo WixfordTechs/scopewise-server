@@ -15,6 +15,7 @@ import { createRateCardRouter } from "@modules/rates/routes/rate-card.routes.js"
 import { createCrmRouter } from "@modules/crm/routes/crm.routes.js";
 import { createMarketplaceRouter } from "@modules/marketplace/routes/marketplace.routes.js";
 import { createDeliveryRouter } from "@modules/delivery/routes/delivery.routes.js";
+import { createMoneyRouter } from "@modules/money/routes/money.routes.js";
 import { createEstimateRouter } from "@modules/estimate/routes/estimate.routes.js";
 
 /**
@@ -47,5 +48,6 @@ export const staff_router_mounts: readonly StaffRouterMount[] = [
     { mount: "", create: createCrmRouter },
     { mount: "", create: createMarketplaceRouter },
     { mount: "", create: createDeliveryRouter },
+    { mount: "", create: createMoneyRouter },
     { mount: "/users", create: createStaffUserRouter },
 ];

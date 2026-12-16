@@ -28,6 +28,7 @@ export const testMailHandlers = (): OutboxHandlers => {
         registry.register(mail_event_types.userAccountErased, handlers.userAccountErased);
         registry.register(mail_event_types.verificationDecided, handlers.verificationDecided);
         registry.register(mail_event_types.marketplaceNotice, handlers.marketplaceNotice);
+        registry.register(mail_event_types.disputeDecided, handlers.disputeDecided);
         registry.register(mail_event_types.staffInvite, handlers.staffInvite);
         registry.register(mail_event_types.staffPasswordReset, handlers.staffPasswordReset);
         return registry;

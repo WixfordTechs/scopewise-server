@@ -52,6 +52,30 @@ export class StaffNotificationProducer {
         );
     }
 
+    /** A reconciliation mismatch (N-FIN-04): everyone who holds `revenue` hears about it, once per day. */
+    public async discrepancyFound(
+        input: { readonly day: string; readonly runId: string },
+        session: ClientSession,
+    ): Promise<void> {
+        const roles = staff_roles.filter((role) => hasPermission(role, "revenue"));
+        const recipients = await StaffModel.find({ status: "active", role: { $in: roles } })
+            .select({ _id: 1 })
+            .session(session)
+            .exec();
+        await this.notifications.createMany(
+            recipients.map((recipient) => ({
+                recipientId: recipient._id.toString(),
+                title: "Reconciliation found a difference",
+                subtitle: `Day ${input.day}. Open Funds to resolve it.`,
+                icon: "card" as const,
+                tone: "red" as const,
+                href: "/funds?tab=balances",
+                sourceEventId: `money.discrepancy:${input.runId}:${recipient._id.toString()}`,
+            })),
+            session,
+        );
+    }
+
     /** An agency application needs vetting: every active staff member who holds `vet` hears about it. */
     public async applicationReceived(
         input: {
