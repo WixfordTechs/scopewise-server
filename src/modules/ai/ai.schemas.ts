@@ -142,6 +142,8 @@ export const aiSnapshotSchema = z.object({
     }),
     /** False until M9-T08 plugs a provider in: evaluation and live calls cannot run. */
     evaluatorConfigured: z.boolean(),
+    /** The provider's default model name from the environment, to prefill a proposal. */
+    defaultModel: z.string().nullable(),
     gate: z.object({ precision: z.number(), recall: z.number() }),
     tasks: z.array(z.object({ key: z.enum(ai_tasks), label: z.string() })),
     live: versionedConfigSchema.nullable(),

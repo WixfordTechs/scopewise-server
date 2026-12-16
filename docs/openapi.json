@@ -17998,6 +17998,12 @@
                         "evaluatorConfigured": {
                           "type": "boolean"
                         },
+                        "defaultModel": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "gate": {
                           "type": "object",
                           "properties": {
@@ -18373,6 +18379,7 @@
                         "settings",
                         "budget",
                         "evaluatorConfigured",
+                        "defaultModel",
                         "gate",
                         "tasks",
                         "live",
@@ -18936,6 +18943,12 @@
                         "evaluatorConfigured": {
                           "type": "boolean"
                         },
+                        "defaultModel": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "gate": {
                           "type": "object",
                           "properties": {
@@ -19311,6 +19324,7 @@
                         "settings",
                         "budget",
                         "evaluatorConfigured",
+                        "defaultModel",
                         "gate",
                         "tasks",
                         "live",
@@ -19546,6 +19560,12 @@
                         "evaluatorConfigured": {
                           "type": "boolean"
                         },
+                        "defaultModel": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "gate": {
                           "type": "object",
                           "properties": {
@@ -19921,6 +19941,7 @@
                         "settings",
                         "budget",
                         "evaluatorConfigured",
+                        "defaultModel",
                         "gate",
                         "tasks",
                         "live",
@@ -20111,6 +20132,12 @@
                         "evaluatorConfigured": {
                           "type": "boolean"
                         },
+                        "defaultModel": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "gate": {
                           "type": "object",
                           "properties": {
@@ -20486,6 +20513,7 @@
                         "settings",
                         "budget",
                         "evaluatorConfigured",
+                        "defaultModel",
                         "gate",
                         "tasks",
                         "live",
@@ -20647,6 +20675,12 @@
                         "evaluatorConfigured": {
                           "type": "boolean"
                         },
+                        "defaultModel": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "gate": {
                           "type": "object",
                           "properties": {
@@ -21022,6 +21056,7 @@
                         "settings",
                         "budget",
                         "evaluatorConfigured",
+                        "defaultModel",
                         "gate",
                         "tasks",
                         "live",
@@ -21193,6 +21228,12 @@
                         "evaluatorConfigured": {
                           "type": "boolean"
                         },
+                        "defaultModel": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "gate": {
                           "type": "object",
                           "properties": {
@@ -21568,6 +21609,7 @@
                         "settings",
                         "budget",
                         "evaluatorConfigured",
+                        "defaultModel",
                         "gate",
                         "tasks",
                         "live",
@@ -21758,6 +21800,12 @@
                         "evaluatorConfigured": {
                           "type": "boolean"
                         },
+                        "defaultModel": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "gate": {
                           "type": "object",
                           "properties": {
@@ -22133,6 +22181,7 @@
                         "settings",
                         "budget",
                         "evaluatorConfigured",
+                        "defaultModel",
                         "gate",
                         "tasks",
                         "live",

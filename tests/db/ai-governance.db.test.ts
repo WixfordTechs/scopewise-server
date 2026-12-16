@@ -149,6 +149,7 @@ describe("AI governance: reads and permissions", () => {
             live: null,
             pending: null,
             evaluatorConfigured: false,
+            defaultModel: null,
             gate: { precision: 85, recall: 85 },
             settings: { dailyTokenBudget: 0, isSet: false },
             goldenSet: { active: 0, failing: 0 },

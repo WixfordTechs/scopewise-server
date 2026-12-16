@@ -161,6 +161,15 @@ export const envSchema = z
         FIREBASE_PRIVATE_KEY: z.string().min(1).optional(),
 
         /**
+         * AI provider (X-AI-01): any OpenAI-compatible chat endpoint. Optional as a group; without it AI stays off and
+         * the deterministic estimate engine keeps working. `AI_MODEL` is the default model name, never hardcoded.
+         */
+        AI_BASE_URL: z.string().trim().url().optional(),
+        AI_API_KEY: z.string().min(1).optional(),
+        AI_MODEL: z.string().trim().min(1).max(80).optional(),
+        AI_TIMEOUT_MS: EnvPrimitives.duration(60_000),
+
+        /**
          * Email domains staff may be invited with (comma-separated, e.g.
          * `scopewise.app`, `@gmail.com`, or `*` for any). Required in production;
          * any domain is accepted elsewhere.
@@ -307,6 +316,14 @@ export const envSchema = z
                 path: ["CLOUDINARY_CLOUD_NAME"],
                 message:
                     "CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET must be set together",
+            });
+        }
+
+        if (isPartiallySet([data.AI_BASE_URL, data.AI_API_KEY, data.AI_MODEL])) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["AI_BASE_URL"],
+                message: "AI_BASE_URL, AI_API_KEY and AI_MODEL must be set together",
             });
         }
 

@@ -7,6 +7,7 @@ import {
     InvalidIdError,
     NotFoundError,
     PreconditionFailedError,
+    ServiceUnavailableError,
     ValidationError,
     VersionConflictError,
 } from "@shared/errors/app.error.js";
@@ -27,7 +28,9 @@ import type {
     ProposeAiInput,
     SaveAiSettingsInput,
 } from "@modules/ai/ai.schemas.js";
-import { unconfiguredEvaluator, type AiEvaluator } from "@modules/ai/ai-evaluator.js";
+import type { AiEvaluator } from "@modules/ai/ai-evaluator.js";
+import { bindEvaluator, defaultAiModel } from "@modules/ai/ai-binding.js";
+import { AiProviderError } from "@modules/ai/ai-provider.js";
 import {
     AiConfigVersionModel,
     type AiConfigVersionDoc,
@@ -99,7 +102,7 @@ const duplicateKey = (error: unknown): boolean => (error as { code?: unknown }).
 export class AiService {
     constructor(
         private readonly audit: AuditService = auditService,
-        private readonly evaluator: AiEvaluator = unconfiguredEvaluator,
+        private readonly evaluator: AiEvaluator = bindEvaluator(),
     ) {}
 
     /* --------------------------------- reads --------------------------------- */
@@ -168,6 +171,7 @@ export class AiService {
                 exhausted: usage.usedToday >= dailyTokenBudget,
             },
             evaluatorConfigured: this.evaluator.configured,
+            defaultModel: defaultAiModel(),
             gate: { ...ai_live_gate },
             tasks: ai_tasks.map((key) => ({ key, label: ai_task_labels[key] })),
             live: liveRow ? toConfig(liveRow) : null,
@@ -471,7 +475,17 @@ export class AiService {
         }
 
         const goldenChecksum = checksumOfCases(cases);
-        const outcome = await this.evaluator.evaluate(config, cases);
+        let outcome;
+        try {
+            outcome = await this.evaluator.evaluate(config, cases);
+        } catch (error) {
+            if (error instanceof AiProviderError) {
+                throw new ServiceUnavailableError(
+                    `${error.message} Nothing was recorded. Try again.`,
+                );
+            }
+            throw error;
+        }
 
         await withTransaction(async (txn) => {
             const latest = await AiEvaluationModel.findOne().sort({ seq: -1 }).session(txn).exec();
