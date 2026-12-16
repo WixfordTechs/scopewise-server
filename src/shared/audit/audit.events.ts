@@ -48,6 +48,13 @@ export const audit_event_metadata = {
     "library.feature_removed": ["key"],
     "library.published": ["version", "itemCount", "checksum"],
     // M9-T04: a rate card is money. Saving a draft and publishing a card are both audited.
+    "ai.settings_updated": ["changedFields", "fromVersion", "version"],
+    "ai.config_proposed": ["version", "checksum"],
+    "ai.proposal_discarded": ["version"],
+    "ai.evaluation_recorded": ["configVersion", "precision", "recall", "cases"],
+    "ai.config_live": ["version", "previousVersion", "precision", "recall"],
+    "ai.golden_case_added": ["number"],
+    "ai.golden_case_archived": ["number"],
     "rate_card.updated": ["version", "fromVersion"],
     "rate_card.published": ["version", "checksum"],
     // M9-T05: a preview writes nothing, but recording which library version a number came from is what lets a
@@ -119,5 +126,6 @@ export const audit_target_types = [
     "library",
     "rate_card",
     "settings",
+    "ai",
 ] as const;
 export type AuditTargetType = (typeof audit_target_types)[number];

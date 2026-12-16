@@ -63,3 +63,22 @@ section and no count. `lead`, `mproj` and `cr` stay in `pendingKinds`.
 - The admin repository adapters have MSW contract tests (`live-adapters.contract.test.ts`) for every
   live port, including the new mutations; `api:check` and `api:mirror-check` guard the generated types.
 - Denied-action counting already exists (`auth_failures_total{reason="forbidden"}`).
+
+## 6. AI cost & quality (M9-T14, P3)
+
+Owner decisions: N-AI-02 (propose → test → make live, immutable versions, budget) and N-AI-03 (gate: ≥ 85 % precision **and** ≥ 85 % recall on the current golden set, a code constant).
+
+| Endpoint                                              | Notes                                                                                              |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `GET /staff/ai`                                       | State `version`, limits, budget, live and pending config, runs, 14-day usage, golden-set counts    |
+| `GET /staff/ai/golden-cases`                          | Active cases: title, language, feature count, last result. The brief is never returned             |
+| `PATCH /staff/ai/settings`                            | `dailyTokenBudget` (0 = AI off) and `perCallTokenCap`; compare-and-set; 412 if nothing changed     |
+| `POST /staff/ai/proposals`                            | New immutable config version, pending; needs the state `version`; 412 if identical to live/pending |
+| `POST /staff/ai/proposals/discard`                    | Pending change dropped; the version stays in history                                               |
+| `POST /staff/ai/proposals/evaluate`, `/live/evaluate` | Golden-set run, recorded immutably. **409 while no provider is configured**                        |
+| `POST /staff/ai/proposals/make-live`                  | Needs a passing run on the _current_ golden set; otherwise 409 with the reason                     |
+| `POST /staff/ai/golden-cases`, `DELETE .../{caseId}`  | Staff-written cases; archive, never delete                                                         |
+
+All need the `library` permission (admin, analyst). Every state change is an idempotent command except evaluation (`repeatable`: it calls a provider, which must not hold a transaction; a repeat records a new run). Audit events: `ai.settings_updated`, `ai.config_proposed`, `ai.proposal_discarded`, `ai.evaluation_recorded`, `ai.config_live`, `ai.golden_case_added`, `ai.golden_case_archived`.
+
+Seams for M9-T08: `AiEvaluator` (`ai-evaluator.ts`, unconfigured by default), `AiService.recordUsage()` and `AiService.isEnabled()` (live config + budget set + tokens left today).

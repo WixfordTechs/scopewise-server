@@ -10,6 +10,7 @@ import { createSearchRouter } from "@modules/search/routes/search.routes.js";
 import { createReviewRouter } from "@modules/review/routes/review.routes.js";
 import { createVerificationRouter } from "@modules/verification/routes/verification.routes.js";
 import { createLibraryRouter } from "@modules/library/routes/library.routes.js";
+import { createAiRouter } from "@modules/ai/routes/ai.routes.js";
 import { createRateCardRouter } from "@modules/rates/routes/rate-card.routes.js";
 import { createEstimateRouter } from "@modules/estimate/routes/estimate.routes.js";
 
@@ -38,6 +39,7 @@ export const staff_router_mounts: readonly StaffRouterMount[] = [
     { mount: "", create: createVerificationRouter },
     { mount: "", create: createLibraryRouter },
     { mount: "", create: createRateCardRouter },
+    { mount: "", create: createAiRouter },
     { mount: "", create: createEstimateRouter },
     { mount: "/users", create: createStaffUserRouter },
 ];

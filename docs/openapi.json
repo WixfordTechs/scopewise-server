@@ -4638,6 +4638,13 @@
                               "library.feature_updated",
                               "library.feature_removed",
                               "library.published",
+                              "ai.settings_updated",
+                              "ai.config_proposed",
+                              "ai.proposal_discarded",
+                              "ai.evaluation_recorded",
+                              "ai.config_live",
+                              "ai.golden_case_added",
+                              "ai.golden_case_archived",
                               "rate_card.updated",
                               "rate_card.published",
                               "estimate.snapshot_created",
@@ -15510,6 +15517,4430 @@
           },
           "409": {
             "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/ai": {
+      "get": {
+        "tags": [
+          "AI cost & quality"
+        ],
+        "summary": "AI governance snapshot: live and pending configuration, budget, runs, usage, golden set",
+        "description": "Requires the `library` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The live and pending configuration, the token budget, recorded runs, 14-day usage and golden-set counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "settings": {
+                          "type": "object",
+                          "properties": {
+                            "dailyTokenBudget": {
+                              "type": "integer"
+                            },
+                            "perCallTokenCap": {
+                              "type": "integer"
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "isSet": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "dailyTokenBudget",
+                            "perCallTokenCap",
+                            "version",
+                            "isSet"
+                          ]
+                        },
+                        "budget": {
+                          "type": "object",
+                          "properties": {
+                            "dailyTokenBudget": {
+                              "type": "integer"
+                            },
+                            "usedToday": {
+                              "type": "integer"
+                            },
+                            "exhausted": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "dailyTokenBudget",
+                            "usedToday",
+                            "exhausted"
+                          ]
+                        },
+                        "evaluatorConfigured": {
+                          "type": "boolean"
+                        },
+                        "gate": {
+                          "type": "object",
+                          "properties": {
+                            "precision": {
+                              "type": "number"
+                            },
+                            "recall": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "precision",
+                            "recall"
+                          ]
+                        },
+                        "tasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "brief_analysis",
+                                  "question_suggestions",
+                                  "scope_srs_writing",
+                                  "bangla_briefs"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label"
+                            ]
+                          }
+                        },
+                        "live": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "prompt": {
+                              "type": "string"
+                            },
+                            "primary": {
+                              "type": "string"
+                            },
+                            "fallback": {
+                              "type": "string"
+                            },
+                            "routing": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "task": {
+                                    "type": "string",
+                                    "enum": [
+                                      "brief_analysis",
+                                      "question_suggestions",
+                                      "scope_srs_writing",
+                                      "bangla_briefs"
+                                    ]
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "task",
+                                  "model"
+                                ]
+                              }
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "checksum": {
+                              "type": "string"
+                            },
+                            "createdAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "prompt",
+                            "primary",
+                            "fallback",
+                            "routing",
+                            "version",
+                            "checksum",
+                            "createdAt"
+                          ]
+                        },
+                        "pending": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "config": {
+                              "type": "object",
+                              "properties": {
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "primary": {
+                                  "type": "string"
+                                },
+                                "fallback": {
+                                  "type": "string"
+                                },
+                                "routing": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "task": {
+                                        "type": "string",
+                                        "enum": [
+                                          "brief_analysis",
+                                          "question_suggestions",
+                                          "scope_srs_writing",
+                                          "bangla_briefs"
+                                        ]
+                                      },
+                                      "model": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "task",
+                                      "model"
+                                    ]
+                                  }
+                                },
+                                "version": {
+                                  "type": "integer"
+                                },
+                                "checksum": {
+                                  "type": "string"
+                                },
+                                "createdAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "prompt",
+                                "primary",
+                                "fallback",
+                                "routing",
+                                "version",
+                                "checksum",
+                                "createdAt"
+                              ]
+                            },
+                            "evaluation": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "integer"
+                                },
+                                "configVersion": {
+                                  "type": "integer"
+                                },
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                },
+                                "precision": {
+                                  "type": "number"
+                                },
+                                "recall": {
+                                  "type": "number"
+                                },
+                                "cases": {
+                                  "type": "integer"
+                                },
+                                "passes": {
+                                  "type": "boolean"
+                                },
+                                "stale": {
+                                  "type": "boolean"
+                                },
+                                "at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "configVersion",
+                                "prompt",
+                                "model",
+                                "precision",
+                                "recall",
+                                "cases",
+                                "passes",
+                                "stale",
+                                "at"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "config",
+                            "evaluation"
+                          ]
+                        },
+                        "evaluations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              },
+                              "configVersion": {
+                                "type": "integer"
+                              },
+                              "prompt": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "precision": {
+                                "type": "number"
+                              },
+                              "recall": {
+                                "type": "number"
+                              },
+                              "cases": {
+                                "type": "integer"
+                              },
+                              "passes": {
+                                "type": "boolean"
+                              },
+                              "stale": {
+                                "type": "boolean"
+                              },
+                              "at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "configVersion",
+                              "prompt",
+                              "model",
+                              "precision",
+                              "recall",
+                              "cases",
+                              "passes",
+                              "stale",
+                              "at"
+                            ]
+                          }
+                        },
+                        "usage": {
+                          "type": "object",
+                          "properties": {
+                            "daily": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "day": {
+                                    "type": "string"
+                                  },
+                                  "tokens": {
+                                    "type": "integer"
+                                  },
+                                  "calls": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "day",
+                                  "tokens",
+                                  "calls"
+                                ]
+                              }
+                            },
+                            "byTask": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "task": {
+                                    "type": "string",
+                                    "enum": [
+                                      "brief_analysis",
+                                      "question_suggestions",
+                                      "scope_srs_writing",
+                                      "bangla_briefs"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "calls": {
+                                    "type": "integer"
+                                  },
+                                  "avgTokens": {
+                                    "type": "integer"
+                                  },
+                                  "failedCalls": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "task",
+                                  "label",
+                                  "calls",
+                                  "avgTokens",
+                                  "failedCalls"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "daily",
+                            "byTask"
+                          ]
+                        },
+                        "goldenSet": {
+                          "type": "object",
+                          "properties": {
+                            "active": {
+                              "type": "integer"
+                            },
+                            "failing": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "active",
+                            "failing"
+                          ]
+                        },
+                        "known": {
+                          "type": "object",
+                          "properties": {
+                            "models": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "prompts": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "models",
+                            "prompts"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "settings",
+                        "budget",
+                        "evaluatorConfigured",
+                        "gate",
+                        "tasks",
+                        "live",
+                        "pending",
+                        "evaluations",
+                        "usage",
+                        "goldenSet",
+                        "known"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/ai/golden-cases": {
+      "get": {
+        "tags": [
+          "AI cost & quality"
+        ],
+        "summary": "Active golden-set cases (title, language, feature count, last result)",
+        "description": "Requires the `library` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cases in number order; briefs are never returned in the list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "key": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "language": {
+                                "type": "string",
+                                "enum": [
+                                  "en",
+                                  "bn"
+                                ]
+                              },
+                              "features": {
+                                "type": "integer"
+                              },
+                              "last": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "pass",
+                                  "fail",
+                                  null
+                                ]
+                              },
+                              "createdAt": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "key",
+                              "title",
+                              "language",
+                              "features",
+                              "last",
+                              "createdAt"
+                            ]
+                          }
+                        },
+                        "meta": {
+                          "type": "object",
+                          "properties": {
+                            "limit": {
+                              "type": "integer"
+                            },
+                            "hasNext": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "limit",
+                            "hasNext"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "meta"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "AI cost & quality"
+        ],
+        "summary": "Add a golden-set case (staff-written brief, never customer data)",
+        "description": "Requires the `library` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "bn"
+                    ]
+                  },
+                  "brief": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 4000
+                  },
+                  "expectedFeatures": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 40
+                  }
+                },
+                "required": [
+                  "title",
+                  "language",
+                  "brief",
+                  "expectedFeatures"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The first page of active cases",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "key": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "language": {
+                                "type": "string",
+                                "enum": [
+                                  "en",
+                                  "bn"
+                                ]
+                              },
+                              "features": {
+                                "type": "integer"
+                              },
+                              "last": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "pass",
+                                  "fail",
+                                  null
+                                ]
+                              },
+                              "createdAt": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "key",
+                              "title",
+                              "language",
+                              "features",
+                              "last",
+                              "createdAt"
+                            ]
+                          }
+                        },
+                        "meta": {
+                          "type": "object",
+                          "properties": {
+                            "limit": {
+                              "type": "integer"
+                            },
+                            "hasNext": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "limit",
+                            "hasNext"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "meta"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/ai/settings": {
+      "patch": {
+        "tags": [
+          "AI cost & quality"
+        ],
+        "summary": "Set the daily token budget and per-call cap (0 budget switches AI off)",
+        "description": "Requires the `library` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "dailyTokenBudget": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000
+                  },
+                  "perCallTokenCap": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200000
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The snapshot with the new limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "settings": {
+                          "type": "object",
+                          "properties": {
+                            "dailyTokenBudget": {
+                              "type": "integer"
+                            },
+                            "perCallTokenCap": {
+                              "type": "integer"
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "isSet": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "dailyTokenBudget",
+                            "perCallTokenCap",
+                            "version",
+                            "isSet"
+                          ]
+                        },
+                        "budget": {
+                          "type": "object",
+                          "properties": {
+                            "dailyTokenBudget": {
+                              "type": "integer"
+                            },
+                            "usedToday": {
+                              "type": "integer"
+                            },
+                            "exhausted": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "dailyTokenBudget",
+                            "usedToday",
+                            "exhausted"
+                          ]
+                        },
+                        "evaluatorConfigured": {
+                          "type": "boolean"
+                        },
+                        "gate": {
+                          "type": "object",
+                          "properties": {
+                            "precision": {
+                              "type": "number"
+                            },
+                            "recall": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "precision",
+                            "recall"
+                          ]
+                        },
+                        "tasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "brief_analysis",
+                                  "question_suggestions",
+                                  "scope_srs_writing",
+                                  "bangla_briefs"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label"
+                            ]
+                          }
+                        },
+                        "live": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "prompt": {
+                              "type": "string"
+                            },
+                            "primary": {
+                              "type": "string"
+                            },
+                            "fallback": {
+                              "type": "string"
+                            },
+                            "routing": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "task": {
+                                    "type": "string",
+                                    "enum": [
+                                      "brief_analysis",
+                                      "question_suggestions",
+                                      "scope_srs_writing",
+                                      "bangla_briefs"
+                                    ]
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "task",
+                                  "model"
+                                ]
+                              }
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "checksum": {
+                              "type": "string"
+                            },
+                            "createdAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "prompt",
+                            "primary",
+                            "fallback",
+                            "routing",
+                            "version",
+                            "checksum",
+                            "createdAt"
+                          ]
+                        },
+                        "pending": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "config": {
+                              "type": "object",
+                              "properties": {
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "primary": {
+                                  "type": "string"
+                                },
+                                "fallback": {
+                                  "type": "string"
+                                },
+                                "routing": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "task": {
+                                        "type": "string",
+                                        "enum": [
+                                          "brief_analysis",
+                                          "question_suggestions",
+                                          "scope_srs_writing",
+                                          "bangla_briefs"
+                                        ]
+                                      },
+                                      "model": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "task",
+                                      "model"
+                                    ]
+                                  }
+                                },
+                                "version": {
+                                  "type": "integer"
+                                },
+                                "checksum": {
+                                  "type": "string"
+                                },
+                                "createdAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "prompt",
+                                "primary",
+                                "fallback",
+                                "routing",
+                                "version",
+                                "checksum",
+                                "createdAt"
+                              ]
+                            },
+                            "evaluation": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "integer"
+                                },
+                                "configVersion": {
+                                  "type": "integer"
+                                },
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                },
+                                "precision": {
+                                  "type": "number"
+                                },
+                                "recall": {
+                                  "type": "number"
+                                },
+                                "cases": {
+                                  "type": "integer"
+                                },
+                                "passes": {
+                                  "type": "boolean"
+                                },
+                                "stale": {
+                                  "type": "boolean"
+                                },
+                                "at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "configVersion",
+                                "prompt",
+                                "model",
+                                "precision",
+                                "recall",
+                                "cases",
+                                "passes",
+                                "stale",
+                                "at"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "config",
+                            "evaluation"
+                          ]
+                        },
+                        "evaluations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              },
+                              "configVersion": {
+                                "type": "integer"
+                              },
+                              "prompt": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "precision": {
+                                "type": "number"
+                              },
+                              "recall": {
+                                "type": "number"
+                              },
+                              "cases": {
+                                "type": "integer"
+                              },
+                              "passes": {
+                                "type": "boolean"
+                              },
+                              "stale": {
+                                "type": "boolean"
+                              },
+                              "at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "configVersion",
+                              "prompt",
+                              "model",
+                              "precision",
+                              "recall",
+                              "cases",
+                              "passes",
+                              "stale",
+                              "at"
+                            ]
+                          }
+                        },
+                        "usage": {
+                          "type": "object",
+                          "properties": {
+                            "daily": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "day": {
+                                    "type": "string"
+                                  },
+                                  "tokens": {
+                                    "type": "integer"
+                                  },
+                                  "calls": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "day",
+                                  "tokens",
+                                  "calls"
+                                ]
+                              }
+                            },
+                            "byTask": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "task": {
+                                    "type": "string",
+                                    "enum": [
+                                      "brief_analysis",
+                                      "question_suggestions",
+                                      "scope_srs_writing",
+                                      "bangla_briefs"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "calls": {
+                                    "type": "integer"
+                                  },
+                                  "avgTokens": {
+                                    "type": "integer"
+                                  },
+                                  "failedCalls": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "task",
+                                  "label",
+                                  "calls",
+                                  "avgTokens",
+                                  "failedCalls"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "daily",
+                            "byTask"
+                          ]
+                        },
+                        "goldenSet": {
+                          "type": "object",
+                          "properties": {
+                            "active": {
+                              "type": "integer"
+                            },
+                            "failing": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "active",
+                            "failing"
+                          ]
+                        },
+                        "known": {
+                          "type": "object",
+                          "properties": {
+                            "models": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "prompts": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "models",
+                            "prompts"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "settings",
+                        "budget",
+                        "evaluatorConfigured",
+                        "gate",
+                        "tasks",
+                        "live",
+                        "pending",
+                        "evaluations",
+                        "usage",
+                        "goldenSet",
+                        "known"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "A required precondition is not met (PRECONDITION_FAILED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/ai/proposals": {
+      "post": {
+        "tags": [
+          "AI cost & quality"
+        ],
+        "summary": "Propose a prompt/model configuration (a new immutable version, pending)",
+        "description": "Requires the `library` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+                  },
+                  "primary": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "fallback": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "routing": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "task": {
+                          "type": "string",
+                          "enum": [
+                            "brief_analysis",
+                            "question_suggestions",
+                            "scope_srs_writing",
+                            "bangla_briefs"
+                          ]
+                        },
+                        "model": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        }
+                      },
+                      "required": [
+                        "task",
+                        "model"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "version",
+                  "prompt",
+                  "primary",
+                  "fallback",
+                  "routing"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The snapshot with the pending change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "settings": {
+                          "type": "object",
+                          "properties": {
+                            "dailyTokenBudget": {
+                              "type": "integer"
+                            },
+                            "perCallTokenCap": {
+                              "type": "integer"
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "isSet": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "dailyTokenBudget",
+                            "perCallTokenCap",
+                            "version",
+                            "isSet"
+                          ]
+                        },
+                        "budget": {
+                          "type": "object",
+                          "properties": {
+                            "dailyTokenBudget": {
+                              "type": "integer"
+                            },
+                            "usedToday": {
+                              "type": "integer"
+                            },
+                            "exhausted": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "dailyTokenBudget",
+                            "usedToday",
+                            "exhausted"
+                          ]
+                        },
+                        "evaluatorConfigured": {
+                          "type": "boolean"
+                        },
+                        "gate": {
+                          "type": "object",
+                          "properties": {
+                            "precision": {
+                              "type": "number"
+                            },
+                            "recall": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "precision",
+                            "recall"
+                          ]
+                        },
+                        "tasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "brief_analysis",
+                                  "question_suggestions",
+                                  "scope_srs_writing",
+                                  "bangla_briefs"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label"
+                            ]
+                          }
+                        },
+                        "live": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "prompt": {
+                              "type": "string"
+                            },
+                            "primary": {
+                              "type": "string"
+                            },
+                            "fallback": {
+                              "type": "string"
+                            },
+                            "routing": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "task": {
+                                    "type": "string",
+                                    "enum": [
+                                      "brief_analysis",
+                                      "question_suggestions",
+                                      "scope_srs_writing",
+                                      "bangla_briefs"
+                                    ]
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "task",
+                                  "model"
+                                ]
+                              }
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "checksum": {
+                              "type": "string"
+                            },
+                            "createdAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "prompt",
+                            "primary",
+                            "fallback",
+                            "routing",
+                            "version",
+                            "checksum",
+                            "createdAt"
+                          ]
+                        },
+                        "pending": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "config": {
+                              "type": "object",
+                              "properties": {
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "primary": {
+                                  "type": "string"
+                                },
+                                "fallback": {
+                                  "type": "string"
+                                },
+                                "routing": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "task": {
+                                        "type": "string",
+                                        "enum": [
+                                          "brief_analysis",
+                                          "question_suggestions",
+                                          "scope_srs_writing",
+                                          "bangla_briefs"
+                                        ]
+                                      },
+                                      "model": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "task",
+                                      "model"
+                                    ]
+                                  }
+                                },
+                                "version": {
+                                  "type": "integer"
+                                },
+                                "checksum": {
+                                  "type": "string"
+                                },
+                                "createdAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "prompt",
+                                "primary",
+                                "fallback",
+                                "routing",
+                                "version",
+                                "checksum",
+                                "createdAt"
+                              ]
+                            },
+                            "evaluation": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "integer"
+                                },
+                                "configVersion": {
+                                  "type": "integer"
+                                },
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                },
+                                "precision": {
+                                  "type": "number"
+                                },
+                                "recall": {
+                                  "type": "number"
+                                },
+                                "cases": {
+                                  "type": "integer"
+                                },
+                                "passes": {
+                                  "type": "boolean"
+                                },
+                                "stale": {
+                                  "type": "boolean"
+                                },
+                                "at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "configVersion",
+                                "prompt",
+                                "model",
+                                "precision",
+                                "recall",
+                                "cases",
+                                "passes",
+                                "stale",
+                                "at"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "config",
+                            "evaluation"
+                          ]
+                        },
+                        "evaluations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              },
+                              "configVersion": {
+                                "type": "integer"
+                              },
+                              "prompt": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "precision": {
+                                "type": "number"
+                              },
+                              "recall": {
+                                "type": "number"
+                              },
+                              "cases": {
+                                "type": "integer"
+                              },
+                              "passes": {
+                                "type": "boolean"
+                              },
+                              "stale": {
+                                "type": "boolean"
+                              },
+                              "at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "configVersion",
+                              "prompt",
+                              "model",
+                              "precision",
+                              "recall",
+                              "cases",
+                              "passes",
+                              "stale",
+                              "at"
+                            ]
+                          }
+                        },
+                        "usage": {
+                          "type": "object",
+                          "properties": {
+                            "daily": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "day": {
+                                    "type": "string"
+                                  },
+                                  "tokens": {
+                                    "type": "integer"
+                                  },
+                                  "calls": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "day",
+                                  "tokens",
+                                  "calls"
+                                ]
+                              }
+                            },
+                            "byTask": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "task": {
+                                    "type": "string",
+                                    "enum": [
+                                      "brief_analysis",
+                                      "question_suggestions",
+                                      "scope_srs_writing",
+                                      "bangla_briefs"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "calls": {
+                                    "type": "integer"
+                                  },
+                                  "avgTokens": {
+                                    "type": "integer"
+                                  },
+                                  "failedCalls": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "task",
+                                  "label",
+                                  "calls",
+                                  "avgTokens",
+                                  "failedCalls"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "daily",
+                            "byTask"
+                          ]
+                        },
+                        "goldenSet": {
+                          "type": "object",
+                          "properties": {
+                            "active": {
+                              "type": "integer"
+                            },
+                            "failing": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "active",
+                            "failing"
+                          ]
+                        },
+                        "known": {
+                          "type": "object",
+                          "properties": {
+                            "models": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "prompts": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "models",
+                            "prompts"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "settings",
+                        "budget",
+                        "evaluatorConfigured",
+                        "gate",
+                        "tasks",
+                        "live",
+                        "pending",
+                        "evaluations",
+                        "usage",
+                        "goldenSet",
+                        "known"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "A required precondition is not met (PRECONDITION_FAILED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/ai/proposals/discard": {
+      "post": {
+        "tags": [
+          "AI cost & quality"
+        ],
+        "summary": "Discard the pending proposal (its version stays in history, never live)",
+        "description": "Requires the `library` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The snapshot without a pending change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "settings": {
+                          "type": "object",
+                          "properties": {
+                            "dailyTokenBudget": {
+                              "type": "integer"
+                            },
+                            "perCallTokenCap": {
+                              "type": "integer"
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "isSet": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "dailyTokenBudget",
+                            "perCallTokenCap",
+                            "version",
+                            "isSet"
+                          ]
+                        },
+                        "budget": {
+                          "type": "object",
+                          "properties": {
+                            "dailyTokenBudget": {
+                              "type": "integer"
+                            },
+                            "usedToday": {
+                              "type": "integer"
+                            },
+                            "exhausted": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "dailyTokenBudget",
+                            "usedToday",
+                            "exhausted"
+                          ]
+                        },
+                        "evaluatorConfigured": {
+                          "type": "boolean"
+                        },
+                        "gate": {
+                          "type": "object",
+                          "properties": {
+                            "precision": {
+                              "type": "number"
+                            },
+                            "recall": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "precision",
+                            "recall"
+                          ]
+                        },
+                        "tasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "brief_analysis",
+                                  "question_suggestions",
+                                  "scope_srs_writing",
+                                  "bangla_briefs"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label"
+                            ]
+                          }
+                        },
+                        "live": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "prompt": {
+                              "type": "string"
+                            },
+                            "primary": {
+                              "type": "string"
+                            },
+                            "fallback": {
+                              "type": "string"
+                            },
+                            "routing": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "task": {
+                                    "type": "string",
+                                    "enum": [
+                                      "brief_analysis",
+                                      "question_suggestions",
+                                      "scope_srs_writing",
+                                      "bangla_briefs"
+                                    ]
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "task",
+                                  "model"
+                                ]
+                              }
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "checksum": {
+                              "type": "string"
+                            },
+                            "createdAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "prompt",
+                            "primary",
+                            "fallback",
+                            "routing",
+                            "version",
+                            "checksum",
+                            "createdAt"
+                          ]
+                        },
+                        "pending": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "config": {
+                              "type": "object",
+                              "properties": {
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "primary": {
+                                  "type": "string"
+                                },
+                                "fallback": {
+                                  "type": "string"
+                                },
+                                "routing": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "task": {
+                                        "type": "string",
+                                        "enum": [
+                                          "brief_analysis",
+                                          "question_suggestions",
+                                          "scope_srs_writing",
+                                          "bangla_briefs"
+                                        ]
+                                      },
+                                      "model": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "task",
+                                      "model"
+                                    ]
+                                  }
+                                },
+                                "version": {
+                                  "type": "integer"
+                                },
+                                "checksum": {
+                                  "type": "string"
+                                },
+                                "createdAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "prompt",
+                                "primary",
+                                "fallback",
+                                "routing",
+                                "version",
+                                "checksum",
+                                "createdAt"
+                              ]
+                            },
+                            "evaluation": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "integer"
+                                },
+                                "configVersion": {
+                                  "type": "integer"
+                                },
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                },
+                                "precision": {
+                                  "type": "number"
+                                },
+                                "recall": {
+                                  "type": "number"
+                                },
+                                "cases": {
+                                  "type": "integer"
+                                },
+                                "passes": {
+                                  "type": "boolean"
+                                },
+                                "stale": {
+                                  "type": "boolean"
+                                },
+                                "at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "configVersion",
+                                "prompt",
+                                "model",
+                                "precision",
+                                "recall",
+                                "cases",
+                                "passes",
+                                "stale",
+                                "at"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "config",
+                            "evaluation"
+                          ]
+                        },
+                        "evaluations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              },
+                              "configVersion": {
+                                "type": "integer"
+                              },
+                              "prompt": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "precision": {
+                                "type": "number"
+                              },
+                              "recall": {
+                                "type": "number"
+                              },
+                              "cases": {
+                                "type": "integer"
+                              },
+                              "passes": {
+                                "type": "boolean"
+                              },
+                              "stale": {
+                                "type": "boolean"
+                              },
+                              "at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "configVersion",
+                              "prompt",
+                              "model",
+                              "precision",
+                              "recall",
+                              "cases",
+                              "passes",
+                              "stale",
+                              "at"
+                            ]
+                          }
+                        },
+                        "usage": {
+                          "type": "object",
+                          "properties": {
+                            "daily": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "day": {
+                                    "type": "string"
+                                  },
+                                  "tokens": {
+                                    "type": "integer"
+                                  },
+                                  "calls": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "day",
+                                  "tokens",
+                                  "calls"
+                                ]
+                              }
+                            },
+                            "byTask": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "task": {
+                                    "type": "string",
+                                    "enum": [
+                                      "brief_analysis",
+                                      "question_suggestions",
+                                      "scope_srs_writing",
+                                      "bangla_briefs"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "calls": {
+                                    "type": "integer"
+                                  },
+                                  "avgTokens": {
+                                    "type": "integer"
+                                  },
+                                  "failedCalls": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "task",
+                                  "label",
+                                  "calls",
+                                  "avgTokens",
+                                  "failedCalls"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "daily",
+                            "byTask"
+                          ]
+                        },
+                        "goldenSet": {
+                          "type": "object",
+                          "properties": {
+                            "active": {
+                              "type": "integer"
+                            },
+                            "failing": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "active",
+                            "failing"
+                          ]
+                        },
+                        "known": {
+                          "type": "object",
+                          "properties": {
+                            "models": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "prompts": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "models",
+                            "prompts"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "settings",
+                        "budget",
+                        "evaluatorConfigured",
+                        "gate",
+                        "tasks",
+                        "live",
+                        "pending",
+                        "evaluations",
+                        "usage",
+                        "goldenSet",
+                        "known"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/ai/proposals/evaluate": {
+      "post": {
+        "tags": [
+          "AI cost & quality"
+        ],
+        "summary": "Run the golden set on the pending proposal and record the score",
+        "description": "Requires the `library` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The snapshot including the recorded run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "settings": {
+                          "type": "object",
+                          "properties": {
+                            "dailyTokenBudget": {
+                              "type": "integer"
+                            },
+                            "perCallTokenCap": {
+                              "type": "integer"
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "isSet": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "dailyTokenBudget",
+                            "perCallTokenCap",
+                            "version",
+                            "isSet"
+                          ]
+                        },
+                        "budget": {
+                          "type": "object",
+                          "properties": {
+                            "dailyTokenBudget": {
+                              "type": "integer"
+                            },
+                            "usedToday": {
+                              "type": "integer"
+                            },
+                            "exhausted": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "dailyTokenBudget",
+                            "usedToday",
+                            "exhausted"
+                          ]
+                        },
+                        "evaluatorConfigured": {
+                          "type": "boolean"
+                        },
+                        "gate": {
+                          "type": "object",
+                          "properties": {
+                            "precision": {
+                              "type": "number"
+                            },
+                            "recall": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "precision",
+                            "recall"
+                          ]
+                        },
+                        "tasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "brief_analysis",
+                                  "question_suggestions",
+                                  "scope_srs_writing",
+                                  "bangla_briefs"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label"
+                            ]
+                          }
+                        },
+                        "live": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "prompt": {
+                              "type": "string"
+                            },
+                            "primary": {
+                              "type": "string"
+                            },
+                            "fallback": {
+                              "type": "string"
+                            },
+                            "routing": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "task": {
+                                    "type": "string",
+                                    "enum": [
+                                      "brief_analysis",
+                                      "question_suggestions",
+                                      "scope_srs_writing",
+                                      "bangla_briefs"
+                                    ]
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "task",
+                                  "model"
+                                ]
+                              }
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "checksum": {
+                              "type": "string"
+                            },
+                            "createdAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "prompt",
+                            "primary",
+                            "fallback",
+                            "routing",
+                            "version",
+                            "checksum",
+                            "createdAt"
+                          ]
+                        },
+                        "pending": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "config": {
+                              "type": "object",
+                              "properties": {
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "primary": {
+                                  "type": "string"
+                                },
+                                "fallback": {
+                                  "type": "string"
+                                },
+                                "routing": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "task": {
+                                        "type": "string",
+                                        "enum": [
+                                          "brief_analysis",
+                                          "question_suggestions",
+                                          "scope_srs_writing",
+                                          "bangla_briefs"
+                                        ]
+                                      },
+                                      "model": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "task",
+                                      "model"
+                                    ]
+                                  }
+                                },
+                                "version": {
+                                  "type": "integer"
+                                },
+                                "checksum": {
+                                  "type": "string"
+                                },
+                                "createdAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "prompt",
+                                "primary",
+                                "fallback",
+                                "routing",
+                                "version",
+                                "checksum",
+                                "createdAt"
+                              ]
+                            },
+                            "evaluation": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "integer"
+                                },
+                                "configVersion": {
+                                  "type": "integer"
+                                },
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                },
+                                "precision": {
+                                  "type": "number"
+                                },
+                                "recall": {
+                                  "type": "number"
+                                },
+                                "cases": {
+                                  "type": "integer"
+                                },
+                                "passes": {
+                                  "type": "boolean"
+                                },
+                                "stale": {
+                                  "type": "boolean"
+                                },
+                                "at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "configVersion",
+                                "prompt",
+                                "model",
+                                "precision",
+                                "recall",
+                                "cases",
+                                "passes",
+                                "stale",
+                                "at"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "config",
+                            "evaluation"
+                          ]
+                        },
+                        "evaluations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              },
+                              "configVersion": {
+                                "type": "integer"
+                              },
+                              "prompt": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "precision": {
+                                "type": "number"
+                              },
+                              "recall": {
+                                "type": "number"
+                              },
+                              "cases": {
+                                "type": "integer"
+                              },
+                              "passes": {
+                                "type": "boolean"
+                              },
+                              "stale": {
+                                "type": "boolean"
+                              },
+                              "at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "configVersion",
+                              "prompt",
+                              "model",
+                              "precision",
+                              "recall",
+                              "cases",
+                              "passes",
+                              "stale",
+                              "at"
+                            ]
+                          }
+                        },
+                        "usage": {
+                          "type": "object",
+                          "properties": {
+                            "daily": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "day": {
+                                    "type": "string"
+                                  },
+                                  "tokens": {
+                                    "type": "integer"
+                                  },
+                                  "calls": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "day",
+                                  "tokens",
+                                  "calls"
+                                ]
+                              }
+                            },
+                            "byTask": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "task": {
+                                    "type": "string",
+                                    "enum": [
+                                      "brief_analysis",
+                                      "question_suggestions",
+                                      "scope_srs_writing",
+                                      "bangla_briefs"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "calls": {
+                                    "type": "integer"
+                                  },
+                                  "avgTokens": {
+                                    "type": "integer"
+                                  },
+                                  "failedCalls": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "task",
+                                  "label",
+                                  "calls",
+                                  "avgTokens",
+                                  "failedCalls"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "daily",
+                            "byTask"
+                          ]
+                        },
+                        "goldenSet": {
+                          "type": "object",
+                          "properties": {
+                            "active": {
+                              "type": "integer"
+                            },
+                            "failing": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "active",
+                            "failing"
+                          ]
+                        },
+                        "known": {
+                          "type": "object",
+                          "properties": {
+                            "models": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "prompts": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "models",
+                            "prompts"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "settings",
+                        "budget",
+                        "evaluatorConfigured",
+                        "gate",
+                        "tasks",
+                        "live",
+                        "pending",
+                        "evaluations",
+                        "usage",
+                        "goldenSet",
+                        "known"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/ai/live/evaluate": {
+      "post": {
+        "tags": [
+          "AI cost & quality"
+        ],
+        "summary": "Run the golden set on the live configuration and record the score",
+        "description": "Requires the `library` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The snapshot including the recorded run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "settings": {
+                          "type": "object",
+                          "properties": {
+                            "dailyTokenBudget": {
+                              "type": "integer"
+                            },
+                            "perCallTokenCap": {
+                              "type": "integer"
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "isSet": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "dailyTokenBudget",
+                            "perCallTokenCap",
+                            "version",
+                            "isSet"
+                          ]
+                        },
+                        "budget": {
+                          "type": "object",
+                          "properties": {
+                            "dailyTokenBudget": {
+                              "type": "integer"
+                            },
+                            "usedToday": {
+                              "type": "integer"
+                            },
+                            "exhausted": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "dailyTokenBudget",
+                            "usedToday",
+                            "exhausted"
+                          ]
+                        },
+                        "evaluatorConfigured": {
+                          "type": "boolean"
+                        },
+                        "gate": {
+                          "type": "object",
+                          "properties": {
+                            "precision": {
+                              "type": "number"
+                            },
+                            "recall": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "precision",
+                            "recall"
+                          ]
+                        },
+                        "tasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "brief_analysis",
+                                  "question_suggestions",
+                                  "scope_srs_writing",
+                                  "bangla_briefs"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label"
+                            ]
+                          }
+                        },
+                        "live": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "prompt": {
+                              "type": "string"
+                            },
+                            "primary": {
+                              "type": "string"
+                            },
+                            "fallback": {
+                              "type": "string"
+                            },
+                            "routing": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "task": {
+                                    "type": "string",
+                                    "enum": [
+                                      "brief_analysis",
+                                      "question_suggestions",
+                                      "scope_srs_writing",
+                                      "bangla_briefs"
+                                    ]
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "task",
+                                  "model"
+                                ]
+                              }
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "checksum": {
+                              "type": "string"
+                            },
+                            "createdAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "prompt",
+                            "primary",
+                            "fallback",
+                            "routing",
+                            "version",
+                            "checksum",
+                            "createdAt"
+                          ]
+                        },
+                        "pending": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "config": {
+                              "type": "object",
+                              "properties": {
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "primary": {
+                                  "type": "string"
+                                },
+                                "fallback": {
+                                  "type": "string"
+                                },
+                                "routing": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "task": {
+                                        "type": "string",
+                                        "enum": [
+                                          "brief_analysis",
+                                          "question_suggestions",
+                                          "scope_srs_writing",
+                                          "bangla_briefs"
+                                        ]
+                                      },
+                                      "model": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "task",
+                                      "model"
+                                    ]
+                                  }
+                                },
+                                "version": {
+                                  "type": "integer"
+                                },
+                                "checksum": {
+                                  "type": "string"
+                                },
+                                "createdAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "prompt",
+                                "primary",
+                                "fallback",
+                                "routing",
+                                "version",
+                                "checksum",
+                                "createdAt"
+                              ]
+                            },
+                            "evaluation": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "integer"
+                                },
+                                "configVersion": {
+                                  "type": "integer"
+                                },
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                },
+                                "precision": {
+                                  "type": "number"
+                                },
+                                "recall": {
+                                  "type": "number"
+                                },
+                                "cases": {
+                                  "type": "integer"
+                                },
+                                "passes": {
+                                  "type": "boolean"
+                                },
+                                "stale": {
+                                  "type": "boolean"
+                                },
+                                "at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "configVersion",
+                                "prompt",
+                                "model",
+                                "precision",
+                                "recall",
+                                "cases",
+                                "passes",
+                                "stale",
+                                "at"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "config",
+                            "evaluation"
+                          ]
+                        },
+                        "evaluations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              },
+                              "configVersion": {
+                                "type": "integer"
+                              },
+                              "prompt": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "precision": {
+                                "type": "number"
+                              },
+                              "recall": {
+                                "type": "number"
+                              },
+                              "cases": {
+                                "type": "integer"
+                              },
+                              "passes": {
+                                "type": "boolean"
+                              },
+                              "stale": {
+                                "type": "boolean"
+                              },
+                              "at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "configVersion",
+                              "prompt",
+                              "model",
+                              "precision",
+                              "recall",
+                              "cases",
+                              "passes",
+                              "stale",
+                              "at"
+                            ]
+                          }
+                        },
+                        "usage": {
+                          "type": "object",
+                          "properties": {
+                            "daily": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "day": {
+                                    "type": "string"
+                                  },
+                                  "tokens": {
+                                    "type": "integer"
+                                  },
+                                  "calls": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "day",
+                                  "tokens",
+                                  "calls"
+                                ]
+                              }
+                            },
+                            "byTask": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "task": {
+                                    "type": "string",
+                                    "enum": [
+                                      "brief_analysis",
+                                      "question_suggestions",
+                                      "scope_srs_writing",
+                                      "bangla_briefs"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "calls": {
+                                    "type": "integer"
+                                  },
+                                  "avgTokens": {
+                                    "type": "integer"
+                                  },
+                                  "failedCalls": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "task",
+                                  "label",
+                                  "calls",
+                                  "avgTokens",
+                                  "failedCalls"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "daily",
+                            "byTask"
+                          ]
+                        },
+                        "goldenSet": {
+                          "type": "object",
+                          "properties": {
+                            "active": {
+                              "type": "integer"
+                            },
+                            "failing": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "active",
+                            "failing"
+                          ]
+                        },
+                        "known": {
+                          "type": "object",
+                          "properties": {
+                            "models": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "prompts": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "models",
+                            "prompts"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "settings",
+                        "budget",
+                        "evaluatorConfigured",
+                        "gate",
+                        "tasks",
+                        "live",
+                        "pending",
+                        "evaluations",
+                        "usage",
+                        "goldenSet",
+                        "known"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/ai/proposals/make-live": {
+      "post": {
+        "tags": [
+          "AI cost & quality"
+        ],
+        "summary": "Make the pending proposal live (needs a passing run on the current golden set)",
+        "description": "Requires the `library` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The snapshot with the new live configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "settings": {
+                          "type": "object",
+                          "properties": {
+                            "dailyTokenBudget": {
+                              "type": "integer"
+                            },
+                            "perCallTokenCap": {
+                              "type": "integer"
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "isSet": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "dailyTokenBudget",
+                            "perCallTokenCap",
+                            "version",
+                            "isSet"
+                          ]
+                        },
+                        "budget": {
+                          "type": "object",
+                          "properties": {
+                            "dailyTokenBudget": {
+                              "type": "integer"
+                            },
+                            "usedToday": {
+                              "type": "integer"
+                            },
+                            "exhausted": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "dailyTokenBudget",
+                            "usedToday",
+                            "exhausted"
+                          ]
+                        },
+                        "evaluatorConfigured": {
+                          "type": "boolean"
+                        },
+                        "gate": {
+                          "type": "object",
+                          "properties": {
+                            "precision": {
+                              "type": "number"
+                            },
+                            "recall": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "precision",
+                            "recall"
+                          ]
+                        },
+                        "tasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "brief_analysis",
+                                  "question_suggestions",
+                                  "scope_srs_writing",
+                                  "bangla_briefs"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label"
+                            ]
+                          }
+                        },
+                        "live": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "prompt": {
+                              "type": "string"
+                            },
+                            "primary": {
+                              "type": "string"
+                            },
+                            "fallback": {
+                              "type": "string"
+                            },
+                            "routing": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "task": {
+                                    "type": "string",
+                                    "enum": [
+                                      "brief_analysis",
+                                      "question_suggestions",
+                                      "scope_srs_writing",
+                                      "bangla_briefs"
+                                    ]
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "task",
+                                  "model"
+                                ]
+                              }
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "checksum": {
+                              "type": "string"
+                            },
+                            "createdAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "prompt",
+                            "primary",
+                            "fallback",
+                            "routing",
+                            "version",
+                            "checksum",
+                            "createdAt"
+                          ]
+                        },
+                        "pending": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "config": {
+                              "type": "object",
+                              "properties": {
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "primary": {
+                                  "type": "string"
+                                },
+                                "fallback": {
+                                  "type": "string"
+                                },
+                                "routing": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "task": {
+                                        "type": "string",
+                                        "enum": [
+                                          "brief_analysis",
+                                          "question_suggestions",
+                                          "scope_srs_writing",
+                                          "bangla_briefs"
+                                        ]
+                                      },
+                                      "model": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "task",
+                                      "model"
+                                    ]
+                                  }
+                                },
+                                "version": {
+                                  "type": "integer"
+                                },
+                                "checksum": {
+                                  "type": "string"
+                                },
+                                "createdAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "prompt",
+                                "primary",
+                                "fallback",
+                                "routing",
+                                "version",
+                                "checksum",
+                                "createdAt"
+                              ]
+                            },
+                            "evaluation": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "integer"
+                                },
+                                "configVersion": {
+                                  "type": "integer"
+                                },
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                },
+                                "precision": {
+                                  "type": "number"
+                                },
+                                "recall": {
+                                  "type": "number"
+                                },
+                                "cases": {
+                                  "type": "integer"
+                                },
+                                "passes": {
+                                  "type": "boolean"
+                                },
+                                "stale": {
+                                  "type": "boolean"
+                                },
+                                "at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "configVersion",
+                                "prompt",
+                                "model",
+                                "precision",
+                                "recall",
+                                "cases",
+                                "passes",
+                                "stale",
+                                "at"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "config",
+                            "evaluation"
+                          ]
+                        },
+                        "evaluations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              },
+                              "configVersion": {
+                                "type": "integer"
+                              },
+                              "prompt": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "precision": {
+                                "type": "number"
+                              },
+                              "recall": {
+                                "type": "number"
+                              },
+                              "cases": {
+                                "type": "integer"
+                              },
+                              "passes": {
+                                "type": "boolean"
+                              },
+                              "stale": {
+                                "type": "boolean"
+                              },
+                              "at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "configVersion",
+                              "prompt",
+                              "model",
+                              "precision",
+                              "recall",
+                              "cases",
+                              "passes",
+                              "stale",
+                              "at"
+                            ]
+                          }
+                        },
+                        "usage": {
+                          "type": "object",
+                          "properties": {
+                            "daily": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "day": {
+                                    "type": "string"
+                                  },
+                                  "tokens": {
+                                    "type": "integer"
+                                  },
+                                  "calls": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "day",
+                                  "tokens",
+                                  "calls"
+                                ]
+                              }
+                            },
+                            "byTask": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "task": {
+                                    "type": "string",
+                                    "enum": [
+                                      "brief_analysis",
+                                      "question_suggestions",
+                                      "scope_srs_writing",
+                                      "bangla_briefs"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "calls": {
+                                    "type": "integer"
+                                  },
+                                  "avgTokens": {
+                                    "type": "integer"
+                                  },
+                                  "failedCalls": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "task",
+                                  "label",
+                                  "calls",
+                                  "avgTokens",
+                                  "failedCalls"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "daily",
+                            "byTask"
+                          ]
+                        },
+                        "goldenSet": {
+                          "type": "object",
+                          "properties": {
+                            "active": {
+                              "type": "integer"
+                            },
+                            "failing": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "active",
+                            "failing"
+                          ]
+                        },
+                        "known": {
+                          "type": "object",
+                          "properties": {
+                            "models": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "prompts": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "models",
+                            "prompts"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "settings",
+                        "budget",
+                        "evaluatorConfigured",
+                        "gate",
+                        "tasks",
+                        "live",
+                        "pending",
+                        "evaluations",
+                        "usage",
+                        "goldenSet",
+                        "known"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/ai/golden-cases/{caseId}": {
+      "delete": {
+        "tags": [
+          "AI cost & quality"
+        ],
+        "summary": "Archive a golden-set case (it stays in history)",
+        "description": "Requires the `library` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "caseId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The archived id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "archived": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "archived"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {

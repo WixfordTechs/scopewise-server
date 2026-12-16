@@ -20,6 +20,15 @@ import { overviewQuerySchema, overviewResponseSchema } from "@modules/overview/o
 import { settingsResponseSchema } from "@modules/settings/settings.schemas.js";
 import { calendarSnapshotSchema, saveCalendarSchema } from "@modules/calendar/calendar.schemas.js";
 import {
+    aiSnapshotSchema,
+    aiStateVersionSchema,
+    createGoldenCaseSchema,
+    goldenCasesPageSchema,
+    goldenCasesQuerySchema,
+    proposeAiSchema,
+    saveAiSettingsSchema,
+} from "@modules/ai/ai.schemas.js";
+import {
     notificationFeedQuerySchema,
     notificationFeedSchema,
     notificationReadAllReceiptSchema,
@@ -149,7 +158,8 @@ interface StaffEndpointBase {
         | "Feature Library"
         | "Rate card"
         | "Estimation"
-        | "Customer accounts";
+        | "Customer accounts"
+        | "AI cost & quality";
     readonly summary: string;
     readonly access: EndpointAccess;
     readonly body?: z.ZodType;
@@ -1320,6 +1330,186 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
             data: rateCardVersionEntrySchema,
         },
         errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "get",
+        path: "/ai",
+        tag: "AI cost & quality",
+        summary:
+            "AI governance snapshot: live and pending configuration, budget, runs, usage, golden set",
+        access: need("library"),
+        success: {
+            status: 200,
+            description:
+                "The live and pending configuration, the token budget, recorded runs, 14-day usage and golden-set counts",
+            data: aiSnapshotSchema,
+        },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/ai/golden-cases",
+        tag: "AI cost & quality",
+        summary: "Active golden-set cases (title, language, feature count, last result)",
+        access: need("library"),
+        query: goldenCasesQuerySchema,
+        success: {
+            status: 200,
+            description: "Cases in number order; briefs are never returned in the list",
+            data: goldenCasesPageSchema,
+        },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "patch",
+        path: "/ai/settings",
+        tag: "AI cost & quality",
+        summary: "Set the daily token budget and per-call cap (0 budget switches AI off)",
+        access: need("library"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Compare-and-set on the settings version (0 = first save): a replay finds the version it wrote or a conflict.",
+        },
+        audit: { kind: "events", events: ["ai.settings_updated"] },
+        body: saveAiSettingsSchema,
+        success: {
+            status: 200,
+            description: "The snapshot with the new limits",
+            data: aiSnapshotSchema,
+        },
+        errors: [400, 401, 403, 409, 412, 503],
+    },
+    {
+        method: "post",
+        path: "/ai/proposals",
+        tag: "AI cost & quality",
+        summary: "Propose a prompt/model configuration (a new immutable version, pending)",
+        access: need("library"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Compare-and-set on the AI state version; the config version is claimed by a unique index.",
+        },
+        audit: { kind: "events", events: ["ai.config_proposed"] },
+        body: proposeAiSchema,
+        success: {
+            status: 200,
+            description: "The snapshot with the pending change",
+            data: aiSnapshotSchema,
+        },
+        errors: [400, 401, 403, 409, 412, 503],
+    },
+    {
+        method: "post",
+        path: "/ai/proposals/discard",
+        tag: "AI cost & quality",
+        summary: "Discard the pending proposal (its version stays in history, never live)",
+        access: need("library"),
+        idempotency: {
+            kind: "required",
+            domainGuard: "Compare-and-set on the AI state version.",
+        },
+        audit: { kind: "events", events: ["ai.proposal_discarded"] },
+        body: aiStateVersionSchema,
+        success: {
+            status: 200,
+            description: "The snapshot without a pending change",
+            data: aiSnapshotSchema,
+        },
+        errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/ai/proposals/evaluate",
+        tag: "AI cost & quality",
+        summary: "Run the golden set on the pending proposal and record the score",
+        access: need("library"),
+        idempotency: repeatable(
+            "Calls a provider, so it cannot be a database transaction; a repeat records a new immutable run and changes nothing else.",
+        ),
+        audit: { kind: "events", events: ["ai.evaluation_recorded"] },
+        success: {
+            status: 200,
+            description: "The snapshot including the recorded run",
+            data: aiSnapshotSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/ai/live/evaluate",
+        tag: "AI cost & quality",
+        summary: "Run the golden set on the live configuration and record the score",
+        access: need("library"),
+        idempotency: repeatable(
+            "Calls a provider, so it cannot be a database transaction; a repeat records a new immutable run and changes nothing else.",
+        ),
+        audit: { kind: "events", events: ["ai.evaluation_recorded"] },
+        success: {
+            status: 200,
+            description: "The snapshot including the recorded run",
+            data: aiSnapshotSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/ai/proposals/make-live",
+        tag: "AI cost & quality",
+        summary: "Make the pending proposal live (needs a passing run on the current golden set)",
+        access: need("library"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Compare-and-set on the AI state version: a replay returns the stored answer, a second admin gets a conflict.",
+        },
+        audit: { kind: "events", events: ["ai.config_live"] },
+        body: aiStateVersionSchema,
+        success: {
+            status: 200,
+            description: "The snapshot with the new live configuration",
+            data: aiSnapshotSchema,
+        },
+        errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/ai/golden-cases",
+        tag: "AI cost & quality",
+        summary: "Add a golden-set case (staff-written brief, never customer data)",
+        access: need("library"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "The case number is claimed by a unique index, so a replay returns the stored answer.",
+        },
+        audit: { kind: "events", events: ["ai.golden_case_added"] },
+        body: createGoldenCaseSchema,
+        success: {
+            status: 200,
+            description: "The first page of active cases",
+            data: goldenCasesPageSchema,
+        },
+        errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "delete",
+        path: "/ai/golden-cases/{caseId}",
+        tag: "AI cost & quality",
+        summary: "Archive a golden-set case (it stays in history)",
+        access: need("library"),
+        idempotency: {
+            kind: "required",
+            domainGuard: "Archiving an archived case is a no-op, so a repeat is the same outcome.",
+        },
+        audit: { kind: "events", events: ["ai.golden_case_archived"] },
+        success: {
+            status: 200,
+            description: "The archived id",
+            data: z.object({ id: z.string(), archived: z.literal(true) }),
+        },
+        errors: [400, 401, 403, 404, 503],
     },
     {
         method: "post",
