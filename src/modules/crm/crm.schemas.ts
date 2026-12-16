@@ -196,3 +196,15 @@ export type OutcomeInput = z.infer<typeof outcomeSchema>;
 export type BookConsultationInput = z.infer<typeof bookConsultationSchema>;
 export type ConsultationOutcomeInput = z.infer<typeof consultationOutcomeSchema>;
 export const due_hours_allowed = task_due_hours;
+
+/** Quick Estimate capture from the web (M9-T16). The visitor agrees to the wording whose version they were shown. */
+export const captureLeadSchema = z
+    .object({
+        name: z.string().trim().min(crm_limits.name.min).max(crm_limits.name.max),
+        email: z.email().max(254),
+        company: z.string().trim().max(crm_limits.company.max).optional(),
+        project: z.string().trim().max(crm_limits.project.max).optional(),
+        consentVersion: z.number().int().min(1),
+    })
+    .strict();
+export type CaptureLeadInput = z.infer<typeof captureLeadSchema>;

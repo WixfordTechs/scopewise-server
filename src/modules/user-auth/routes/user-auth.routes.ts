@@ -17,10 +17,15 @@ import { authenticateUser } from "@modules/user-auth/middleware/user-authenticat
 import { requireUserBff } from "@modules/user-auth/middleware/user-bff.middleware.js";
 import { requireUserRole } from "@modules/user-auth/policy/customer-policy.js";
 import { validateBody } from "@middleware/validate.middleware.js";
-import { UnauthorizedError } from "@shared/errors/app.error.js";
+import { ConflictError, UnauthorizedError } from "@shared/errors/app.error.js";
 import { idempotentCommand } from "@shared/idempotency/idempotent-command.js";
 import { scopePackService } from "@modules/scope/services/scope-pack.service.js";
 import { AgencyRateCardController } from "@modules/rates/controllers/agency-rate-card.controller.js";
+import { captureLeadSchema, type CaptureLeadInput } from "@modules/crm/crm.schemas.js";
+import { consentService } from "@modules/crm/services/consent.service.js";
+import { crmService } from "@modules/crm/services/crm.service.js";
+import { withTransaction } from "@shared/database/transaction.js";
+import { ApiResponse } from "@shared/http/api-response.js";
 import { saveAgencyRateCardSchema } from "@modules/rates/rate-card.schemas.js";
 import { ClientProfileController } from "@modules/profile/controllers/client-profile.controller.js";
 import {
@@ -223,6 +228,29 @@ export const createUserAuthRouter = (): Router => {
         "/signup",
         limiter("signup", signup_ip_max_requests),
         asyncHandler(UserAuthController.signUp),
+    );
+    // M9-T16: Quick Estimate lead capture. The answer is always the same, so it cannot be used to find out whether an
+    // email is already a lead. Refused (412) until legal has set the consent wording.
+    router.get(
+        "/leads/consent",
+        asyncHandler(async (_req, res) => {
+            ApiResponse.ok(res, await consentService.get());
+        }),
+    );
+    router.post(
+        "/leads/quick-estimate",
+        limiter("lead-capture", signup_ip_max_requests),
+        validateBody(captureLeadSchema),
+        asyncHandler(async (req, res) => {
+            const body = req.body as CaptureLeadInput;
+            try {
+                await withTransaction((session) => crmService.captureQuickEstimate(body, session));
+            } catch (error) {
+                // A simultaneous capture of the same email lost the race: the lead exists, which is the goal.
+                if (!(error instanceof ConflictError)) throw error;
+            }
+            ApiResponse.ok(res, null, { statusCode: 202, message: "Thanks. We will be in touch." });
+        }),
     );
     router.post(
         "/verify-email",

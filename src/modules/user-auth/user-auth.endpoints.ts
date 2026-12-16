@@ -22,6 +22,8 @@ import {
     user_roles,
     week_starts,
 } from "@modules/user-auth/constants/user-auth.constants.js";
+import { captureLeadSchema } from "@modules/crm/crm.schemas.js";
+import { consentSchema } from "@modules/crm/services/consent.service.js";
 import {
     agencyRateCardSchema,
     saveAgencyRateCardSchema,
@@ -138,6 +140,24 @@ export const user_endpoints: readonly UserEndpoint[] = [
             description: "Always the same answer, whether or not the email is already registered",
         },
         errors: [400, 401, 429, 503],
+    },
+    {
+        method: "get",
+        path: "/leads/consent",
+        summary: "The consent wording shown on Quick Estimate capture (blank until legal sets it)",
+        access: open,
+        success: { status: 200, description: "The wording and its version", data: consentSchema },
+        errors: [401, 503],
+    },
+    {
+        method: "post",
+        path: "/leads/quick-estimate",
+        summary:
+            "Leave contact details for a Quick Estimate follow-up (same answer whether or not the email is known; refused until consent wording exists)",
+        access: open,
+        body: captureLeadSchema,
+        success: { status: 202, description: "Always the same answer" },
+        errors: [400, 401, 412, 429, 503],
     },
     {
         method: "post",

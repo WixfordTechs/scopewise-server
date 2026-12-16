@@ -338,6 +338,59 @@ describe("Quick Estimate capture and consent (N-ADM-05 C-11)", () => {
     });
 });
 
+describe("public Quick Estimate capture route (M9-T16)", () => {
+    const userBff = { "x-user-bff-key": "test-user-bff-secret-0123456789-abcdefgh" };
+    const post = (body: object) =>
+        request(app).post("/api/v1/auth/leads/quick-estimate").set(userBff).send(body);
+
+    it("creates one lead, answers the same for a known email, and rejects a stale consent version", async () => {
+        const consent = await request(app)
+            .get("/api/v1/auth/leads/consent")
+            .set(userBff)
+            .expect(200);
+        expect(consent.body.data.configured).toBe(true);
+        const version = consent.body.data.version as number;
+
+        const first = await post({
+            name: "Web Visitor",
+            email: "web.visitor@example.com",
+            consentVersion: version,
+            project: "Clinic",
+        });
+        const again = await post({
+            name: "Web Visitor",
+            email: "WEB.visitor@example.com",
+            consentVersion: version,
+        });
+        expect(first.status).toBe(202);
+        expect(again.status).toBe(202);
+        expect(again.body).toEqual(first.body);
+        expect(await CrmLeadModel.countDocuments({ email: "web.visitor@example.com" })).toBe(1);
+        expect(await CrmLeadModel.findOne({ email: "web.visitor@example.com" })).toMatchObject({
+            source: "Quick Estimate",
+            consentVersion: `v${version}`,
+        });
+
+        await post({ name: "Late", email: "late@example.com", consentVersion: version + 5 }).expect(
+            412,
+        );
+        await post({ name: "Bad", email: "not-an-email", consentVersion: version }).expect(400);
+        await post({
+            name: "Extra",
+            email: "x@example.com",
+            consentVersion: version,
+            role: "admin",
+        }).expect(400);
+        await request(app).post("/api/v1/auth/leads/quick-estimate").send({}).expect(401);
+    });
+
+    it("is refused while no consent wording exists", async () => {
+        await ConsentTextModel.deleteMany({});
+        await post({ name: "Early", email: "early@example.com", consentVersion: 1 }).expect(412);
+        expect(await CrmLeadModel.countDocuments({ email: "early@example.com" })).toBe(0);
+    });
+});
+
 describe("consultations (N-ADM-06)", () => {
     const soon = () => new Date(Date.now() + 86_400_000).toISOString();
 

@@ -97,3 +97,4 @@ Seams for M9-T08: `AiEvaluator` (`ai-evaluator.ts`, unconfigured by default), `A
 - One open lead per (kind, email): a repeat create or capture returns the existing lead.
 - Consultations: `GET /staff/consultations`, `POST /consultations` and `PATCH /consultations/{id}/owner` need `crm`; `POST /consultations/{id}/outcome` needs a session and is allowed for the assigned analyst or an admin (anyone else gets 404). No confidence is stored.
 - Consent wording: `GET/PATCH /staff/settings/consent` (admin). Blank until legal sets it; web capture is refused until then.
+- Public capture (web BFF): `GET /api/v1/auth/leads/consent` and `POST /api/v1/auth/leads/quick-estimate` `{ name, email, company?, project?, consentVersion }`. Always `202` with the same body for a new or known email; `412` when no wording is set or `consentVersion` is stale; `429` rate limited.
