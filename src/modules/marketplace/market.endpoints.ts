@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
     bidListSchema,
+    changeListSchema,
+    disputeListSchema,
     changesNoteSchema,
     createProjectSchema,
     deliveryNoteSchema,
@@ -218,6 +220,20 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         summary: "One project, as its client, hired agency or an eligible bidder sees it",
         success: { status: 200, description: "The project", data: projectViewSchema },
         errors: [401, 404, 412, 503],
+    },
+    {
+        method: "get",
+        path: "/market/projects/{id}/changes",
+        summary: "The project's change requests, for its client or hired agency",
+        success: { status: 200, description: "Change requests", data: changeListSchema },
+        errors: [401, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/market/projects/{id}/disputes",
+        summary: "The project's disputes, with any staff question waiting for you",
+        success: { status: 200, description: "Disputes", data: disputeListSchema },
+        errors: [401, 404, 503],
     },
     {
         method: "post",

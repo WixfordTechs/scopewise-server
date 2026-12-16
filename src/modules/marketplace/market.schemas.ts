@@ -101,3 +101,46 @@ export const projectListSchema = z.object({ projects: z.array(projectView) }).st
 export const bidViewSchema = bidView;
 export const bidListSchema = z.object({ bids: z.array(bidView) }).strict();
 export const idResultSchema = z.object({ id: z.string() }).strict();
+
+export const changeListSchema = z
+    .object({
+        changes: z.array(
+            z
+                .object({
+                    id: z.string(),
+                    request: z.string(),
+                    costMinor: z.number().int(),
+                    weeks: z.number(),
+                    status: z.enum(["awaiting", "approved", "rejected"]),
+                    mine: z.boolean(),
+                    createdAt: z.string(),
+                })
+                .strict(),
+        ),
+    })
+    .strict();
+export const disputeListSchema = z
+    .object({
+        disputes: z.array(
+            z
+                .object({
+                    id: z.string(),
+                    milestoneId: z.string(),
+                    title: z.string(),
+                    status: z.enum(["open", "info", "resolved"]),
+                    openedByMe: z.boolean(),
+                    question: z.string().nullable(),
+                    outcome: z
+                        .object({
+                            kind: z.enum(["release", "refund", "split"]),
+                            agencyPercent: z.number(),
+                            reason: z.string(),
+                        })
+                        .strict()
+                        .nullable(),
+                    openedAt: z.string(),
+                })
+                .strict(),
+        ),
+    })
+    .strict();

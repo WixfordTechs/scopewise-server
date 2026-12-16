@@ -14,6 +14,7 @@ import { queueNotice } from "@modules/marketplace/services/marketplace-notice.js
 import { FundModel } from "@modules/money/models/fund.model.js";
 import { moneyService, type MoneyService } from "@modules/money/services/money.service.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
+import { ChangeRequestModel } from "@modules/delivery/models/change-request.model.js";
 import { changeRequestService } from "@modules/delivery/services/change-request.service.js";
 import { DisputeModel } from "@modules/delivery/models/dispute.model.js";
 import { disputeService } from "@modules/delivery/services/dispute.service.js";
@@ -274,6 +275,66 @@ export class DeliveryFlowService {
         session: ClientSession,
     ): Promise<void> {
         await this.hideForeign(() => changeRequestService.decide(userId, id, approve, session));
+    }
+
+    /** The project's change requests, newest first, for either side. `mine` says you raised it. */
+    public async changes(userId: string, projectId: string) {
+        const project = await ProjectModel.findById(oid(projectId)).lean().exec();
+        if (
+            !project ||
+            (project.clientId.toString() !== userId && project.agencyId?.toString() !== userId)
+        ) {
+            throw new NotFoundError("That project does not exist.");
+        }
+        const rows = await ChangeRequestModel.find({ projectId: project._id })
+            .sort({ createdAt: -1 })
+            .limit(50)
+            .lean()
+            .exec();
+        return {
+            changes: rows.map((r) => ({
+                id: r._id.toString(),
+                request: r.request,
+                costMinor: r.costMinor,
+                weeks: r.weeks,
+                status: r.status,
+                mine: r.raisedById.toString() === userId,
+                createdAt: r.createdAt.toISOString(),
+            })),
+        };
+    }
+
+    /** The project's disputes for either side, with the staff question that is waiting for this caller, if any. */
+    public async disputes(userId: string, projectId: string) {
+        const project = await ProjectModel.findById(oid(projectId)).lean().exec();
+        const clientSide = project?.clientId.toString() === userId;
+        if (!project || (!clientSide && project.agencyId?.toString() !== userId)) {
+            throw new NotFoundError("That project does not exist.");
+        }
+        const party: Party = clientSide ? "client" : "agency";
+        const rows = await DisputeModel.find({ projectId: project._id })
+            .sort({ openedAt: -1 })
+            .limit(50)
+            .lean()
+            .exec();
+        return {
+            disputes: rows.map((d) => ({
+                id: d._id.toString(),
+                milestoneId: d.milestoneId.toString(),
+                title: d.title,
+                status: d.status,
+                openedByMe: d.openedBy === party,
+                question: d.ask?.who === party && d.status === "info" ? d.ask.text : null,
+                outcome: d.outcome
+                    ? {
+                          kind: d.outcome.kind,
+                          agencyPercent: d.outcome.agencyPercent,
+                          reason: d.outcome.reason,
+                      }
+                    : null,
+                openedAt: d.openedAt.toISOString(),
+            })),
+        };
     }
 
     public async openDispute(

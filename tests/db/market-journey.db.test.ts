@@ -1,5 +1,5 @@
 import type { Express } from "express";
-import { type Types } from "mongoose";
+import { Types } from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withTransaction } from "@shared/database/transaction.js";
@@ -16,6 +16,7 @@ import { verification_checks } from "@modules/profile/models/client-profile.mode
 import { VerificationApplicationModel } from "@modules/verification/models/verification-application.model.js";
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { BidModel } from "@modules/marketplace/models/bid.model.js";
+import { DisputeModel } from "@modules/delivery/models/dispute.model.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { FundModel } from "@modules/money/models/fund.model.js";
 import { LedgerEntryModel } from "@modules/money/models/ledger-entry.model.js";
@@ -440,6 +441,25 @@ describe("change requests and disputes by the parties (P10 J-09)", () => {
         ).toBe(200);
         expect((await ProjectModel.findById(projectId))?.scopeVersion).toBe(2);
 
+        const listed = await get(client.token, `/market/projects/${projectId}/changes`);
+        expect(listed.status).toBe(200);
+        expect(listed.body.data.changes).toEqual([
+            expect.objectContaining({
+                id: crId,
+                status: "approved",
+                mine: true,
+                costMinor: 500_000,
+            }),
+        ]);
+        const theirs = await get(agency.token, `/market/projects/${projectId}/changes`);
+        expect(theirs.body.data.changes[0]).toMatchObject({ mine: false });
+        expect((await get(stranger.token, `/market/projects/${projectId}/changes`)).status).toBe(
+            404,
+        );
+        expect((await get(stranger.token, `/market/projects/${projectId}/disputes`)).status).toBe(
+            404,
+        );
+
         await withTransaction((s2) =>
             moneyService.recordFunding(
                 { milestoneId: m!.id, partnerRef: `PR-${++seq}`, via: "bKash" },
@@ -466,6 +486,41 @@ describe("change requests and disputes by the parties (P10 J-09)", () => {
                 })
             ).status,
         ).toBe(409);
+        const seen = await get(client.token, `/market/projects/${projectId}/disputes`);
+        expect(seen.body.data.disputes).toEqual([
+            expect.objectContaining({
+                id: opened.body.data.id,
+                status: "open",
+                openedByMe: true,
+                question: null,
+                outcome: null,
+            }),
+        ]);
+        await DisputeModel.updateOne(
+            { _id: opened.body.data.id },
+            {
+                $set: {
+                    status: "info",
+                    ask: {
+                        who: "agency",
+                        text: "Please share the delivery log.",
+                        at: new Date(),
+                        byId: new Types.ObjectId(),
+                    },
+                },
+            },
+        );
+        const asked = await get(agency.token, `/market/projects/${projectId}/disputes`);
+        expect(asked.body.data.disputes[0]).toMatchObject({
+            openedByMe: false,
+            question: "Please share the delivery log.",
+        });
+        const notAsked = await get(client.token, `/market/projects/${projectId}/disputes`);
+        expect(notAsked.body.data.disputes[0].question).toBeNull();
+        await DisputeModel.updateOne(
+            { _id: opened.body.data.id },
+            { $set: { status: "open", ask: null } },
+        );
         expect(
             (
                 await post(stranger.token, `/market/disputes/${opened.body.data.id}/answer`, {

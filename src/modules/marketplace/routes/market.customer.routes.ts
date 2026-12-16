@@ -251,6 +251,20 @@ export const registerMarketRoutes = (router: Router): void => {
             ApiResponse.ok(res, await marketFlowService.project(me(req), id(req))),
         ),
     );
+    router.get(
+        "/market/projects/:id/changes",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await deliveryFlowService.changes(me(req), id(req))),
+        ),
+    );
+    router.get(
+        "/market/projects/:id/disputes",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await deliveryFlowService.disputes(me(req), id(req))),
+        ),
+    );
     router.post(
         "/market/projects/:id/change-requests",
         ...base,
