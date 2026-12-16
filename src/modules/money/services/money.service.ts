@@ -9,6 +9,7 @@ import {
     eligibilityService,
     type EligibilityService,
 } from "@modules/verification/services/eligibility.service.js";
+import { startNextMilestone } from "@modules/delivery/services/project-progress.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { FlagModel } from "@modules/marketplace/models/flag.model.js";
@@ -351,6 +352,14 @@ export class MoneyService {
                 { $set: { state: "approved" } },
                 { session },
             ).exec();
+        }
+        if (
+            plan.how === "client" ||
+            plan.how === "auto" ||
+            (plan.how === "dispute" && refundMinor === 0)
+        ) {
+            // The milestone ended approved, so the project moves on (P10 J-06).
+            await startNextMilestone(fund.projectId, session);
         }
         await this.audit.record(
             {

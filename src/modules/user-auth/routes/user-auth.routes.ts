@@ -22,6 +22,7 @@ import { idempotentCommand } from "@shared/idempotency/idempotent-command.js";
 import { scopePackService } from "@modules/scope/services/scope-pack.service.js";
 import { AgencyRateCardController } from "@modules/rates/controllers/agency-rate-card.controller.js";
 import { captureLeadSchema, type CaptureLeadInput } from "@modules/crm/crm.schemas.js";
+import { registerMarketRoutes } from "@modules/marketplace/routes/market.customer.routes.js";
 import { legalPageParamSchema, legalService } from "@modules/settings/legal.service.js";
 import { consentService } from "@modules/crm/services/consent.service.js";
 import { crmService } from "@modules/crm/services/crm.service.js";
@@ -490,6 +491,9 @@ export const createUserAuthRouter = (): Router => {
 
     router.post("/logout", authenticateUser(), asyncHandler(UserAuthController.logout));
     router.post("/logout-all", authenticateUser(), asyncHandler(UserAuthController.logoutAll));
+
+    // P10: the customer marketplace journey (projects, bids, hiring, milestones).
+    registerMarketRoutes(router);
 
     return router;
 };

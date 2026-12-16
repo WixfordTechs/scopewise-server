@@ -94,10 +94,11 @@ const makeUser = async (
  * The role each endpoint needs. Vetting writes belong to agencies (X-AUTH-03), so the path rule has to
  * name them too; the read model `/profile/verification` answers for both kinds.
  */
-const roleFor = (path: string): "client" | "agency" =>
-    path.includes("/profile/agency") || path.includes("/profile/verification/")
+const roleFor = (e: UserEndpoint): "client" | "agency" =>
+    e.role ??
+    (e.path.includes("/profile/agency") || e.path.includes("/profile/verification/")
         ? "agency"
-        : "client";
+        : "client");
 
 describe("endpoint inventory", () => {
     it("lists exactly the routes the server mounts", () => {
@@ -175,7 +176,7 @@ describe("protected customer endpoints", () => {
 
     it("accepts a live customer session on every protected endpoint", async () => {
         for (const endpoint of protectedEndpoints) {
-            const user = await makeUser("active", roleFor(endpoint.path));
+            const user = await makeUser("active", roleFor(endpoint));
             const live = await userSessionService.create(user, true);
             const res = await send(endpoint, { ...bff(), authorization: `Bearer ${live.token}` });
             expect([label(endpoint), [401, 403].includes(res.status)]).toEqual([

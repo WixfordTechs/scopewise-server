@@ -1,0 +1,364 @@
+import { Types, type ClientSession } from "mongoose";
+import { auditService, type AuditService } from "@shared/audit/audit.service.js";
+import {
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    PreconditionFailedError,
+    ValidationError,
+} from "@shared/errors/app.error.js";
+import { BidModel } from "@modules/marketplace/models/bid.model.js";
+import { ProjectModel } from "@modules/marketplace/models/project.model.js";
+import { assertNoContact } from "@modules/marketplace/services/market-flow.service.js";
+import { queueNotice } from "@modules/marketplace/services/marketplace-notice.js";
+import { FundModel } from "@modules/money/models/fund.model.js";
+import { moneyService, type MoneyService } from "@modules/money/services/money.service.js";
+import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
+import { changeRequestService } from "@modules/delivery/services/change-request.service.js";
+import { DisputeModel } from "@modules/delivery/models/dispute.model.js";
+import { disputeService } from "@modules/delivery/services/dispute.service.js";
+import { reviewModerationService } from "@modules/delivery/services/review-moderation.service.js";
+import type { Party } from "@modules/delivery/delivery.constants.js";
+
+const oid = (value: string, what = "That record"): Types.ObjectId => {
+    if (!Types.ObjectId.isValid(value)) throw new NotFoundError(`${what} does not exist.`);
+    return new Types.ObjectId(value);
+};
+
+/**
+ * The hired agency and the client moving a project through plan, delivery and review (P10 J-06…J-09). Each command
+ * names the caller's side; anyone else gets a 404 (J-12). Money is never moved here except by the existing release.
+ */
+export class DeliveryFlowService {
+    constructor(
+        private readonly audit: AuditService = auditService,
+        private readonly money: MoneyService = moneyService,
+    ) {}
+
+    // ---- plan -------------------------------------------------------------------------------------------------
+
+    /** J-06: the hired agency proposes 1–10 milestones that add up to the won bid. It can be redone until accepted. */
+    public async proposePlan(
+        agencyId: string,
+        projectId: string,
+        plan: { scope: string; amountMinor: number }[],
+        session: ClientSession,
+    ): Promise<void> {
+        const project = await ProjectModel.findOne({ _id: oid(projectId), agencyId: oid(agencyId) })
+            .session(session)
+            .exec();
+        if (!project) throw new NotFoundError("That project does not exist.");
+        if (project.planStatus === "accepted") {
+            throw new ConflictError("The plan is accepted. Changes go through a change request.");
+        }
+        assertNoContact({ scope: plan.map((m) => m.scope) });
+        const won = await BidModel.findOne({ projectId: project._id, status: "won" })
+            .session(session)
+            .exec();
+        if (!won) throw new ConflictError("There is no winning bid for this project.");
+        const total = plan.reduce((sum, m) => sum + m.amountMinor, 0);
+        if (total !== won.amountMinor) {
+            throw new ValidationError(
+                [
+                    {
+                        field: "milestones",
+                        message: `The milestone amounts add up to ${total}, but the agreed bid is ${won.amountMinor}.`,
+                    },
+                ],
+                "The plan does not match the agreed bid.",
+            );
+        }
+        await MilestoneModel.deleteMany(
+            { projectId: project._id, state: "planned" },
+            { session },
+        ).exec();
+        await MilestoneModel.insertMany(
+            plan.map((m, index) => ({
+                projectId: project._id,
+                number: index + 1,
+                scope: m.scope,
+                amountMinor: m.amountMinor,
+                state: "planned",
+            })),
+            { session },
+        );
+        await ProjectModel.updateOne(
+            { _id: project._id },
+            { $set: { planStatus: "proposed" } },
+            { session },
+        ).exec();
+        await queueNotice(
+            {
+                userId: project.clientId.toString(),
+                kind: "market.plan_proposed",
+                title: "A milestone plan is waiting for you",
+                subtitle: "Review it and accept it to start the work.",
+                key: `project:${project._id.toString()}:plan:${Date.now()}`,
+            },
+            session,
+        );
+    }
+
+    /** The client accepts the plan once; milestone 1 starts. */
+    public async acceptPlan(
+        clientId: string,
+        projectId: string,
+        session: ClientSession,
+    ): Promise<void> {
+        const project = await ProjectModel.findOne({ _id: oid(projectId), clientId: oid(clientId) })
+            .session(session)
+            .exec();
+        if (!project?.agencyId) throw new NotFoundError("That project does not exist.");
+        const res = await ProjectModel.updateOne(
+            { _id: project._id, planStatus: "proposed" },
+            { $set: { planStatus: "accepted" } },
+            { session },
+        ).exec();
+        if (res.matchedCount === 0) throw new ConflictError("There is no proposed plan to accept.");
+        await MilestoneModel.updateOne(
+            { projectId: project._id, number: 1, state: "planned" },
+            { $set: { state: "in_progress" } },
+            { session },
+        ).exec();
+        const milestones = await MilestoneModel.find({ projectId: project._id })
+            .session(session)
+            .lean()
+            .exec();
+        await this.audit.record(
+            {
+                event: "market.plan_accepted",
+                actorId: clientId,
+                targetType: "project",
+                targetId: project._id,
+                metadata: {
+                    milestones: milestones.length,
+                    totalMinor: milestones.reduce((s, m) => s + m.amountMinor, 0),
+                },
+            },
+            { session },
+        );
+        await queueNotice(
+            {
+                userId: project.agencyId.toString(),
+                kind: "market.plan_accepted",
+                title: "Your milestone plan was accepted",
+                subtitle: "The first milestone is ready to start once it is funded.",
+                key: `project:${project._id.toString()}:plan-accepted`,
+            },
+            session,
+        );
+    }
+
+    // ---- delivery ---------------------------------------------------------------------------------------------
+
+    /** J-08: submit needs a funded milestone; with no payment partner nothing can be funded, so this waits (412). */
+    public async submit(
+        agencyId: string,
+        milestoneId: string,
+        note: string,
+        session: ClientSession,
+    ): Promise<void> {
+        const { milestone, project } = await this.milestoneOf(
+            milestoneId,
+            "agency",
+            agencyId,
+            session,
+        );
+        if (milestone.disputed) throw new ConflictError("This milestone is frozen by a dispute.");
+        if (milestone.fundId === null) {
+            throw new PreconditionFailedError(
+                "This milestone is waiting for the client's payment to be held by the payment partner.",
+            );
+        }
+        assertNoContact({ note });
+        const res = await MilestoneModel.updateOne(
+            {
+                _id: milestone._id,
+                state: { $in: ["in_progress", "changes_requested"] },
+                disputed: false,
+            },
+            {
+                $set: {
+                    state: "submitted",
+                    submittedAt: new Date(),
+                    deliveryNote: note,
+                    changesNote: null,
+                },
+            },
+            { session },
+        ).exec();
+        if (res.matchedCount === 0)
+            throw new ConflictError("Only the current milestone can be submitted.");
+        await queueNotice(
+            {
+                userId: project.clientId.toString(),
+                kind: "market.milestone_submitted",
+                title: "A milestone was submitted for your review",
+                subtitle:
+                    "Approve it or ask for changes. It is released automatically after 14 days.",
+                key: `milestone:${milestone._id.toString()}:submitted:${Date.now()}`,
+            },
+            session,
+        );
+    }
+
+    /** The client approves: the existing P8 release moves the money, then the next milestone starts. */
+    public async approve(
+        clientId: string,
+        milestoneId: string,
+        session: ClientSession,
+    ): Promise<void> {
+        const { milestone, project } = await this.milestoneOf(
+            milestoneId,
+            "client",
+            clientId,
+            session,
+        );
+        const fund = await FundModel.findOne({ milestoneId: milestone._id })
+            .session(session)
+            .exec();
+        if (!fund)
+            throw new PreconditionFailedError("This milestone has no held payment to release.");
+        await this.money.releaseByClient(clientId, fund._id.toString(), session);
+    }
+
+    public async requestChanges(
+        clientId: string,
+        milestoneId: string,
+        note: string,
+        session: ClientSession,
+    ): Promise<void> {
+        const { milestone, project } = await this.milestoneOf(
+            milestoneId,
+            "client",
+            clientId,
+            session,
+        );
+        assertNoContact({ note });
+        const res = await MilestoneModel.updateOne(
+            { _id: milestone._id, state: "submitted", disputed: false },
+            { $set: { state: "changes_requested", changesNote: note } },
+            { session },
+        ).exec();
+        if (res.matchedCount === 0)
+            throw new ConflictError("Only a submitted milestone can be sent back.");
+        await queueNotice(
+            {
+                userId: project.agencyId?.toString() ?? "",
+                kind: "market.changes_requested",
+                title: "The client asked for changes",
+                subtitle: "Open the milestone to see what needs to change.",
+                key: `milestone:${milestone._id.toString()}:changes:${Date.now()}`,
+            },
+            session,
+        );
+    }
+
+    // ---- J-09: the existing services behind customer routes -------------------------------------------------
+
+    public async raiseChange(
+        userId: string,
+        projectId: string,
+        input: { request: string; costMinor: number; weeks: number; mvp?: string },
+        session: ClientSession,
+    ): Promise<string> {
+        const by = await this.partyOf(userId, projectId, session);
+        assertNoContact({ request: input.request, mvp: input.mvp });
+        return changeRequestService.raise({ projectId, by, byId: userId, ...input }, session);
+    }
+
+    public async decideChange(
+        userId: string,
+        id: string,
+        approve: boolean,
+        session: ClientSession,
+    ): Promise<void> {
+        await this.hideForeign(() => changeRequestService.decide(userId, id, approve, session));
+    }
+
+    public async openDispute(
+        userId: string,
+        milestoneId: string,
+        input: { title: string; statement: string },
+        session: ClientSession,
+    ): Promise<string> {
+        const milestone = await MilestoneModel.findById(oid(milestoneId)).session(session).exec();
+        if (!milestone) throw new NotFoundError("That milestone does not exist.");
+        const by = await this.partyOf(userId, milestone.projectId.toString(), session);
+        return disputeService.open({ milestoneId, by, byId: userId, ...input }, session);
+    }
+
+    public async answerDispute(
+        userId: string,
+        id: string,
+        text: string,
+        session: ClientSession,
+    ): Promise<void> {
+        // A stranger learns nothing about the dispute's state: check membership before the state is looked at.
+        const dispute = await DisputeModel.findById(oid(id, "That dispute"))
+            .session(session)
+            .lean()
+            .exec();
+        if (!dispute) throw new NotFoundError("That dispute does not exist.");
+        await this.partyOf(userId, dispute.projectId.toString(), session);
+        await this.hideForeign(() => disputeService.answer(userId, id, text, session));
+    }
+
+    public async review(
+        clientId: string,
+        projectId: string,
+        input: { stars: number; text: string },
+        session: ClientSession,
+    ): Promise<string> {
+        assertNoContact({ text: input.text });
+        return this.hideForeign(() =>
+            reviewModerationService.submit({ projectId, clientId, ...input }, session),
+        );
+    }
+
+    // ---- helpers -----------------------------------------------------------------------------------------
+
+    private async partyOf(
+        userId: string,
+        projectId: string,
+        session: ClientSession,
+    ): Promise<Party> {
+        const project = await ProjectModel.findById(oid(projectId)).session(session).lean().exec();
+        if (project?.clientId.toString() === userId) return "client";
+        if (project?.agencyId?.toString() === userId) return "agency";
+        throw new NotFoundError("That project does not exist.");
+    }
+
+    /** A Forbidden from a lower service means "not your record": answer 404 so nothing is confirmed (J-12). */
+    private async hideForeign<T>(work: () => Promise<T>): Promise<T> {
+        try {
+            return await work();
+        } catch (error) {
+            if (error instanceof ForbiddenError) {
+                throw new NotFoundError("That record does not exist.");
+            }
+            throw error;
+        }
+    }
+
+    private async milestoneOf(
+        milestoneId: string,
+        side: "client" | "agency",
+        userId: string,
+        session: ClientSession,
+    ) {
+        const milestone = await MilestoneModel.findById(oid(milestoneId, "That milestone"))
+            .session(session)
+            .exec();
+        const project = milestone
+            ? await ProjectModel.findById(milestone.projectId).session(session).exec()
+            : null;
+        const owner = side === "client" ? project?.clientId : project?.agencyId;
+        if (!milestone || !project || owner?.toString() !== userId) {
+            throw new NotFoundError("That milestone does not exist.");
+        }
+        return { milestone, project };
+    }
+}
+
+export const deliveryFlowService = new DeliveryFlowService();

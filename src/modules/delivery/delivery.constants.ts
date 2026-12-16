@@ -1,5 +1,7 @@
 /** Delivery operations vocabulary (P7, proposal D-01…D-13, approved 2026-12-16 as N-DEL-02). */
 export const milestone_states = [
+    /** In an agreed plan but not started: the previous milestone is not approved yet (P10 J-06). */
+    "planned",
     "in_progress",
     "submitted",
     "approved",

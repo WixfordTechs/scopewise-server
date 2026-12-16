@@ -19,6 +19,8 @@ export interface MilestoneDoc {
     disputed: boolean;
     result: (typeof milestone_results)[number] | null;
     submittedAt: Date | null;
+    deliveryNote: string | null;
+    changesNote: string | null;
     fundId: string | null;
     via: string | null;
     fundedAt: Date | null;
@@ -35,6 +37,8 @@ const schema = new Schema<MilestoneDoc>(
         disputed: { type: Boolean, default: false },
         result: { type: String, enum: [...milestone_results, null], default: null },
         submittedAt: { type: Date, default: null },
+        deliveryNote: { type: String, default: null, maxlength: 500 },
+        changesNote: { type: String, default: null, maxlength: 500 },
         fundId: { type: String, default: null },
         via: { type: String, default: null },
         fundedAt: { type: Date, default: null },

@@ -1,6 +1,8 @@
 import { Schema, model, type Types } from "mongoose";
 import {
+    plan_statuses,
     project_statuses,
+    type PlanStatus,
     type ProjectStatus,
 } from "@modules/marketplace/marketplace.constants.js";
 
@@ -17,6 +19,8 @@ export interface ProjectDoc {
     scope: string[];
     /** The agency that was hired (set by the bid flow); null while no one is. */
     agencyId: Types.ObjectId | null;
+    planStatus: PlanStatus;
+    hiredAt: Date | null;
     /** Bumped when a change request is approved (D-01). */
     scopeVersion: number;
     postedAt: Date;
@@ -33,6 +37,8 @@ const schema = new Schema<ProjectDoc>(
         moderationReason: { type: String, default: null, maxlength: 500 },
         scope: { type: [String], default: [] },
         agencyId: { type: Schema.Types.ObjectId, default: null },
+        planStatus: { type: String, enum: plan_statuses, default: "none" },
+        hiredAt: { type: Date, default: null },
         scopeVersion: { type: Number, default: 1, min: 1 },
         postedAt: { type: Date, default: () => new Date() },
     },

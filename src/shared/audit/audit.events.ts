@@ -58,6 +58,10 @@ export const audit_event_metadata = {
     "settings.consent_updated": ["version", "fromVersion"],
     "settings.legal_draft_saved": ["page", "revision"],
     "settings.legal_published": ["page", "version"],
+    // P10: customer commands that commit a relationship or money state.
+    "market.project_published": ["budgetMinor"],
+    "market.bid_hired": ["amountMinor", "weeks"],
+    "market.plan_accepted": ["milestones", "totalMinor"],
     "crm.lead_created": ["kind", "source"],
     "crm.lead_matched": ["kind", "source"],
     "crm.stage_changed": ["from", "to"],

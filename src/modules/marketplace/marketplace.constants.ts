@@ -7,6 +7,10 @@
 export const project_statuses = ["draft", "published", "held", "removed", "closed"] as const;
 export type ProjectStatus = (typeof project_statuses)[number];
 
+/** P10 J-06: the milestone plan the hired agency proposes and the client accepts once. */
+export const plan_statuses = ["none", "proposed", "accepted"] as const;
+export type PlanStatus = (typeof plan_statuses)[number];
+
 export const bid_statuses = [
     "submitted",
     "shortlisted",

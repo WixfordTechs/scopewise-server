@@ -41,6 +41,7 @@ const notificationFeedSchema = z
     })
     .strict();
 import { captureLeadSchema } from "@modules/crm/crm.schemas.js";
+import { market_endpoints } from "@modules/marketplace/market.endpoints.js";
 import { legalPublicSchema } from "@modules/settings/legal.service.js";
 import { consentSchema } from "@modules/crm/services/consent.service.js";
 import {
@@ -86,6 +87,8 @@ import {
 export type UserEndpointAccess = { readonly kind: "public" } | { readonly kind: "session" };
 
 export interface UserEndpoint {
+    /** The one customer role that may call this endpoint, when it is scoped to one (P10). */
+    readonly role?: "client" | "agency";
     readonly method: "get" | "post" | "patch" | "delete";
     /** Relative to `/api/v1/auth`, OpenAPI style (`{param}`). */
     readonly path: string;
@@ -147,7 +150,7 @@ const profileView = z.object({
 const open: UserEndpointAccess = { kind: "public" };
 const session: UserEndpointAccess = { kind: "session" };
 
-export const user_endpoints: readonly UserEndpoint[] = [
+const core_user_endpoints: readonly UserEndpoint[] = [
     {
         method: "post",
         path: "/signup",
@@ -800,4 +803,19 @@ export const user_endpoints: readonly UserEndpoint[] = [
         },
         errors: [400, 401, 403, 404, 409, 412, 503],
     },
+];
+
+/** The auth and profile endpoints plus the marketplace journey (P10), all under `/api/v1/auth`. */
+export const user_endpoints: readonly UserEndpoint[] = [
+    ...core_user_endpoints,
+    ...market_endpoints.map((e): UserEndpoint => ({
+        method: e.method,
+        path: e.path,
+        summary: e.summary,
+        access: { kind: "session" },
+        ...(e.role && { role: e.role }),
+        ...(e.body && { body: e.body }),
+        success: e.success,
+        errors: e.errors,
+    })),
 ];
