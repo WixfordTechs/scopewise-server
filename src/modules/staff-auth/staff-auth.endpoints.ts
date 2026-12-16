@@ -37,6 +37,14 @@ import {
 } from "@modules/crm/crm.schemas.js";
 import { agencyProfileSchema } from "@modules/profile/profile.schemas.js";
 import {
+    askSchema,
+    changeRequestsSnapshotSchema,
+    decideSchema,
+    disputesSnapshotSchema,
+    noteSchema as changeNoteSchema,
+    reviewHideSchema,
+} from "@modules/delivery/delivery.schemas.js";
+import {
     campaignReasonSchema,
     emptyBodySchema,
     hideBidSchema,
@@ -194,7 +202,9 @@ interface StaffEndpointBase {
         | "CRM"
         | "Consultations"
         | "Marketplace moderation"
-        | "Sponsorship";
+        | "Sponsorship"
+        | "Change requests"
+        | "Disputes";
     readonly summary: string;
     readonly access: EndpointAccess;
     readonly body?: z.ZodType;
@@ -1740,6 +1750,148 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         audit: { kind: "events", events: ["sponsorship.stopped"] },
         body: campaignReasonSchema,
         success: { status: 200, description: "The campaigns", data: sponsorshipSnapshotSchema },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "get",
+        path: "/change-requests",
+        tag: "Change requests",
+        summary: "Change requests with staff notes",
+        access: need("moderate"),
+        success: {
+            status: 200,
+            description: "The change requests",
+            data: changeRequestsSnapshotSchema,
+        },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "post",
+        path: "/change-requests/{id}/notes",
+        tag: "Change requests",
+        summary: "Add an internal note",
+        access: need("moderate"),
+        idempotency: { kind: "required", domainGuard: "Notes append." },
+        audit: { kind: "events", events: ["delivery.change_note_added"] },
+        body: noteSchema,
+        success: {
+            status: 200,
+            description: "The change requests",
+            data: changeRequestsSnapshotSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/change-requests/{id}/nudge",
+        tag: "Change requests",
+        summary: "Nudge the waiting party (once per 24 hours)",
+        access: need("moderate"),
+        idempotency: { kind: "required", domainGuard: "One nudge per day." },
+        audit: { kind: "events", events: ["delivery.change_nudged"] },
+        body: emptyBodySchema,
+        success: {
+            status: 200,
+            description: "The change requests",
+            data: changeRequestsSnapshotSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "get",
+        path: "/disputes",
+        tag: "Disputes",
+        summary: "Disputes",
+        access: need("moderate"),
+        success: { status: 200, description: "The disputes", data: disputesSnapshotSchema },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "post",
+        path: "/disputes/{id}/ask",
+        tag: "Disputes",
+        summary: "Ask one party a question",
+        access: need("moderate"),
+        idempotency: { kind: "required", domainGuard: "One question at a time." },
+        audit: { kind: "events", events: ["dispute.asked"] },
+        body: askSchema,
+        success: { status: 200, description: "The disputes", data: disputesSnapshotSchema },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/disputes/{id}/decide",
+        tag: "Disputes",
+        summary: "Decide release, refund or split (moves no money)",
+        access: need("moderate"),
+        idempotency: { kind: "required", domainGuard: "Decided once." },
+        audit: { kind: "events", events: ["dispute.decided"] },
+        body: decideSchema,
+        success: { status: 200, description: "The disputes", data: disputesSnapshotSchema },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/marketplace/reviews/{id}/publish",
+        tag: "Marketplace moderation",
+        summary: "Publish a pending review",
+        access: need("moderate"),
+        idempotency: { kind: "required", domainGuard: "Only pending." },
+        audit: { kind: "events", events: ["marketplace.review_published"] },
+        body: emptyBodySchema,
+        success: {
+            status: 200,
+            description: "The moderation snapshot",
+            data: moderationSnapshotSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/marketplace/reviews/{id}/hide",
+        tag: "Marketplace moderation",
+        summary: "Hide a review with a reason (reversible)",
+        access: need("moderate"),
+        idempotency: { kind: "required", domainGuard: "Only pending or published." },
+        audit: { kind: "events", events: ["marketplace.review_hidden"] },
+        body: reviewHideSchema,
+        success: {
+            status: 200,
+            description: "The moderation snapshot",
+            data: moderationSnapshotSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/marketplace/reviews/{id}/restore",
+        tag: "Marketplace moderation",
+        summary: "Restore a hidden review",
+        access: need("moderate"),
+        idempotency: { kind: "required", domainGuard: "Only hidden." },
+        audit: { kind: "events", events: ["marketplace.review_restored"] },
+        body: emptyBodySchema,
+        success: {
+            status: 200,
+            description: "The moderation snapshot",
+            data: moderationSnapshotSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/marketplace/reviews/{id}/remove",
+        tag: "Marketplace moderation",
+        summary: "Remove a hidden review (final)",
+        access: need("moderate"),
+        idempotency: { kind: "required", domainGuard: "Final." },
+        audit: { kind: "events", events: ["marketplace.review_removed"] },
+        body: emptyBodySchema,
+        success: {
+            status: 200,
+            description: "The moderation snapshot",
+            data: moderationSnapshotSchema,
+        },
         errors: [400, 401, 403, 404, 409, 503],
     },
     {

@@ -5135,6 +5135,14 @@
                               "sponsorship.approved",
                               "sponsorship.rejected",
                               "sponsorship.stopped",
+                              "delivery.change_note_added",
+                              "delivery.change_nudged",
+                              "dispute.asked",
+                              "dispute.decided",
+                              "marketplace.review_published",
+                              "marketplace.review_hidden",
+                              "marketplace.review_restored",
+                              "marketplace.review_removed",
                               "consultation.reassigned",
                               "consultation.outcome_logged",
                               "library.mapped",
@@ -21085,6 +21093,52 @@
                             "additionalProperties": false
                           }
                         },
+                        "reviews": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "stars": {
+                                "type": "integer"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "published",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "agency",
+                              "client",
+                              "stars",
+                              "text",
+                              "at",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "truncated": {
                           "type": "boolean"
                         }
@@ -21094,6 +21148,7 @@
                         "projects",
                         "bids",
                         "ndas",
+                        "reviews",
                         "truncated"
                       ],
                       "additionalProperties": false
@@ -21491,6 +21546,52 @@
                             "additionalProperties": false
                           }
                         },
+                        "reviews": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "stars": {
+                                "type": "integer"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "published",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "agency",
+                              "client",
+                              "stars",
+                              "text",
+                              "at",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "truncated": {
                           "type": "boolean"
                         }
@@ -21500,6 +21601,7 @@
                         "projects",
                         "bids",
                         "ndas",
+                        "reviews",
                         "truncated"
                       ],
                       "additionalProperties": false
@@ -21919,6 +22021,52 @@
                             "additionalProperties": false
                           }
                         },
+                        "reviews": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "stars": {
+                                "type": "integer"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "published",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "agency",
+                              "client",
+                              "stars",
+                              "text",
+                              "at",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "truncated": {
                           "type": "boolean"
                         }
@@ -21928,6 +22076,7 @@
                         "projects",
                         "bids",
                         "ndas",
+                        "reviews",
                         "truncated"
                       ],
                       "additionalProperties": false
@@ -22338,6 +22487,52 @@
                             "additionalProperties": false
                           }
                         },
+                        "reviews": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "stars": {
+                                "type": "integer"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "published",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "agency",
+                              "client",
+                              "stars",
+                              "text",
+                              "at",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "truncated": {
                           "type": "boolean"
                         }
@@ -22347,6 +22542,7 @@
                         "projects",
                         "bids",
                         "ndas",
+                        "reviews",
                         "truncated"
                       ],
                       "additionalProperties": false
@@ -22766,6 +22962,52 @@
                             "additionalProperties": false
                           }
                         },
+                        "reviews": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "stars": {
+                                "type": "integer"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "published",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "agency",
+                              "client",
+                              "stars",
+                              "text",
+                              "at",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "truncated": {
                           "type": "boolean"
                         }
@@ -22775,6 +23017,7 @@
                         "projects",
                         "bids",
                         "ndas",
+                        "reviews",
                         "truncated"
                       ],
                       "additionalProperties": false
@@ -23199,6 +23442,52 @@
                             "additionalProperties": false
                           }
                         },
+                        "reviews": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "stars": {
+                                "type": "integer"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "published",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "agency",
+                              "client",
+                              "stars",
+                              "text",
+                              "at",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "truncated": {
                           "type": "boolean"
                         }
@@ -23208,6 +23497,7 @@
                         "projects",
                         "bids",
                         "ndas",
+                        "reviews",
                         "truncated"
                       ],
                       "additionalProperties": false
@@ -23618,6 +23908,52 @@
                             "additionalProperties": false
                           }
                         },
+                        "reviews": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "stars": {
+                                "type": "integer"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "published",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "agency",
+                              "client",
+                              "stars",
+                              "text",
+                              "at",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "truncated": {
                           "type": "boolean"
                         }
@@ -23627,6 +23963,7 @@
                         "projects",
                         "bids",
                         "ndas",
+                        "reviews",
                         "truncated"
                       ],
                       "additionalProperties": false
@@ -24037,6 +24374,52 @@
                             "additionalProperties": false
                           }
                         },
+                        "reviews": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "stars": {
+                                "type": "integer"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "published",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "agency",
+                              "client",
+                              "stars",
+                              "text",
+                              "at",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "truncated": {
                           "type": "boolean"
                         }
@@ -24046,6 +24429,7 @@
                         "projects",
                         "bids",
                         "ndas",
+                        "reviews",
                         "truncated"
                       ],
                       "additionalProperties": false
@@ -24846,6 +25230,3602 @@
                       },
                       "required": [
                         "campaigns"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/change-requests": {
+      "get": {
+        "tags": [
+          "Change requests"
+        ],
+        "summary": "Change requests with staff notes",
+        "description": "Requires the `moderate` permission (roles: admin, support). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The change requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "requests": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "projectId": {
+                                "type": "string"
+                              },
+                              "project": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "scopeVersion": {
+                                "type": "integer"
+                              },
+                              "request": {
+                                "type": "string"
+                              },
+                              "raisedBy": {
+                                "type": "string",
+                                "enum": [
+                                  "client",
+                                  "agency"
+                                ]
+                              },
+                              "costMinor": {
+                                "type": "integer"
+                              },
+                              "weeks": {
+                                "type": "number"
+                              },
+                              "mvp": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "awaiting",
+                                  "approved",
+                                  "rejected"
+                                ]
+                              },
+                              "raisedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "decidedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "projectValueMinor": {
+                                "type": "integer"
+                              },
+                              "notes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "text": {
+                                      "type": "string"
+                                    },
+                                    "by": {
+                                      "type": "string"
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "required": [
+                                    "text",
+                                    "by",
+                                    "at"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "projectId",
+                              "project",
+                              "client",
+                              "agency",
+                              "scopeVersion",
+                              "request",
+                              "raisedBy",
+                              "costMinor",
+                              "weeks",
+                              "mvp",
+                              "status",
+                              "raisedAt",
+                              "decidedAt",
+                              "projectValueMinor",
+                              "notes"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "requests"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/change-requests/{id}/notes": {
+      "post": {
+        "tags": [
+          "Change requests"
+        ],
+        "summary": "Add an internal note",
+        "description": "Requires the `moderate` permission (roles: admin, support). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 5000
+                  }
+                },
+                "required": [
+                  "note"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The change requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "requests": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "projectId": {
+                                "type": "string"
+                              },
+                              "project": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "scopeVersion": {
+                                "type": "integer"
+                              },
+                              "request": {
+                                "type": "string"
+                              },
+                              "raisedBy": {
+                                "type": "string",
+                                "enum": [
+                                  "client",
+                                  "agency"
+                                ]
+                              },
+                              "costMinor": {
+                                "type": "integer"
+                              },
+                              "weeks": {
+                                "type": "number"
+                              },
+                              "mvp": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "awaiting",
+                                  "approved",
+                                  "rejected"
+                                ]
+                              },
+                              "raisedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "decidedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "projectValueMinor": {
+                                "type": "integer"
+                              },
+                              "notes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "text": {
+                                      "type": "string"
+                                    },
+                                    "by": {
+                                      "type": "string"
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "required": [
+                                    "text",
+                                    "by",
+                                    "at"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "projectId",
+                              "project",
+                              "client",
+                              "agency",
+                              "scopeVersion",
+                              "request",
+                              "raisedBy",
+                              "costMinor",
+                              "weeks",
+                              "mvp",
+                              "status",
+                              "raisedAt",
+                              "decidedAt",
+                              "projectValueMinor",
+                              "notes"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "requests"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/change-requests/{id}/nudge": {
+      "post": {
+        "tags": [
+          "Change requests"
+        ],
+        "summary": "Nudge the waiting party (once per 24 hours)",
+        "description": "Requires the `moderate` permission (roles: admin, support). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The change requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "requests": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "projectId": {
+                                "type": "string"
+                              },
+                              "project": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "scopeVersion": {
+                                "type": "integer"
+                              },
+                              "request": {
+                                "type": "string"
+                              },
+                              "raisedBy": {
+                                "type": "string",
+                                "enum": [
+                                  "client",
+                                  "agency"
+                                ]
+                              },
+                              "costMinor": {
+                                "type": "integer"
+                              },
+                              "weeks": {
+                                "type": "number"
+                              },
+                              "mvp": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "awaiting",
+                                  "approved",
+                                  "rejected"
+                                ]
+                              },
+                              "raisedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "decidedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "projectValueMinor": {
+                                "type": "integer"
+                              },
+                              "notes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "text": {
+                                      "type": "string"
+                                    },
+                                    "by": {
+                                      "type": "string"
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "required": [
+                                    "text",
+                                    "by",
+                                    "at"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "projectId",
+                              "project",
+                              "client",
+                              "agency",
+                              "scopeVersion",
+                              "request",
+                              "raisedBy",
+                              "costMinor",
+                              "weeks",
+                              "mvp",
+                              "status",
+                              "raisedAt",
+                              "decidedAt",
+                              "projectValueMinor",
+                              "notes"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "requests"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/disputes": {
+      "get": {
+        "tags": [
+          "Disputes"
+        ],
+        "summary": "Disputes",
+        "description": "Requires the `moderate` permission (roles: admin, support). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The disputes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "disputes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "fundId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "project": {
+                                "type": "string"
+                              },
+                              "milestone": {
+                                "type": "integer"
+                              },
+                              "scope": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "amountMinor": {
+                                "type": "integer"
+                              },
+                              "via": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "fundedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "submittedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "openedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "openedBy": {
+                                "type": "string",
+                                "enum": [
+                                  "client",
+                                  "agency"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "open",
+                                  "info",
+                                  "resolved"
+                                ]
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "clientStatement": {
+                                "type": "string"
+                              },
+                              "agencyStatement": {
+                                "type": "string"
+                              },
+                              "lockedScope": {
+                                "type": "string"
+                              },
+                              "evidence": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "party": {
+                                      "type": "string",
+                                      "enum": [
+                                        "client",
+                                        "agency"
+                                      ]
+                                    },
+                                    "file": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "party",
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "ask": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "who": {
+                                    "type": "string",
+                                    "enum": [
+                                      "client",
+                                      "agency"
+                                    ]
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "by": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "who",
+                                  "text",
+                                  "at",
+                                  "by"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "outcome": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "release",
+                                      "refund",
+                                      "split"
+                                    ]
+                                  },
+                                  "agencyPercent": {
+                                    "type": "integer"
+                                  },
+                                  "by": {
+                                    "type": "string"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "agencyPercent",
+                                  "by",
+                                  "at",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "fundId",
+                              "project",
+                              "milestone",
+                              "scope",
+                              "client",
+                              "agency",
+                              "amountMinor",
+                              "via",
+                              "fundedAt",
+                              "submittedAt",
+                              "openedAt",
+                              "openedBy",
+                              "status",
+                              "title",
+                              "clientStatement",
+                              "agencyStatement",
+                              "lockedScope",
+                              "evidence",
+                              "ask",
+                              "outcome"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "disputes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/disputes/{id}/ask": {
+      "post": {
+        "tags": [
+          "Disputes"
+        ],
+        "summary": "Ask one party a question",
+        "description": "Requires the `moderate` permission (roles: admin, support). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "who": {
+                    "type": "string",
+                    "enum": [
+                      "client",
+                      "agency"
+                    ]
+                  },
+                  "question": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "who",
+                  "question"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The disputes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "disputes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "fundId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "project": {
+                                "type": "string"
+                              },
+                              "milestone": {
+                                "type": "integer"
+                              },
+                              "scope": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "amountMinor": {
+                                "type": "integer"
+                              },
+                              "via": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "fundedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "submittedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "openedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "openedBy": {
+                                "type": "string",
+                                "enum": [
+                                  "client",
+                                  "agency"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "open",
+                                  "info",
+                                  "resolved"
+                                ]
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "clientStatement": {
+                                "type": "string"
+                              },
+                              "agencyStatement": {
+                                "type": "string"
+                              },
+                              "lockedScope": {
+                                "type": "string"
+                              },
+                              "evidence": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "party": {
+                                      "type": "string",
+                                      "enum": [
+                                        "client",
+                                        "agency"
+                                      ]
+                                    },
+                                    "file": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "party",
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "ask": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "who": {
+                                    "type": "string",
+                                    "enum": [
+                                      "client",
+                                      "agency"
+                                    ]
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "by": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "who",
+                                  "text",
+                                  "at",
+                                  "by"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "outcome": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "release",
+                                      "refund",
+                                      "split"
+                                    ]
+                                  },
+                                  "agencyPercent": {
+                                    "type": "integer"
+                                  },
+                                  "by": {
+                                    "type": "string"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "agencyPercent",
+                                  "by",
+                                  "at",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "fundId",
+                              "project",
+                              "milestone",
+                              "scope",
+                              "client",
+                              "agency",
+                              "amountMinor",
+                              "via",
+                              "fundedAt",
+                              "submittedAt",
+                              "openedAt",
+                              "openedBy",
+                              "status",
+                              "title",
+                              "clientStatement",
+                              "agencyStatement",
+                              "lockedScope",
+                              "evidence",
+                              "ask",
+                              "outcome"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "disputes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/disputes/{id}/decide": {
+      "post": {
+        "tags": [
+          "Disputes"
+        ],
+        "summary": "Decide release, refund or split (moves no money)",
+        "description": "Requires the `moderate` permission (roles: admin, support). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "release",
+                      "refund",
+                      "split"
+                    ]
+                  },
+                  "agencyPercent": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "default": 0
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "kind",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The disputes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "disputes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "fundId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "project": {
+                                "type": "string"
+                              },
+                              "milestone": {
+                                "type": "integer"
+                              },
+                              "scope": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "amountMinor": {
+                                "type": "integer"
+                              },
+                              "via": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "fundedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "submittedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "openedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "openedBy": {
+                                "type": "string",
+                                "enum": [
+                                  "client",
+                                  "agency"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "open",
+                                  "info",
+                                  "resolved"
+                                ]
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "clientStatement": {
+                                "type": "string"
+                              },
+                              "agencyStatement": {
+                                "type": "string"
+                              },
+                              "lockedScope": {
+                                "type": "string"
+                              },
+                              "evidence": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "party": {
+                                      "type": "string",
+                                      "enum": [
+                                        "client",
+                                        "agency"
+                                      ]
+                                    },
+                                    "file": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "party",
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "ask": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "who": {
+                                    "type": "string",
+                                    "enum": [
+                                      "client",
+                                      "agency"
+                                    ]
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "by": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "who",
+                                  "text",
+                                  "at",
+                                  "by"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "outcome": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "release",
+                                      "refund",
+                                      "split"
+                                    ]
+                                  },
+                                  "agencyPercent": {
+                                    "type": "integer"
+                                  },
+                                  "by": {
+                                    "type": "string"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "agencyPercent",
+                                  "by",
+                                  "at",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "fundId",
+                              "project",
+                              "milestone",
+                              "scope",
+                              "client",
+                              "agency",
+                              "amountMinor",
+                              "via",
+                              "fundedAt",
+                              "submittedAt",
+                              "openedAt",
+                              "openedBy",
+                              "status",
+                              "title",
+                              "clientStatement",
+                              "agencyStatement",
+                              "lockedScope",
+                              "evidence",
+                              "ask",
+                              "outcome"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "disputes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/marketplace/reviews/{id}/publish": {
+      "post": {
+        "tags": [
+          "Marketplace moderation"
+        ],
+        "summary": "Publish a pending review",
+        "description": "Requires the `moderate` permission (roles: admin, support). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The moderation snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "flags": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "contact",
+                                  "price",
+                                  "duplicate"
+                                ]
+                              },
+                              "severity": {
+                                "type": "string",
+                                "enum": [
+                                  "red",
+                                  "amber"
+                                ]
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "agencyId": {
+                                "type": "string"
+                              },
+                              "location": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "open",
+                                  "resolved"
+                                ]
+                              },
+                              "strikes": {
+                                "type": "integer"
+                              },
+                              "projectId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "resolution": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "dismiss",
+                                  "warn",
+                                  "suspend",
+                                  null
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "severity",
+                              "agency",
+                              "agencyId",
+                              "location",
+                              "text",
+                              "at",
+                              "status",
+                              "strikes",
+                              "projectId",
+                              "resolution"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "projects": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "budgetMinor": {
+                                "type": "integer"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "draft",
+                                  "published",
+                                  "held",
+                                  "removed",
+                                  "closed"
+                                ]
+                              },
+                              "postedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "scope": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "client",
+                              "budgetMinor",
+                              "status",
+                              "postedAt",
+                              "reason",
+                              "scope"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "bids": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "projectId": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "amountMinor": {
+                                "type": "integer"
+                              },
+                              "weeks": {
+                                "type": "integer"
+                              },
+                              "fit": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "submitted",
+                                  "shortlisted",
+                                  "won",
+                                  "rejected",
+                                  "withdrawn",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              },
+                              "note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "leftOut": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "hideReason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "previousStatus": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "submitted",
+                                  "shortlisted",
+                                  "won",
+                                  "rejected",
+                                  "withdrawn",
+                                  "hidden",
+                                  "removed",
+                                  null
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "projectId",
+                              "agency",
+                              "amountMinor",
+                              "weeks",
+                              "fit",
+                              "at",
+                              "status",
+                              "note",
+                              "leftOut",
+                              "hideReason",
+                              "previousStatus"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "ndas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "project": {
+                                "type": "string"
+                              },
+                              "party": {
+                                "type": "string"
+                              },
+                              "acceptedBy": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": "integer"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "project",
+                              "party",
+                              "acceptedBy",
+                              "version",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "reviews": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "stars": {
+                                "type": "integer"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "published",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "agency",
+                              "client",
+                              "stars",
+                              "text",
+                              "at",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "flags",
+                        "projects",
+                        "bids",
+                        "ndas",
+                        "reviews",
+                        "truncated"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/marketplace/reviews/{id}/hide": {
+      "post": {
+        "tags": [
+          "Marketplace moderation"
+        ],
+        "summary": "Hide a review with a reason (reversible)",
+        "description": "Requires the `moderate` permission (roles: admin, support). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The moderation snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "flags": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "contact",
+                                  "price",
+                                  "duplicate"
+                                ]
+                              },
+                              "severity": {
+                                "type": "string",
+                                "enum": [
+                                  "red",
+                                  "amber"
+                                ]
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "agencyId": {
+                                "type": "string"
+                              },
+                              "location": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "open",
+                                  "resolved"
+                                ]
+                              },
+                              "strikes": {
+                                "type": "integer"
+                              },
+                              "projectId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "resolution": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "dismiss",
+                                  "warn",
+                                  "suspend",
+                                  null
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "severity",
+                              "agency",
+                              "agencyId",
+                              "location",
+                              "text",
+                              "at",
+                              "status",
+                              "strikes",
+                              "projectId",
+                              "resolution"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "projects": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "budgetMinor": {
+                                "type": "integer"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "draft",
+                                  "published",
+                                  "held",
+                                  "removed",
+                                  "closed"
+                                ]
+                              },
+                              "postedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "scope": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "client",
+                              "budgetMinor",
+                              "status",
+                              "postedAt",
+                              "reason",
+                              "scope"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "bids": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "projectId": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "amountMinor": {
+                                "type": "integer"
+                              },
+                              "weeks": {
+                                "type": "integer"
+                              },
+                              "fit": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "submitted",
+                                  "shortlisted",
+                                  "won",
+                                  "rejected",
+                                  "withdrawn",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              },
+                              "note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "leftOut": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "hideReason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "previousStatus": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "submitted",
+                                  "shortlisted",
+                                  "won",
+                                  "rejected",
+                                  "withdrawn",
+                                  "hidden",
+                                  "removed",
+                                  null
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "projectId",
+                              "agency",
+                              "amountMinor",
+                              "weeks",
+                              "fit",
+                              "at",
+                              "status",
+                              "note",
+                              "leftOut",
+                              "hideReason",
+                              "previousStatus"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "ndas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "project": {
+                                "type": "string"
+                              },
+                              "party": {
+                                "type": "string"
+                              },
+                              "acceptedBy": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": "integer"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "project",
+                              "party",
+                              "acceptedBy",
+                              "version",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "reviews": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "stars": {
+                                "type": "integer"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "published",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "agency",
+                              "client",
+                              "stars",
+                              "text",
+                              "at",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "flags",
+                        "projects",
+                        "bids",
+                        "ndas",
+                        "reviews",
+                        "truncated"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/marketplace/reviews/{id}/restore": {
+      "post": {
+        "tags": [
+          "Marketplace moderation"
+        ],
+        "summary": "Restore a hidden review",
+        "description": "Requires the `moderate` permission (roles: admin, support). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The moderation snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "flags": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "contact",
+                                  "price",
+                                  "duplicate"
+                                ]
+                              },
+                              "severity": {
+                                "type": "string",
+                                "enum": [
+                                  "red",
+                                  "amber"
+                                ]
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "agencyId": {
+                                "type": "string"
+                              },
+                              "location": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "open",
+                                  "resolved"
+                                ]
+                              },
+                              "strikes": {
+                                "type": "integer"
+                              },
+                              "projectId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "resolution": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "dismiss",
+                                  "warn",
+                                  "suspend",
+                                  null
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "severity",
+                              "agency",
+                              "agencyId",
+                              "location",
+                              "text",
+                              "at",
+                              "status",
+                              "strikes",
+                              "projectId",
+                              "resolution"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "projects": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "budgetMinor": {
+                                "type": "integer"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "draft",
+                                  "published",
+                                  "held",
+                                  "removed",
+                                  "closed"
+                                ]
+                              },
+                              "postedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "scope": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "client",
+                              "budgetMinor",
+                              "status",
+                              "postedAt",
+                              "reason",
+                              "scope"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "bids": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "projectId": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "amountMinor": {
+                                "type": "integer"
+                              },
+                              "weeks": {
+                                "type": "integer"
+                              },
+                              "fit": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "submitted",
+                                  "shortlisted",
+                                  "won",
+                                  "rejected",
+                                  "withdrawn",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              },
+                              "note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "leftOut": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "hideReason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "previousStatus": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "submitted",
+                                  "shortlisted",
+                                  "won",
+                                  "rejected",
+                                  "withdrawn",
+                                  "hidden",
+                                  "removed",
+                                  null
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "projectId",
+                              "agency",
+                              "amountMinor",
+                              "weeks",
+                              "fit",
+                              "at",
+                              "status",
+                              "note",
+                              "leftOut",
+                              "hideReason",
+                              "previousStatus"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "ndas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "project": {
+                                "type": "string"
+                              },
+                              "party": {
+                                "type": "string"
+                              },
+                              "acceptedBy": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": "integer"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "project",
+                              "party",
+                              "acceptedBy",
+                              "version",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "reviews": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "stars": {
+                                "type": "integer"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "published",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "agency",
+                              "client",
+                              "stars",
+                              "text",
+                              "at",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "flags",
+                        "projects",
+                        "bids",
+                        "ndas",
+                        "reviews",
+                        "truncated"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/marketplace/reviews/{id}/remove": {
+      "post": {
+        "tags": [
+          "Marketplace moderation"
+        ],
+        "summary": "Remove a hidden review (final)",
+        "description": "Requires the `moderate` permission (roles: admin, support). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The moderation snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "flags": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "contact",
+                                  "price",
+                                  "duplicate"
+                                ]
+                              },
+                              "severity": {
+                                "type": "string",
+                                "enum": [
+                                  "red",
+                                  "amber"
+                                ]
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "agencyId": {
+                                "type": "string"
+                              },
+                              "location": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "open",
+                                  "resolved"
+                                ]
+                              },
+                              "strikes": {
+                                "type": "integer"
+                              },
+                              "projectId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "resolution": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "dismiss",
+                                  "warn",
+                                  "suspend",
+                                  null
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "severity",
+                              "agency",
+                              "agencyId",
+                              "location",
+                              "text",
+                              "at",
+                              "status",
+                              "strikes",
+                              "projectId",
+                              "resolution"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "projects": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "budgetMinor": {
+                                "type": "integer"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "draft",
+                                  "published",
+                                  "held",
+                                  "removed",
+                                  "closed"
+                                ]
+                              },
+                              "postedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "scope": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "client",
+                              "budgetMinor",
+                              "status",
+                              "postedAt",
+                              "reason",
+                              "scope"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "bids": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "projectId": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "amountMinor": {
+                                "type": "integer"
+                              },
+                              "weeks": {
+                                "type": "integer"
+                              },
+                              "fit": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "submitted",
+                                  "shortlisted",
+                                  "won",
+                                  "rejected",
+                                  "withdrawn",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              },
+                              "note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "leftOut": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "hideReason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "previousStatus": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "submitted",
+                                  "shortlisted",
+                                  "won",
+                                  "rejected",
+                                  "withdrawn",
+                                  "hidden",
+                                  "removed",
+                                  null
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "projectId",
+                              "agency",
+                              "amountMinor",
+                              "weeks",
+                              "fit",
+                              "at",
+                              "status",
+                              "note",
+                              "leftOut",
+                              "hideReason",
+                              "previousStatus"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "ndas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "project": {
+                                "type": "string"
+                              },
+                              "party": {
+                                "type": "string"
+                              },
+                              "acceptedBy": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": "integer"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "project",
+                              "party",
+                              "acceptedBy",
+                              "version",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "reviews": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              },
+                              "stars": {
+                                "type": "integer"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "published",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "agency",
+                              "client",
+                              "stars",
+                              "text",
+                              "at",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "flags",
+                        "projects",
+                        "bids",
+                        "ndas",
+                        "reviews",
+                        "truncated"
                       ],
                       "additionalProperties": false
                     }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { review_statuses } from "@modules/delivery/delivery.constants.js";
 import {
     bid_statuses,
     campaign_statuses,
@@ -85,6 +86,19 @@ export const moderationSnapshotSchema = z
                     acceptedBy: z.string(),
                     version: z.number().int(),
                     at: iso,
+                })
+                .strict(),
+        ),
+        reviews: z.array(
+            z
+                .object({
+                    id: z.string(),
+                    agency: z.string(),
+                    client: z.string(),
+                    stars: z.number().int(),
+                    text: z.string(),
+                    at: iso,
+                    status: z.enum(review_statuses),
                 })
                 .strict(),
         ),

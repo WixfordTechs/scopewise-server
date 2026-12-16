@@ -12,6 +12,7 @@ import {
     type FlagAction,
     type HideReason,
 } from "@modules/marketplace/marketplace.constants.js";
+import { ReviewModel } from "@modules/delivery/models/review.model.js";
 import { BidModel } from "@modules/marketplace/models/bid.model.js";
 import { FlagModel, type FlagDoc } from "@modules/marketplace/models/flag.model.js";
 import { NdaAcceptanceModel } from "@modules/marketplace/models/nda-acceptance.model.js";
@@ -37,7 +38,7 @@ export class MarketplaceModerationService {
 
     public async snapshot(session?: ClientSession) {
         const sx = session ?? null;
-        const [projects, bids, flags, ndas] = await Promise.all([
+        const [projects, bids, flags, ndas, reviews] = await Promise.all([
             ProjectModel.find()
                 .sort({ postedAt: -1, _id: -1 })
                 .limit(snapshot_limit + 1)
@@ -62,16 +63,26 @@ export class MarketplaceModerationService {
                 .session(sx)
                 .lean()
                 .exec(),
+            ReviewModel.find()
+                .sort({ createdAt: -1, _id: -1 })
+                .limit(snapshot_limit + 1)
+                .session(sx)
+                .lean()
+                .exec(),
         ]);
-        const truncated = [projects, bids, flags, ndas].some(
+        const truncated = [projects, bids, flags, ndas, reviews].some(
             (rows) => rows.length > snapshot_limit,
         );
         const cut = <T>(rows: T[]): T[] => rows.slice(0, snapshot_limit);
 
         const userIds = new Set<string>();
+        const agencyIds = new Set<string>();
         for (const p of cut(projects)) userIds.add(p.clientId.toString());
         for (const n of cut(ndas)) userIds.add(n.userId.toString());
-        const agencyIds = new Set<string>();
+        for (const r of cut(reviews)) {
+            userIds.add(r.clientId.toString());
+            agencyIds.add(r.agencyId.toString());
+        }
         for (const b of cut(bids)) agencyIds.add(b.agencyId.toString());
         for (const f of cut(flags)) agencyIds.add(f.agencyId.toString());
 
@@ -148,6 +159,15 @@ export class MarketplaceModerationService {
                 acceptedBy: userName.get(n.userId.toString()) ?? "Unknown",
                 version: n.version,
                 at: n.acceptedAt.toISOString(),
+            })),
+            reviews: cut(reviews).map((r) => ({
+                id: r._id.toString(),
+                agency: nameOfAgency(r.agencyId),
+                client: userName.get(r.clientId.toString()) ?? "Unknown client",
+                stars: r.stars,
+                text: r.text,
+                at: r.createdAt.toISOString(),
+                status: r.status,
             })),
             truncated,
         };

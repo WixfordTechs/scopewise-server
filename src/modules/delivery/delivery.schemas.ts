@@ -1,0 +1,117 @@
+import { z } from "zod";
+import {
+    change_statuses,
+    decision_kinds,
+    dispute_statuses,
+    parties,
+    split_max,
+    split_min,
+} from "@modules/delivery/delivery.constants.js";
+
+const iso = z.iso.datetime();
+
+export const noteSchema = z
+    .object({ text: z.string().trim().min(3, "Write at least 3 characters.").max(1000) })
+    .strict();
+export const askSchema = z
+    .object({
+        who: z.enum(parties),
+        question: z.string().trim().min(10, "Ask in at least 10 characters.").max(500),
+    })
+    .strict();
+export const decideSchema = z
+    .object({
+        kind: z.enum(decision_kinds),
+        agencyPercent: z.number().int().min(0).max(100).default(0),
+        reason: z.string().trim().min(20, "Write a reason of at least 20 characters.").max(2000),
+    })
+    .strict()
+    .refine(
+        (v) => v.kind !== "split" || (v.agencyPercent >= split_min && v.agencyPercent <= split_max),
+        {
+            message: `A split gives the agency between ${split_min} and ${split_max} percent.`,
+            path: ["agencyPercent"],
+        },
+    );
+export const reviewHideSchema = z
+    .object({
+        reason: z.string().trim().min(5, "Give a reason of at least 5 characters.").max(500),
+    })
+    .strict();
+
+export type DecideInput = z.infer<typeof decideSchema>;
+
+export const changeRequestsSnapshotSchema = z
+    .object({
+        requests: z.array(
+            z
+                .object({
+                    id: z.string(),
+                    projectId: z.string(),
+                    project: z.string(),
+                    client: z.string(),
+                    agency: z.string(),
+                    scopeVersion: z.number().int(),
+                    request: z.string(),
+                    raisedBy: z.enum(parties),
+                    costMinor: z.number().int(),
+                    weeks: z.number(),
+                    mvp: z.string(),
+                    status: z.enum(change_statuses),
+                    raisedAt: iso,
+                    decidedAt: iso.nullable(),
+                    projectValueMinor: z.number().int(),
+                    notes: z.array(
+                        z.object({ text: z.string(), by: z.string(), at: iso }).strict(),
+                    ),
+                })
+                .strict(),
+        ),
+    })
+    .strict();
+
+export const disputesSnapshotSchema = z
+    .object({
+        disputes: z.array(
+            z
+                .object({
+                    id: z.string(),
+                    fundId: z.string().nullable(),
+                    project: z.string(),
+                    milestone: z.number().int(),
+                    scope: z.string(),
+                    client: z.string(),
+                    agency: z.string(),
+                    amountMinor: z.number().int(),
+                    via: z.string().nullable(),
+                    fundedAt: iso.nullable(),
+                    submittedAt: iso.nullable(),
+                    openedAt: iso,
+                    openedBy: z.enum(parties),
+                    status: z.enum(dispute_statuses),
+                    title: z.string(),
+                    clientStatement: z.string(),
+                    agencyStatement: z.string(),
+                    lockedScope: z.string(),
+                    evidence: z.array(
+                        z.object({ party: z.enum(parties), file: z.string() }).strict(),
+                    ),
+                    ask: z
+                        .object({ who: z.enum(parties), text: z.string(), at: iso, by: z.string() })
+                        .strict()
+                        .nullable(),
+                    outcome: z
+                        .object({
+                            kind: z.enum(decision_kinds),
+                            agencyPercent: z.number().int(),
+                            by: z.string(),
+                            at: iso,
+                            reason: z.string(),
+                        })
+                        .strict()
+                        .nullable(),
+                })
+                .strict(),
+        ),
+    })
+    .strict();

@@ -1,0 +1,327 @@
+import { Types, type ClientSession } from "mongoose";
+import { auditService, type AuditService } from "@shared/audit/audit.service.js";
+import { outboxService } from "@shared/outbox/outbox.service.js";
+import {
+    ConflictError,
+    ForbiddenError,
+    InvalidIdError,
+    NotFoundError,
+} from "@shared/errors/app.error.js";
+import type { AuthenticatedStaff } from "@modules/staff-auth/types/staff-auth.types.js";
+import { StaffModel } from "@modules/staff-auth/models/staff.model.js";
+import type { DecisionKind, Party } from "@modules/delivery/delivery.constants.js";
+import { DisputeModel } from "@modules/delivery/models/dispute.model.js";
+import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
+import { ProjectModel } from "@modules/marketplace/models/project.model.js";
+import { queueNotice } from "@modules/marketplace/services/marketplace-notice.js";
+import { loadNames } from "@modules/delivery/services/names.js";
+
+const oid = (value: string, what: string): Types.ObjectId => {
+    if (!Types.ObjectId.isValid(value)) throw new InvalidIdError(`${what} is not a valid id.`);
+    return new Types.ObjectId(value);
+};
+
+/**
+ * Disputes (D-04…D-09). A decision writes the decision and emits the `dispute.decided` command for P8. It moves no
+ * money and writes no ledger entry (X-FIN-03). Opening freezes the milestone; deciding unfreezes it with a label.
+ */
+export class DisputeService {
+    constructor(private readonly audit: AuditService = auditService) {}
+
+    public async snapshot(session?: ClientSession) {
+        const sx = session ?? null;
+        const rows = await DisputeModel.find()
+            .sort({ openedAt: -1 })
+            .limit(200)
+            .session(sx)
+            .lean()
+            .exec();
+        const milestones = await MilestoneModel.find({
+            _id: { $in: rows.map((r) => r.milestoneId) },
+        })
+            .session(sx)
+            .lean()
+            .exec();
+        const projects = await ProjectModel.find({ _id: { $in: rows.map((r) => r.projectId) } })
+            .session(sx)
+            .lean()
+            .exec();
+        const staffIds = rows
+            .flatMap((r) => [r.ask?.byId, r.outcome?.byId])
+            .filter(Boolean) as Types.ObjectId[];
+        const staff = await StaffModel.find({ _id: { $in: staffIds } })
+            .select({ name: 1, email: 1 })
+            .session(sx)
+            .lean()
+            .exec();
+        const staffName = new Map(staff.map((s) => [s._id.toString(), s.name ?? s.email]));
+        const milestone = new Map(milestones.map((m) => [m._id.toString(), m]));
+        const project = new Map(projects.map((p) => [p._id.toString(), p]));
+        const names = await loadNames(
+            projects.map((p) => p.clientId),
+            projects.map((p) => p.agencyId),
+            session,
+        );
+        return {
+            disputes: rows.map((d) => {
+                const m = milestone.get(d.milestoneId.toString());
+                const p = project.get(d.projectId.toString());
+                return {
+                    id: d._id.toString(),
+                    fundId: m?.fundId ?? null,
+                    project: p?.title ?? "Project",
+                    milestone: m?.number ?? 0,
+                    scope: m?.scope ?? "",
+                    client: names.user(p?.clientId),
+                    agency: names.agency(p?.agencyId),
+                    amountMinor: m?.amountMinor ?? 0,
+                    via: m?.via ?? null,
+                    fundedAt: m?.fundedAt?.toISOString() ?? null,
+                    submittedAt: m?.submittedAt?.toISOString() ?? null,
+                    openedAt: d.openedAt.toISOString(),
+                    openedBy: d.openedBy,
+                    status: d.status,
+                    title: d.title,
+                    clientStatement: d.clientStatement,
+                    agencyStatement: d.agencyStatement,
+                    lockedScope: d.lockedScope,
+                    evidence: d.evidence.map((e) => ({ party: e.party, file: e.name })),
+                    ask: d.ask
+                        ? {
+                              who: d.ask.who,
+                              text: d.ask.text,
+                              at: d.ask.at.toISOString(),
+                              by: staffName.get(d.ask.byId.toString()) ?? "Staff",
+                          }
+                        : null,
+                    outcome: d.outcome
+                        ? {
+                              kind: d.outcome.kind,
+                              agencyPercent: d.outcome.agencyPercent,
+                              by: staffName.get(d.outcome.byId.toString()) ?? "Staff",
+                              at: d.outcome.at.toISOString(),
+                              reason: d.outcome.reason,
+                          }
+                        : null,
+                };
+            }),
+        };
+    }
+
+    public async ask(
+        staff: AuthenticatedStaff,
+        id: string,
+        who: Party,
+        text: string,
+        session: ClientSession,
+    ) {
+        const _id = oid(id, "Dispute");
+        const dispute = await this.load(_id, session);
+        if (dispute.status === "resolved")
+            throw new ConflictError("That dispute is already resolved.");
+        if (dispute.ask) throw new ConflictError("A question is already waiting for an answer.");
+        const res = await DisputeModel.updateOne(
+            { _id, status: { $in: ["open", "info"] }, ask: null },
+            {
+                $set: {
+                    status: "info",
+                    ask: { who, text, at: new Date(), byId: new Types.ObjectId(staff.id) },
+                },
+            },
+            { session },
+        ).exec();
+        if (res.matchedCount === 0)
+            throw new ConflictError("That dispute changed. Reload and try again.");
+        const party = await this.partyId(dispute.projectId, who, session);
+        if (party) {
+            await queueNotice(
+                {
+                    userId: party.toString(),
+                    kind: "dispute.question",
+                    title: "We have a question about your dispute",
+                    subtitle: "Open the dispute to answer.",
+                    key: `dispute:${_id.toString()}:ask:${Date.now()}`,
+                },
+                session,
+            );
+        }
+        await this.audit.record(
+            {
+                event: "dispute.asked",
+                actorId: staff.id,
+                targetType: "dispute",
+                targetId: _id,
+                metadata: { who },
+            },
+            { session },
+        );
+        return this.snapshot(session);
+    }
+
+    public async decide(
+        staff: AuthenticatedStaff,
+        id: string,
+        input: { kind: DecisionKind; agencyPercent: number; reason: string },
+        session: ClientSession,
+    ) {
+        const _id = oid(id, "Dispute");
+        const dispute = await this.load(_id, session);
+        if (dispute.status === "resolved")
+            throw new ConflictError("That dispute is already resolved.");
+        const agencyPercent =
+            input.kind === "release" ? 100 : input.kind === "refund" ? 0 : input.agencyPercent;
+        const at = new Date();
+        const res = await DisputeModel.updateOne(
+            { _id, status: { $in: ["open", "info"] } },
+            {
+                $set: {
+                    status: "resolved",
+                    ask: null,
+                    outcome: {
+                        kind: input.kind,
+                        agencyPercent,
+                        byId: new Types.ObjectId(staff.id),
+                        at,
+                        reason: input.reason,
+                    },
+                },
+            },
+            { session },
+        ).exec();
+        if (res.matchedCount === 0)
+            throw new ConflictError("That dispute was just decided by someone else.");
+
+        const milestone = await MilestoneModel.findById(dispute.milestoneId)
+            .session(session)
+            .exec();
+        const label =
+            input.kind === "release"
+                ? { state: "approved", result: null }
+                : { result: input.kind === "refund" ? "refunded" : "split" };
+        await MilestoneModel.updateOne(
+            { _id: dispute.milestoneId },
+            { $set: { disputed: false, ...label } },
+            { session },
+        ).exec();
+
+        // X-FIN-03: the command P8 owns. Ids and numbers only; no reason text leaves the audit log.
+        await outboxService.enqueue(
+            {
+                aggregateType: "dispute",
+                aggregateId: _id.toString(),
+                type: "dispute.decided",
+                payload: {
+                    disputeId: _id.toString(),
+                    milestoneId: dispute.milestoneId.toString(),
+                    fundId: milestone?.fundId ?? null,
+                    kind: input.kind,
+                    agencyPercent,
+                },
+                dedupeKey: `dispute:${_id.toString()}:decided`,
+            },
+            { session },
+        );
+        for (const who of ["client", "agency"] as const) {
+            const party = await this.partyId(dispute.projectId, who, session);
+            if (party) {
+                await queueNotice(
+                    {
+                        userId: party.toString(),
+                        kind: "dispute.decided",
+                        title: "Your dispute has a decision",
+                        subtitle: "Open the dispute to read it.",
+                        key: `dispute:${_id.toString()}:decided:${who}`,
+                    },
+                    session,
+                );
+            }
+        }
+        await this.audit.record(
+            {
+                event: "dispute.decided",
+                actorId: staff.id,
+                targetType: "dispute",
+                targetId: _id,
+                metadata: { kind: input.kind, agencyPercent, reason: input.reason },
+            },
+            { session },
+        );
+        return this.snapshot(session);
+    }
+
+    /** Customer side (not a route yet): a party opens a dispute on a submitted, funded milestone. */
+    public async open(
+        input: { milestoneId: string; by: Party; byId: string; title: string; statement: string },
+        session: ClientSession,
+    ): Promise<string> {
+        const milestone = await MilestoneModel.findById(oid(input.milestoneId, "Milestone"))
+            .session(session)
+            .exec();
+        if (!milestone) throw new NotFoundError("That milestone does not exist.");
+        const project = await ProjectModel.findById(milestone.projectId).session(session).exec();
+        const owner = input.by === "client" ? project?.clientId : project?.agencyId;
+        if (owner?.toString() !== input.byId || !project) {
+            throw new ForbiddenError("You are not a party to this project.");
+        }
+        if (milestone.state !== "submitted" || !milestone.fundId) {
+            throw new ConflictError("A dispute needs a submitted, funded milestone.");
+        }
+        const frozen = await MilestoneModel.updateOne(
+            { _id: milestone._id, disputed: false },
+            { $set: { disputed: true } },
+            { session },
+        ).exec();
+        if (frozen.matchedCount === 0)
+            throw new ConflictError("This milestone already has a dispute.");
+        const [doc] = await DisputeModel.create(
+            [
+                {
+                    milestoneId: milestone._id,
+                    projectId: milestone.projectId,
+                    openedBy: input.by,
+                    openedById: new Types.ObjectId(input.byId),
+                    title: input.title,
+                    lockedScope: milestone.scope,
+                    ...(input.by === "client"
+                        ? { clientStatement: input.statement }
+                        : { agencyStatement: input.statement }),
+                },
+            ],
+            { session },
+        );
+        return doc!._id.toString();
+    }
+
+    /** Customer side: the asked party answers; the dispute returns to `open`. */
+    public async answer(
+        userId: string,
+        id: string,
+        text: string,
+        session: ClientSession,
+    ): Promise<void> {
+        const dispute = await this.load(oid(id, "Dispute"), session);
+        if (!dispute.ask) throw new ConflictError("No question is waiting.");
+        const expected = await this.partyId(dispute.projectId, dispute.ask.who, session);
+        if (expected?.toString() !== userId)
+            throw new ForbiddenError("This question is for the other party.");
+        const field = dispute.ask.who === "client" ? "clientStatement" : "agencyStatement";
+        await DisputeModel.updateOne(
+            { _id: dispute._id, status: "info" },
+            { $set: { status: "open", ask: null, [field]: text } },
+            { session },
+        ).exec();
+    }
+
+    private async load(_id: Types.ObjectId, session: ClientSession) {
+        const doc = await DisputeModel.findById(_id).session(session).exec();
+        if (!doc) throw new NotFoundError("That dispute does not exist.");
+        return doc;
+    }
+
+    private async partyId(projectId: Types.ObjectId, who: Party, session: ClientSession) {
+        const project = await ProjectModel.findById(projectId).session(session).exec();
+        return who === "client" ? project?.clientId : project?.agencyId;
+    }
+}
+
+export const disputeService = new DisputeService();

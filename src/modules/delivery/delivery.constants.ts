@@ -1,0 +1,31 @@
+/** Delivery operations vocabulary (P7, proposal D-01…D-13, approved 2026-12-16 as N-DEL-02). */
+export const milestone_states = [
+    "in_progress",
+    "submitted",
+    "approved",
+    "changes_requested",
+] as const;
+export type MilestoneState = (typeof milestone_states)[number];
+/** Non-monetary label a dispute decision leaves on a milestone. Money is P8's. */
+export const milestone_results = ["refunded", "split"] as const;
+
+export const change_statuses = ["awaiting", "approved", "rejected"] as const;
+export type ChangeStatus = (typeof change_statuses)[number];
+export const parties = ["client", "agency"] as const;
+export type Party = (typeof parties)[number];
+
+/** D-02: one nudge per request per 24 hours. */
+export const nudge_cooldown_ms = 24 * 60 * 60 * 1000;
+/** D-08: target decision time. Shown, never enforced. */
+export const dispute_target_days = 7;
+
+export const dispute_statuses = ["open", "info", "resolved"] as const;
+export type DisputeStatus = (typeof dispute_statuses)[number];
+export const decision_kinds = ["release", "refund", "split"] as const;
+export type DecisionKind = (typeof decision_kinds)[number];
+/** D-06: the agency's share of a split, whole percent. */
+export const split_min = 5;
+export const split_max = 95;
+
+export const review_statuses = ["pending", "published", "hidden", "removed"] as const;
+export type ReviewStatus = (typeof review_statuses)[number];

@@ -79,6 +79,15 @@ export const audit_event_metadata = {
     "sponsorship.approved": ["categories"],
     "sponsorship.rejected": ["reason"],
     "sponsorship.stopped": ["reason"],
+    // P7 (D-12): delivery operations and review moderation.
+    "delivery.change_note_added": ["length"],
+    "delivery.change_nudged": [],
+    "dispute.asked": ["who"],
+    "dispute.decided": ["kind", "agencyPercent", "reason"],
+    "marketplace.review_published": [],
+    "marketplace.review_hidden": ["from", "reason"],
+    "marketplace.review_restored": ["to"],
+    "marketplace.review_removed": ["reason"],
     "consultation.reassigned": [],
     "consultation.outcome_logged": ["answered", "questions"],
     "library.mapped": ["libraryVersion", "strong", "weak"],
@@ -161,5 +170,8 @@ export const audit_target_types = [
     "bid",
     "flag",
     "campaign",
+    "change_request",
+    "dispute",
+    "client_review",
 ] as const;
 export type AuditTargetType = (typeof audit_target_types)[number];

@@ -15,6 +15,10 @@ export interface ProjectDoc {
     heldFrom: ProjectStatus | null;
     moderationReason: string | null;
     scope: string[];
+    /** The agency that was hired (set by the bid flow); null while no one is. */
+    agencyId: Types.ObjectId | null;
+    /** Bumped when a change request is approved (D-01). */
+    scopeVersion: number;
     postedAt: Date;
     createdAt: Date;
 }
@@ -28,6 +32,8 @@ const schema = new Schema<ProjectDoc>(
         heldFrom: { type: String, enum: [...project_statuses, null], default: null },
         moderationReason: { type: String, default: null, maxlength: 500 },
         scope: { type: [String], default: [] },
+        agencyId: { type: Schema.Types.ObjectId, default: null },
+        scopeVersion: { type: Number, default: 1, min: 1 },
         postedAt: { type: Date, default: () => new Date() },
     },
     {
