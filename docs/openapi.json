@@ -4640,6 +4640,7 @@
                               "library.published",
                               "rate_card.updated",
                               "rate_card.published",
+                              "estimate.snapshot_created",
                               "estimate.previewed",
                               "brief.created",
                               "brief.updated",
@@ -25352,6 +25353,1216 @@
           },
           "412": {
             "description": "A precondition is not met yet (evidence missing, reapply window closed, or the record already decided)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/briefs/{briefId}/estimates": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "The current estimate snapshot and whether anything it is pinned to has changed",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "briefId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current snapshot (if any), latest number, next number and pending change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "current": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "briefId": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "valid",
+                                "expired",
+                                "superseded"
+                              ]
+                            },
+                            "scopePack": {
+                              "type": "object",
+                              "properties": {
+                                "number": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "checksum": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "number",
+                                "label",
+                                "checksum"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "libraryVersion": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "rateCardVersion": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1
+                            },
+                            "issuedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "validityDays": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "supersededAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "confidence": {
+                              "type": "object",
+                              "properties": {
+                                "score": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "level": {
+                                  "type": "string",
+                                  "enum": [
+                                    "high",
+                                    "med",
+                                    "low"
+                                  ]
+                                },
+                                "gate": {
+                                  "type": "string",
+                                  "enum": [
+                                    "range",
+                                    "analyst",
+                                    "no_number"
+                                  ]
+                                },
+                                "reason": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "score",
+                                "level",
+                                "gate",
+                                "reason"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "estimated": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "full": {
+                                  "type": "object",
+                                  "properties": {
+                                    "expectedHours": {
+                                      "type": "number"
+                                    },
+                                    "lowHours": {
+                                      "type": "number"
+                                    },
+                                    "highHours": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "expectedHours",
+                                    "lowHours",
+                                    "highHours"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "mvp": {
+                                  "type": "object",
+                                  "properties": {
+                                    "expectedHours": {
+                                      "type": "number"
+                                    },
+                                    "lowHours": {
+                                      "type": "number"
+                                    },
+                                    "highHours": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "expectedHours",
+                                    "lowHours",
+                                    "highHours"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "timelineWeeks": {
+                                  "type": "array",
+                                  "prefixItems": [
+                                    {
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "integer"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "full",
+                                "mvp",
+                                "timelineWeeks"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "price": {
+                              "type": "null"
+                            },
+                            "priceBlocked": {
+                              "type": "object",
+                              "properties": {
+                                "row": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "row",
+                                "reason"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "briefId",
+                            "number",
+                            "state",
+                            "scopePack",
+                            "libraryVersion",
+                            "rateCardVersion",
+                            "issuedAt",
+                            "expiresAt",
+                            "validityDays",
+                            "supersededAt",
+                            "confidence",
+                            "estimated",
+                            "price",
+                            "priceBlocked"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "latestNumber": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "nextNumber": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "pendingChange": {
+                          "type": "boolean"
+                        },
+                        "validityDays": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "current",
+                        "latestNumber",
+                        "nextNumber",
+                        "pendingChange",
+                        "validityDays"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified, or the account has no password yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Issue an immutable estimate snapshot from the locked Scope Pack (idempotent)",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "briefId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The newly issued snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "briefId": {
+                          "type": "string"
+                        },
+                        "number": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "valid",
+                            "expired",
+                            "superseded"
+                          ]
+                        },
+                        "scopePack": {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "checksum": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "label",
+                            "checksum"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "libraryVersion": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "rateCardVersion": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1
+                        },
+                        "issuedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "validityDays": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "supersededAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "confidence": {
+                          "type": "object",
+                          "properties": {
+                            "score": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100
+                            },
+                            "level": {
+                              "type": "string",
+                              "enum": [
+                                "high",
+                                "med",
+                                "low"
+                              ]
+                            },
+                            "gate": {
+                              "type": "string",
+                              "enum": [
+                                "range",
+                                "analyst",
+                                "no_number"
+                              ]
+                            },
+                            "reason": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "score",
+                            "level",
+                            "gate",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "estimated": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "full": {
+                              "type": "object",
+                              "properties": {
+                                "expectedHours": {
+                                  "type": "number"
+                                },
+                                "lowHours": {
+                                  "type": "number"
+                                },
+                                "highHours": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "expectedHours",
+                                "lowHours",
+                                "highHours"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "mvp": {
+                              "type": "object",
+                              "properties": {
+                                "expectedHours": {
+                                  "type": "number"
+                                },
+                                "lowHours": {
+                                  "type": "number"
+                                },
+                                "highHours": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "expectedHours",
+                                "lowHours",
+                                "highHours"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "timelineWeeks": {
+                              "type": "array",
+                              "prefixItems": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "integer"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "full",
+                            "mvp",
+                            "timelineWeeks"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "price": {
+                          "type": "null"
+                        },
+                        "priceBlocked": {
+                          "type": "object",
+                          "properties": {
+                            "row": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "row",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "briefId",
+                        "number",
+                        "state",
+                        "scopePack",
+                        "libraryVersion",
+                        "rateCardVersion",
+                        "issuedAt",
+                        "expiresAt",
+                        "validityDays",
+                        "supersededAt",
+                        "confidence",
+                        "estimated",
+                        "price",
+                        "priceBlocked"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified, or the account has no password yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The profile was saved elsewhere; reload to get the current version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "A precondition is not met yet (evidence missing, reapply window closed, or the record already decided)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/briefs/{briefId}/estimates/versions": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Estimate snapshot history, newest first",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "briefId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every snapshot with its state and gate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "versions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "number": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "valid",
+                                  "expired",
+                                  "superseded"
+                                ]
+                              },
+                              "scopePack": {
+                                "type": "object",
+                                "properties": {
+                                  "number": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "number",
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "libraryVersion": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "rateCardVersion": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 1
+                              },
+                              "gate": {
+                                "type": "string",
+                                "enum": [
+                                  "range",
+                                  "analyst",
+                                  "no_number"
+                                ]
+                              },
+                              "score": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100
+                              },
+                              "issuedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "expiresAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "number",
+                              "state",
+                              "scopePack",
+                              "libraryVersion",
+                              "rateCardVersion",
+                              "gate",
+                              "score",
+                              "issuedAt",
+                              "expiresAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "versions"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified, or the account has no password yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/briefs/{briefId}/estimates/versions/{number}": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "One estimate snapshot, exactly as it was issued",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "briefId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "number",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The snapshot with the N-AI-01 gate applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "briefId": {
+                          "type": "string"
+                        },
+                        "number": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "valid",
+                            "expired",
+                            "superseded"
+                          ]
+                        },
+                        "scopePack": {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "checksum": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "label",
+                            "checksum"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "libraryVersion": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "rateCardVersion": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1
+                        },
+                        "issuedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "validityDays": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "supersededAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "confidence": {
+                          "type": "object",
+                          "properties": {
+                            "score": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100
+                            },
+                            "level": {
+                              "type": "string",
+                              "enum": [
+                                "high",
+                                "med",
+                                "low"
+                              ]
+                            },
+                            "gate": {
+                              "type": "string",
+                              "enum": [
+                                "range",
+                                "analyst",
+                                "no_number"
+                              ]
+                            },
+                            "reason": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "score",
+                            "level",
+                            "gate",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "estimated": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "full": {
+                              "type": "object",
+                              "properties": {
+                                "expectedHours": {
+                                  "type": "number"
+                                },
+                                "lowHours": {
+                                  "type": "number"
+                                },
+                                "highHours": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "expectedHours",
+                                "lowHours",
+                                "highHours"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "mvp": {
+                              "type": "object",
+                              "properties": {
+                                "expectedHours": {
+                                  "type": "number"
+                                },
+                                "lowHours": {
+                                  "type": "number"
+                                },
+                                "highHours": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "expectedHours",
+                                "lowHours",
+                                "highHours"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "timelineWeeks": {
+                              "type": "array",
+                              "prefixItems": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "integer"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "full",
+                            "mvp",
+                            "timelineWeeks"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "price": {
+                          "type": "null"
+                        },
+                        "priceBlocked": {
+                          "type": "object",
+                          "properties": {
+                            "row": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "row",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "briefId",
+                        "number",
+                        "state",
+                        "scopePack",
+                        "libraryVersion",
+                        "rateCardVersion",
+                        "issuedAt",
+                        "expiresAt",
+                        "validityDays",
+                        "supersededAt",
+                        "confidence",
+                        "estimated",
+                        "price",
+                        "priceBlocked"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified, or the account has no password yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {

@@ -61,6 +61,13 @@ export const estimate_coefficients = {
 
 export const estimate_top_drivers = 3;
 
+/**
+ * How long a stored estimate stays current (M9-T11). The prototype rule is "estimates are indicative, valid 30
+ * days" (plan §rules 2). This is **configuration, not policy**: one constant, stored on each snapshot as
+ * `validityDays` so a later change never rewrites the window an older snapshot was issued under.
+ */
+export const estimate_validity_days = 30;
+
 /** Rows that block the money half of an estimate, named so the API can say why instead of guessing. */
 export const estimate_money_blocker = {
     row: "N-RATE-01",

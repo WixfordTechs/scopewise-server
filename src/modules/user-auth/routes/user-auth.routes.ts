@@ -28,6 +28,8 @@ import {
 import { BriefController } from "@modules/brief/controllers/brief.controller.js";
 import { ScopeController } from "@modules/scope/controllers/scope.controller.js";
 import { ScopePackController } from "@modules/scope/controllers/scope-pack.controller.js";
+import { EstimateSnapshotController } from "@modules/estimate/controllers/estimate-snapshot.controller.js";
+import { estimateSnapshotService } from "@modules/estimate/services/estimate-snapshot.service.js";
 import { saveAnswersSchema } from "@modules/scope/scope.schemas.js";
 import {
     createBriefSchema,
@@ -350,6 +352,52 @@ export const createUserAuthRouter = (): Router => {
                     message: `Scope Pack ${pack.label} locked`,
                     data: pack,
                     resourceRef: { type: "scope_pack", id: `${pack.briefId}:${pack.number}` },
+                };
+            },
+        ),
+    );
+
+    // M9-T11: immutable estimate snapshots from the locked Scope Pack. Creating one is an idempotent command.
+    router.get(
+        "/briefs/:briefId/estimates",
+        ...clientProfileGuards,
+        asyncHandler(EstimateSnapshotController.current),
+    );
+    router.get(
+        "/briefs/:briefId/estimates/versions",
+        ...clientProfileGuards,
+        asyncHandler(EstimateSnapshotController.versions),
+    );
+    router.get(
+        "/briefs/:briefId/estimates/versions/:number",
+        ...clientProfileGuards,
+        asyncHandler(EstimateSnapshotController.version),
+    );
+    router.post(
+        "/briefs/:briefId/estimates",
+        ...clientProfileGuards,
+        idempotentCommand(
+            {
+                operationId: "estimate.create",
+                retentionClass: "standard",
+                domainGuard:
+                    "Snapshots are unique on (brief, number) and at most one per brief is current, so a replay returns the snapshot it created and a racing create gets a conflict instead of a duplicate number.",
+            },
+            async ({ req, session }) => {
+                if (!req.customer) throw new UnauthorizedError("Authentication required");
+                const snapshot = await estimateSnapshotService.create(
+                    req.customer.id,
+                    String(req.params.briefId ?? ""),
+                    { session },
+                );
+                return {
+                    status: 200,
+                    message: `Estimate #${snapshot.number} stored`,
+                    data: snapshot,
+                    resourceRef: {
+                        type: "estimate_snapshot",
+                        id: `${snapshot.briefId}:${snapshot.number}`,
+                    },
                 };
             },
         ),

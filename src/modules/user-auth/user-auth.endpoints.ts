@@ -1,5 +1,10 @@
 import { z } from "zod";
 import {
+    currentEstimateSnapshotSchema,
+    estimateSnapshotSummarySchema,
+    estimateSnapshotViewSchema,
+} from "@modules/estimate/estimate.schemas.js";
+import {
     currentScopePackSchema,
     saveAnswersSchema,
     scopePackSummarySchema,
@@ -638,6 +643,54 @@ export const user_endpoints: readonly UserEndpoint[] = [
             status: 200,
             description: "The newly locked pack",
             data: scopePackViewSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 412, 503],
+    },
+    {
+        method: "get",
+        path: "/briefs/{briefId}/estimates",
+        summary: "The current estimate snapshot and whether anything it is pinned to has changed",
+        access: session,
+        success: {
+            status: 200,
+            description: "Current snapshot (if any), latest number, next number and pending change",
+            data: currentEstimateSnapshotSchema,
+        },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/briefs/{briefId}/estimates/versions",
+        summary: "Estimate snapshot history, newest first",
+        access: session,
+        success: {
+            status: 200,
+            description: "Every snapshot with its state and gate",
+            data: z.object({ versions: z.array(estimateSnapshotSummarySchema) }),
+        },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/briefs/{briefId}/estimates/versions/{number}",
+        summary: "One estimate snapshot, exactly as it was issued",
+        access: session,
+        success: {
+            status: 200,
+            description: "The snapshot with the N-AI-01 gate applied",
+            data: estimateSnapshotViewSchema,
+        },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/briefs/{briefId}/estimates",
+        summary: "Issue an immutable estimate snapshot from the locked Scope Pack (idempotent)",
+        access: session,
+        success: {
+            status: 200,
+            description: "The newly issued snapshot",
+            data: estimateSnapshotViewSchema,
         },
         errors: [400, 401, 403, 404, 409, 412, 503],
     },

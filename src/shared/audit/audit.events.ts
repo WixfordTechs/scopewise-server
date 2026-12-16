@@ -52,6 +52,17 @@ export const audit_event_metadata = {
     "rate_card.published": ["version", "checksum"],
     // M9-T05: a preview writes nothing, but recording which library version a number came from is what lets a
     // quoted estimate be explained later.
+    // M9-T11: an estimate snapshot was issued — which pack, library and rate card version it is pinned to.
+    "estimate.snapshot_created": [
+        "briefId",
+        "number",
+        "scopePackNumber",
+        "libraryVersion",
+        "rateCardVersion",
+        "gate",
+        "score",
+        "expiresAt",
+    ],
     "estimate.previewed": ["libraryVersion", "featureCount", "gate"],
     // M9-T06: the brief is the customer's own text. Only ids, counts and language are recorded — never the text.
     "brief.created": ["briefId", "language"],

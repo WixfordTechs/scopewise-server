@@ -15,6 +15,7 @@ import {
 import { BriefModel, type BriefDoc } from "@modules/brief/models/brief.model.js";
 import { BriefScopeModel } from "@modules/scope/models/brief-scope.model.js";
 import { ScopePackModel } from "@modules/scope/models/scope-pack.model.js";
+import { EstimateSnapshotModel } from "@modules/estimate/models/estimate-snapshot.model.js";
 import type { CreateBriefInput, UpdateBriefInput } from "@modules/brief/brief.schemas.js";
 
 /**
@@ -215,6 +216,7 @@ export class BriefService {
         // them too. (A submitted brief is never deleted — erasure anonymises it and keeps the record.)
         await BriefScopeModel.deleteOne({ briefId: deleted._id }).exec();
         await ScopePackModel.deleteMany({ briefId: deleted._id }).exec();
+        await EstimateSnapshotModel.deleteMany({ briefId: deleted._id }).exec();
 
         await this.audit.record({
             event: "brief.deleted",
@@ -265,6 +267,9 @@ export class BriefService {
         // can open.
         await BriefScopeModel.deleteMany({ briefId: { $in: doomed.map((row) => row._id) } }).exec();
         await ScopePackModel.deleteMany({ briefId: { $in: doomed.map((row) => row._id) } }).exec();
+        await EstimateSnapshotModel.deleteMany({
+            briefId: { $in: doomed.map((row) => row._id) },
+        }).exec();
         return result.deletedCount;
     }
 }
