@@ -75,6 +75,17 @@ describe("eligibility service (M8-T06)", () => {
         expect(decision.blocks[0]?.key).toBe("tier");
     });
 
+    it("never lets an agency bid without a recorded approval, whatever state the application is in (P5 boundary)", async () => {
+        for (const status of ["new", "review", "more", "rejected"] as const) {
+            const id = agency();
+            await seedApplication(id, "listed", status);
+            const decision = await eligibilityService.forAgency(id.toString());
+            expect(decision.canBid, status).toBe(false);
+            expect(decision.canBePaidOut, status).toBe(false);
+            expect((await eligibilityService.canBid(id.toString())).allowed, status).toBe(false);
+        }
+    });
+
     it("allows a verified agency to bid and be paid out", async () => {
         const id = agency();
         await seedApplication(id, "verified", "verified");

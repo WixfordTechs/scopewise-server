@@ -35,6 +35,7 @@ import {
     taskDoneSchema,
     taskSchema,
 } from "@modules/crm/crm.schemas.js";
+import { agencyProfileSchema } from "@modules/profile/profile.schemas.js";
 import { consentSchema, saveConsentSchema } from "@modules/crm/services/consent.service.js";
 import { agencyRateCardSchema } from "@modules/rates/rate-card.schemas.js";
 import { calendarSnapshotSchema, saveCalendarSchema } from "@modules/calendar/calendar.schemas.js";
@@ -623,6 +624,16 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         access: need("moderate"),
         success: { status: 200, description: "The account", data: staffCustomerSchema },
         errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/users/{userId}/agency-profile",
+        tag: "Customer accounts",
+        summary:
+            "An agency's profile, including staff-only fields (shared by CRM, moderation and vetting)",
+        access: need("moderate"),
+        success: { status: 200, description: "The agency profile", data: agencyProfileSchema },
+        errors: [401, 403, 404, 503],
     },
     {
         method: "post",

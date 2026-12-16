@@ -45,6 +45,21 @@ export class AgencyProfileService {
         return toView(doc);
     }
 
+    /**
+     * The one staff read of an agency's profile, shared by CRM, moderation and vetting screens so none of them keeps
+     * its own copy. Includes the staff-only `rateRange` (N-PROF-01 Q6). A missing profile is a 404.
+     */
+    public async forStaff(agencyUserId: string): Promise<AgencyProfileView> {
+        if (!Types.ObjectId.isValid(agencyUserId)) {
+            throw new NotFoundError("That agency does not exist.");
+        }
+        const doc = await AgencyProfileModel.findOne({
+            userId: new Types.ObjectId(agencyUserId),
+        }).exec();
+        if (!doc) throw new NotFoundError("That agency has no profile yet.");
+        return toView(doc);
+    }
+
     public async upsert(
         userId: string,
         roles: readonly string[],

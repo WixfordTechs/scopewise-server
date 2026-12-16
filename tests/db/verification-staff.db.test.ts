@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { Types } from "mongoose";
 import request from "supertest";
+import { OutboxModel } from "@shared/outbox/outbox.model.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AuditEventModel } from "@shared/audit/audit.model.js";
 import { MediaModel } from "@modules/media/models/media.model.js";
@@ -46,6 +47,7 @@ let sequence = 0;
 beforeAll(async () => {
     cleanup = await connectIsolatedDb("verification-staff");
     await Promise.all([
+        OutboxModel.init(),
         AuditEventModel.init(),
         MediaModel.init(),
         StaffModel.init(),
@@ -293,6 +295,15 @@ describe("staff vetting endpoints (M8-T05)", () => {
             .set({ ...staffAuth(analyst), "idempotency-key": key() })
             .send({ ...decision, version: first.body.data.version });
         expect([404, 409]).toContain(again.status);
+
+        // M8-T07: one decision event in the outbox, with ids only (the reason stays in the audit log).
+        const events = await OutboxModel.find({
+            type: "verification.decided",
+            aggregateId: applicationId,
+        }).lean();
+        expect(events).toHaveLength(1);
+        expect(events[0]?.payload).toMatchObject({ decision: "reject", status: "rejected" });
+        expect(JSON.stringify(events[0]?.payload)).not.toContain("trade licence");
     });
 
     it("records a reference verdict, and refuses the references check too early", async () => {

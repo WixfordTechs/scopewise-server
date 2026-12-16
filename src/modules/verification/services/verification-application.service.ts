@@ -5,6 +5,7 @@ import {
 } from "@modules/notifications/staff-notification.producer.js";
 import { withTransaction } from "@shared/database/transaction.js";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
+import { outboxService, type OutboxService } from "@shared/outbox/outbox.service.js";
 import {
     ConflictError,
     InvalidIdError,
@@ -74,6 +75,7 @@ export class VerificationApplicationService {
     constructor(
         private readonly audit: AuditService = auditService,
         private readonly notices: StaffNotificationProducer = staffNotificationProducer,
+        private readonly outbox: OutboxService = outboxService,
     ) {}
 
     /** The application the agency is currently bound by: the open one, else the most recent decision. */
@@ -597,6 +599,23 @@ export class VerificationApplicationService {
                         ...(reason ? { reason } : {}),
                         version: doc.version,
                     },
+                },
+                { session },
+            );
+            // M8-T07: the decision is a domain event in the same transaction. Delivery to the agency is in-app only
+            // (X-NOT-01) and belongs to M12-T08; until a handler exists the row stays pending (ids only, no reason).
+            await this.outbox.enqueue(
+                {
+                    aggregateType: "verification_application",
+                    aggregateId: doc._id.toString(),
+                    type: "verification.decided",
+                    payload: {
+                        agencyUserId: application.agencyUserId.toString(),
+                        decision,
+                        status: doc.status,
+                        tier: doc.tier,
+                    },
+                    dedupeKey: `verification:${doc._id.toString()}:decided:v${doc.version}`,
                 },
                 { session },
             );

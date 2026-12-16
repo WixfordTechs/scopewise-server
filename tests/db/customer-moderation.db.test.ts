@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { Types } from "mongoose";
 import request from "supertest";
+import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AuditEventModel } from "@shared/audit/audit.model.js";
 import { StaffLoginAttemptModel } from "@modules/staff-auth/models/staff-login-attempt.model.js";
@@ -118,6 +119,41 @@ describe("staff customer account management (M6-T08)", () => {
             .set(auth(token))
             .expect(200);
         expect(detail.body.data.email).toBe(customer.email);
+    });
+
+    it("reads an agency profile through the one shared staff endpoint, including staff-only fields", async () => {
+        const support = await seedStaff("mod.profile@example.com", "support");
+        const token = await signInStaff(support.email);
+        const agency = await seedCustomer({ role: "agency" });
+        await AgencyProfileModel.create({
+            userId: agency._id,
+            version: 1,
+            slug: "shared-read-studio",
+            agencyName: "Shared Read Studio",
+            rateRange: { minMinor: 100_000, maxMinor: 300_000 },
+        });
+
+        const res = await request(app)
+            .get(`${prefix}/users/${agency._id.toString()}/agency-profile`)
+            .set(auth(token))
+            .expect(200);
+        expect(res.body.data).toMatchObject({
+            agencyName: "Shared Read Studio",
+            rateRange: { minMinor: 100_000, maxMinor: 300_000 },
+        });
+
+        const client = await seedCustomer();
+        await request(app)
+            .get(`${prefix}/users/${client._id.toString()}/agency-profile`)
+            .set(auth(token))
+            .expect(404);
+        const analyst = await signInStaff(
+            (await seedStaff("mod.profile.analyst@example.com", "analyst")).email,
+        );
+        await request(app)
+            .get(`${prefix}/users/${agency._id.toString()}/agency-profile`)
+            .set(auth(analyst))
+            .expect(403);
     });
 
     it("refuses the read and the write without `moderate`", async () => {
