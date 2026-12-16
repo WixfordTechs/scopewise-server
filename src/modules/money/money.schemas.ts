@@ -60,6 +60,8 @@ const check = z
     .strict();
 export const fundsSnapshotSchema = z
     .object({
+        /** `true` when older records exist than the newest 200 shown. */
+        truncated: z.boolean(),
         funds: z.array(
             z
                 .object({

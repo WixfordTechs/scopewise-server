@@ -28,12 +28,14 @@ export class ChangeRequestService {
 
     public async snapshot(session?: ClientSession) {
         const sx = session ?? null;
-        const rows = await ChangeRequestModel.find()
+        const found = await ChangeRequestModel.find()
             .sort({ createdAt: -1 })
-            .limit(200)
+            .limit(201)
             .session(sx)
             .lean()
             .exec();
+        const truncated = found.length > 200;
+        const rows = found.slice(0, 200);
         const projects = await ProjectModel.find({ _id: { $in: rows.map((r) => r.projectId) } })
             .session(sx)
             .lean()
@@ -53,6 +55,7 @@ export class ChangeRequestService {
             session,
         );
         return {
+            truncated,
             requests: rows.map((r) => {
                 const p = project.get(r.projectId.toString());
                 return {

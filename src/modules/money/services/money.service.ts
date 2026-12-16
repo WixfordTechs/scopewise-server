@@ -45,6 +45,9 @@ const norm = (value: string): string => value.toLowerCase().replace(/\s+/g, " ")
  * writes the ledger posting and the audit event; every guarded update names the status it expects, so a retry or a
  * race cannot settle a fund twice. Nothing here calls a payment partner (F-01).
  */
+/** How many of each list a staff snapshot shows (newest first). */
+const snapshot_cap = 200;
+
 export class MoneyService {
     constructor(
         private readonly ledger: LedgerService = ledgerService,
@@ -797,11 +800,34 @@ export class MoneyService {
 
     public async snapshot(session?: ClientSession) {
         const sx = session ?? null;
-        const [funds, payouts, refunds] = await Promise.all([
-            FundModel.find().sort({ fundedAt: -1 }).limit(200).session(sx).lean().exec(),
-            PayoutModel.find().sort({ requestedAt: -1 }).limit(200).session(sx).lean().exec(),
-            RefundModel.find().sort({ createdAt: -1 }).limit(200).session(sx).lean().exec(),
+        // One more than the page, so "there are older records" is known rather than guessed.
+        const [fundRows, payoutRows, refundRows] = await Promise.all([
+            FundModel.find()
+                .sort({ fundedAt: -1 })
+                .limit(snapshot_cap + 1)
+                .session(sx)
+                .lean()
+                .exec(),
+            PayoutModel.find()
+                .sort({ requestedAt: -1 })
+                .limit(snapshot_cap + 1)
+                .session(sx)
+                .lean()
+                .exec(),
+            RefundModel.find()
+                .sort({ createdAt: -1 })
+                .limit(snapshot_cap + 1)
+                .session(sx)
+                .lean()
+                .exec(),
         ]);
+        const truncated =
+            fundRows.length > snapshot_cap ||
+            payoutRows.length > snapshot_cap ||
+            refundRows.length > snapshot_cap;
+        const funds = fundRows.slice(0, snapshot_cap);
+        const payouts = payoutRows.slice(0, snapshot_cap);
+        const refunds = refundRows.slice(0, snapshot_cap);
         const milestones = await MilestoneModel.find({
             _id: { $in: funds.map((f) => f.milestoneId) },
         })
@@ -860,6 +886,7 @@ export class MoneyService {
         }
         const balances = await this.ledger.balances(session);
         return {
+            truncated,
             funds: funds.map((f) => {
                 const m = milestone.get(f.milestoneId.toString());
                 const p = project.get(f.projectId.toString());

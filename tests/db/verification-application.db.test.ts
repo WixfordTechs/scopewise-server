@@ -1,3 +1,4 @@
+import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import type { Express } from "express";
 import { Types } from "mongoose";
 import request from "supertest";
@@ -285,6 +286,65 @@ describe("verification state machine (M8-T03)", () => {
             .expect(200);
         expect(read.body.data.status).toBe("in_review");
         expect(read.body.data.completed).toBe(1);
+    });
+
+    it("grants Proven when the agency has three completed projects and verified references", async () => {
+        const agency = await readyAgency();
+        const application = await verificationApplicationService.currentFor(
+            agency.user._id.toString(),
+        );
+        const id = application?._id.toString() as string;
+        // Completed means hired, every milestone approved, project closed (P10).
+        for (let n = 1; n <= 3; n += 1) {
+            await ProjectModel.create({
+                clientId: new Types.ObjectId(),
+                agencyId: agency.user._id,
+                title: `Finished project ${n}`,
+                scope: ["x"],
+                budgetMinor: 1000,
+                status: "closed",
+            });
+        }
+        await ProjectModel.create({
+            clientId: new Types.ObjectId(),
+            agencyId: agency.user._id,
+            title: "Still running",
+            scope: ["x"],
+            budgetMinor: 1000,
+            status: "published",
+        });
+        await verificationApplicationService.addReference(id, staffId(), {
+            name: "Rina Chowdhury",
+        });
+        let withRefs = await verificationApplicationService.addReference(id, staffId(), {
+            name: "Tanvir Ahmed",
+        });
+        for (const index of [0, 1]) {
+            withRefs = await verificationApplicationService.setReferenceStatus(id, staffId(), {
+                version: withRefs.version,
+                index,
+                status: "verified",
+            });
+        }
+        const all = Object.fromEntries(
+            ["identity", "team", "portfolio", "stack", "refs", "rates", "review"].map((key) => [
+                key,
+                1 as const,
+            ]),
+        );
+        const afterChecks = await verificationApplicationService.setChecks(id, staffId(), {
+            version: withRefs.version,
+            checks: all,
+        });
+        const approved = await verificationApplicationService.decide(id, staffId(), {
+            version: afterChecks.version,
+            decision: "approve",
+        });
+        expect(approved).toMatchObject({
+            status: "verified",
+            tier: "proven",
+            completedProjects: 3,
+        });
     });
 
     it("refuses approval while a check is outstanding, then grants Verified", async () => {

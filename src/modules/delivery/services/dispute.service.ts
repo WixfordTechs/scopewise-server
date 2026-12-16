@@ -30,12 +30,14 @@ export class DisputeService {
 
     public async snapshot(session?: ClientSession) {
         const sx = session ?? null;
-        const rows = await DisputeModel.find()
+        const found = await DisputeModel.find()
             .sort({ openedAt: -1 })
-            .limit(200)
+            .limit(201)
             .session(sx)
             .lean()
             .exec();
+        const truncated = found.length > 200;
+        const rows = found.slice(0, 200);
         const milestones = await MilestoneModel.find({
             _id: { $in: rows.map((r) => r.milestoneId) },
         })
@@ -63,6 +65,7 @@ export class DisputeService {
             session,
         );
         return {
+            truncated,
             disputes: rows.map((d) => {
                 const m = milestone.get(d.milestoneId.toString());
                 const p = project.get(d.projectId.toString());

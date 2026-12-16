@@ -1,3 +1,4 @@
+import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { Types, type ClientSession } from "mongoose";
 import {
     staffNotificationProducer,
@@ -555,7 +556,7 @@ export class VerificationApplicationService {
             }
         }
 
-        const completedProjects = this.completedProjects(application.agencyUserId);
+        const completedProjects = await this.completedProjects(application.agencyUserId);
         const target = decisionTargetOf(application, decision, completedProjects);
 
         const updated = await withTransaction(async (session: ClientSession) => {
@@ -627,12 +628,11 @@ export class VerificationApplicationService {
     }
 
     /**
-     * Completed ScopeWise projects for one agency. Delivery owns that count (M13/M14), so until it exists the
-     * answer is honestly zero rather than a guess — `proven` therefore cannot be granted early, which is the
-     * safe direction.
+     * Completed ScopeWise projects for one agency: projects it was hired for whose every milestone was approved
+     * (the project then becomes `closed`, P10). Counted at decision time and stored on the application.
      */
-    private completedProjects(_agencyUserId: Types.ObjectId): number {
-        return 0;
+    private async completedProjects(agencyUserId: Types.ObjectId): Promise<number> {
+        return ProjectModel.countDocuments({ agencyId: agencyUserId, status: "closed" }).exec();
     }
 
     /** Guards shared by every path that could open a new application. */

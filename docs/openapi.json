@@ -26899,6 +26899,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "requests": {
                           "type": "array",
                           "items": {
@@ -27011,6 +27014,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "requests"
                       ],
                       "additionalProperties": false
@@ -27127,6 +27131,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "requests": {
                           "type": "array",
                           "items": {
@@ -27239,6 +27246,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "requests"
                       ],
                       "additionalProperties": false
@@ -27377,6 +27385,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "requests": {
                           "type": "array",
                           "items": {
@@ -27489,6 +27500,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "requests"
                       ],
                       "additionalProperties": false
@@ -27606,6 +27618,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "disputes": {
                           "type": "array",
                           "items": {
@@ -27810,6 +27825,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "disputes"
                       ],
                       "additionalProperties": false
@@ -27935,6 +27951,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "disputes": {
                           "type": "array",
                           "items": {
@@ -28139,6 +28158,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "disputes"
                       ],
                       "additionalProperties": false
@@ -28301,6 +28321,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "disputes": {
                           "type": "array",
                           "items": {
@@ -28505,6 +28528,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "disputes"
                       ],
                       "additionalProperties": false
@@ -30495,6 +30519,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "funds": {
                           "type": "array",
                           "items": {
@@ -30931,6 +30958,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "funds",
                         "payouts",
                         "refunds",
@@ -32180,6 +32208,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "funds": {
                           "type": "array",
                           "items": {
@@ -32616,6 +32647,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "funds",
                         "payouts",
                         "refunds",
@@ -32751,6 +32783,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "funds": {
                           "type": "array",
                           "items": {
@@ -33187,6 +33222,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "funds",
                         "payouts",
                         "refunds",
@@ -33322,6 +33358,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "funds": {
                           "type": "array",
                           "items": {
@@ -33758,6 +33797,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "funds",
                         "payouts",
                         "refunds",
@@ -33903,6 +33943,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "funds": {
                           "type": "array",
                           "items": {
@@ -34339,6 +34382,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "funds",
                         "payouts",
                         "refunds",
@@ -34484,6 +34528,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "funds": {
                           "type": "array",
                           "items": {
@@ -34920,6 +34967,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "funds",
                         "payouts",
                         "refunds",
@@ -35074,6 +35122,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "funds": {
                           "type": "array",
                           "items": {
@@ -35510,6 +35561,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "funds",
                         "payouts",
                         "refunds",
@@ -35655,6 +35707,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "funds": {
                           "type": "array",
                           "items": {
@@ -36091,6 +36146,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "funds",
                         "payouts",
                         "refunds",
@@ -36236,6 +36292,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "funds": {
                           "type": "array",
                           "items": {
@@ -36672,6 +36731,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "funds",
                         "payouts",
                         "refunds",
@@ -36825,6 +36885,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "funds": {
                           "type": "array",
                           "items": {
@@ -37261,6 +37324,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "funds",
                         "payouts",
                         "refunds",
@@ -37415,6 +37479,9 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "truncated": {
+                          "type": "boolean"
+                        },
                         "funds": {
                           "type": "array",
                           "items": {
@@ -37851,6 +37918,7 @@
                         }
                       },
                       "required": [
+                        "truncated",
                         "funds",
                         "payouts",
                         "refunds",

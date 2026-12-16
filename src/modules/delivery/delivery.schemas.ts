@@ -43,6 +43,8 @@ export type DecideInput = z.infer<typeof decideSchema>;
 
 export const changeRequestsSnapshotSchema = z
     .object({
+        /** `true` when older requests exist than the newest 200 shown. */
+        truncated: z.boolean(),
         requests: z.array(
             z
                 .object({
@@ -72,6 +74,8 @@ export const changeRequestsSnapshotSchema = z
 
 export const disputesSnapshotSchema = z
     .object({
+        /** `true` when older disputes exist than the newest 200 shown. */
+        truncated: z.boolean(),
         disputes: z.array(
             z
                 .object({
