@@ -5168,6 +5168,8 @@
                               "library.mapped",
                               "rate_card.updated",
                               "rate_card.published",
+                              "estimate_rules.draft_saved",
+                              "estimate_rules.published",
                               "estimate.snapshot_created",
                               "estimate.previewed",
                               "brief.created",
@@ -16994,6 +16996,854 @@
                         "note",
                         "publishedAt",
                         "publishedBy"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/estimation/rules": {
+      "get": {
+        "tags": [
+          "Estimation rules"
+        ],
+        "summary": "The ten estimation rules: the draft, the published version and the history",
+        "description": "Requires the `library` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Draft, published version (version 1 is the built-in launch values), history, limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "draft": {
+                          "type": "object",
+                          "properties": {
+                            "rules": {
+                              "type": "object",
+                              "properties": {
+                                "unsure": {
+                                  "type": "integer"
+                                },
+                                "unknownApi": {
+                                  "type": "integer"
+                                },
+                                "knownApi": {
+                                  "type": "integer"
+                                },
+                                "custom": {
+                                  "type": "integer"
+                                },
+                                "addon": {
+                                  "type": "integer"
+                                },
+                                "social": {
+                                  "type": "integer"
+                                },
+                                "high": {
+                                  "type": "integer"
+                                },
+                                "med": {
+                                  "type": "integer"
+                                },
+                                "pctl": {
+                                  "type": "integer"
+                                },
+                                "contingency": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "unsure",
+                                "unknownApi",
+                                "knownApi",
+                                "custom",
+                                "addon",
+                                "social",
+                                "high",
+                                "med",
+                                "pctl",
+                                "contingency"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "isSet": {
+                              "type": "boolean"
+                            },
+                            "updatedBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "updatedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "rules",
+                            "version",
+                            "isSet",
+                            "updatedBy",
+                            "updatedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "published": {
+                          "type": "object",
+                          "properties": {
+                            "version": {
+                              "type": "integer"
+                            },
+                            "rules": {
+                              "type": "object",
+                              "properties": {
+                                "unsure": {
+                                  "type": "integer"
+                                },
+                                "unknownApi": {
+                                  "type": "integer"
+                                },
+                                "knownApi": {
+                                  "type": "integer"
+                                },
+                                "custom": {
+                                  "type": "integer"
+                                },
+                                "addon": {
+                                  "type": "integer"
+                                },
+                                "social": {
+                                  "type": "integer"
+                                },
+                                "high": {
+                                  "type": "integer"
+                                },
+                                "med": {
+                                  "type": "integer"
+                                },
+                                "pctl": {
+                                  "type": "integer"
+                                },
+                                "contingency": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "unsure",
+                                "unknownApi",
+                                "knownApi",
+                                "custom",
+                                "addon",
+                                "social",
+                                "high",
+                                "med",
+                                "pctl",
+                                "contingency"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "checksum": {
+                              "type": "string"
+                            },
+                            "note": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "builtIn": {
+                              "type": "boolean"
+                            },
+                            "draftedBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "publishedBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "publishedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "rules",
+                            "checksum",
+                            "note",
+                            "builtIn",
+                            "draftedBy",
+                            "publishedBy",
+                            "publishedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "version": {
+                                "type": "integer"
+                              },
+                              "rules": {
+                                "type": "object",
+                                "properties": {
+                                  "unsure": {
+                                    "type": "integer"
+                                  },
+                                  "unknownApi": {
+                                    "type": "integer"
+                                  },
+                                  "knownApi": {
+                                    "type": "integer"
+                                  },
+                                  "custom": {
+                                    "type": "integer"
+                                  },
+                                  "addon": {
+                                    "type": "integer"
+                                  },
+                                  "social": {
+                                    "type": "integer"
+                                  },
+                                  "high": {
+                                    "type": "integer"
+                                  },
+                                  "med": {
+                                    "type": "integer"
+                                  },
+                                  "pctl": {
+                                    "type": "integer"
+                                  },
+                                  "contingency": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "unsure",
+                                  "unknownApi",
+                                  "knownApi",
+                                  "custom",
+                                  "addon",
+                                  "social",
+                                  "high",
+                                  "med",
+                                  "pctl",
+                                  "contingency"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "checksum": {
+                                "type": "string"
+                              },
+                              "note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "builtIn": {
+                                "type": "boolean"
+                              },
+                              "draftedBy": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "publishedBy": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "publishedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "version",
+                              "rules",
+                              "checksum",
+                              "note",
+                              "builtIn",
+                              "draftedBy",
+                              "publishedBy",
+                              "publishedAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "hasUnpublishedChanges": {
+                          "type": "boolean"
+                        },
+                        "limits": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "min": {
+                                "type": "number"
+                              },
+                              "max": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "min",
+                              "max"
+                            ]
+                          }
+                        },
+                        "labels": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "draft",
+                        "published",
+                        "history",
+                        "hasUnpublishedChanges",
+                        "limits",
+                        "labels"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Estimation rules"
+        ],
+        "summary": "Save changed rules as the draft (version 0 creates it; otherwise compare-and-set)",
+        "description": "Requires the `settings` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "rules": {
+                    "type": "object",
+                    "properties": {
+                      "unsure": {
+                        "type": "integer"
+                      },
+                      "unknownApi": {
+                        "type": "integer"
+                      },
+                      "knownApi": {
+                        "type": "integer"
+                      },
+                      "custom": {
+                        "type": "integer"
+                      },
+                      "addon": {
+                        "type": "integer"
+                      },
+                      "social": {
+                        "type": "integer"
+                      },
+                      "high": {
+                        "type": "integer"
+                      },
+                      "med": {
+                        "type": "integer"
+                      },
+                      "pctl": {
+                        "type": "integer"
+                      },
+                      "contingency": {
+                        "type": "integer"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "version",
+                  "rules"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved draft with its new version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "rules": {
+                          "type": "object",
+                          "properties": {
+                            "unsure": {
+                              "type": "integer"
+                            },
+                            "unknownApi": {
+                              "type": "integer"
+                            },
+                            "knownApi": {
+                              "type": "integer"
+                            },
+                            "custom": {
+                              "type": "integer"
+                            },
+                            "addon": {
+                              "type": "integer"
+                            },
+                            "social": {
+                              "type": "integer"
+                            },
+                            "high": {
+                              "type": "integer"
+                            },
+                            "med": {
+                              "type": "integer"
+                            },
+                            "pctl": {
+                              "type": "integer"
+                            },
+                            "contingency": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "unsure",
+                            "unknownApi",
+                            "knownApi",
+                            "custom",
+                            "addon",
+                            "social",
+                            "high",
+                            "med",
+                            "pctl",
+                            "contingency"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "isSet": {
+                          "type": "boolean"
+                        },
+                        "updatedBy": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "updatedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "rules",
+                        "version",
+                        "isSet",
+                        "updatedBy",
+                        "updatedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/estimation/rules/publish": {
+      "post": {
+        "tags": [
+          "Estimation rules"
+        ],
+        "summary": "Publish the draft as the next immutable rules version (a different admin from the one who saved it)",
+        "description": "Requires the `settings` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new rules version with its checksum",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "rules": {
+                          "type": "object",
+                          "properties": {
+                            "unsure": {
+                              "type": "integer"
+                            },
+                            "unknownApi": {
+                              "type": "integer"
+                            },
+                            "knownApi": {
+                              "type": "integer"
+                            },
+                            "custom": {
+                              "type": "integer"
+                            },
+                            "addon": {
+                              "type": "integer"
+                            },
+                            "social": {
+                              "type": "integer"
+                            },
+                            "high": {
+                              "type": "integer"
+                            },
+                            "med": {
+                              "type": "integer"
+                            },
+                            "pctl": {
+                              "type": "integer"
+                            },
+                            "contingency": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "unsure",
+                            "unknownApi",
+                            "knownApi",
+                            "custom",
+                            "addon",
+                            "social",
+                            "high",
+                            "med",
+                            "pctl",
+                            "contingency"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "checksum": {
+                          "type": "string"
+                        },
+                        "note": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "builtIn": {
+                          "type": "boolean"
+                        },
+                        "draftedBy": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "publishedBy": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "publishedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "rules",
+                        "checksum",
+                        "note",
+                        "builtIn",
+                        "draftedBy",
+                        "publishedBy",
+                        "publishedAt"
                       ],
                       "additionalProperties": false
                     }

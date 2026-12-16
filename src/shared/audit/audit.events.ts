@@ -115,6 +115,8 @@ export const audit_event_metadata = {
     "library.mapped": ["libraryVersion", "strong", "weak"],
     "rate_card.updated": ["version", "fromVersion"],
     "rate_card.published": ["version", "checksum"],
+    "estimate_rules.draft_saved": ["version", "fromVersion", "changed"],
+    "estimate_rules.published": ["version", "checksum"],
     // M9-T05: a preview writes nothing, but recording which library version a number came from is what lets a
     // quoted estimate be explained later.
     // M9-T11: an estimate snapshot was issued — which pack, library and rate card version it is pinned to.
@@ -184,6 +186,7 @@ export const audit_target_types = [
     "review",
     "library",
     "rate_card",
+    "estimate_rules",
     "settings",
     "ai",
     "crm_lead",

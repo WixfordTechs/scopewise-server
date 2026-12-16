@@ -14,7 +14,7 @@ import {
     type EstimateRangeHours,
     type EstimateRoleHours,
 } from "@modules/estimate/estimate.engine.js";
-import { estimate_coefficients } from "@modules/estimate/estimate.constants.js";
+import { estimateRulesService } from "@modules/estimate/services/estimate-rules.service.js";
 import type { EstimatePreviewInput } from "@modules/estimate/estimate.schemas.js";
 
 /**
@@ -82,14 +82,18 @@ export class EstimateService {
 
         const mvpKeys = input.mvpKeys ?? [];
         const card = await this.rates.publishedCard();
-        const result = computeEstimate({
-            catalog,
-            featureKeys: input.featureKeys,
-            mvpKeys,
-            openQuestions: input.openQuestions ?? 0,
-            integ: input.integ,
-            answers: input.answers,
-        });
+        const rules = await estimateRulesService.current();
+        const result = computeEstimate(
+            {
+                catalog,
+                featureKeys: input.featureKeys,
+                mvpKeys,
+                openQuestions: input.openQuestions ?? 0,
+                integ: input.integ,
+                answers: input.answers,
+            },
+            rules.coefficients,
+        );
 
         // The audit rule for privileged POSTs is the reason this is recorded; the useful part is that a quoted
         // number can always be traced back to the library version it came from.
@@ -112,7 +116,7 @@ export class EstimateService {
             ...result,
             price: priced.price,
             priceBlocked: priced.blocked,
-            coefficients: { ...estimate_coefficients },
+            coefficients: { ...rules.coefficients, rulesVersion: rules.version },
         };
     }
 }

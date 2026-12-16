@@ -54,6 +54,8 @@ import "@modules/crm/models/crm-lead.model.js";
 import "@modules/rates/models/agency-rate-card.model.js";
 import "@modules/rates/models/rate-card-draft.model.js";
 import "@modules/rates/models/rate-card-version.model.js";
+import "@modules/estimate/models/estimate-rules-draft.model.js";
+import "@modules/estimate/models/estimate-rules-version.model.js";
 import "@modules/brief/models/brief.model.js";
 import "@modules/scope/models/brief-scope.model.js";
 import "@modules/scope/models/scope-pack.model.js";

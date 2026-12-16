@@ -69,6 +69,12 @@ import {
     sponsorshipSnapshotSchema,
 } from "@modules/marketplace/marketplace.schemas.js";
 import { consentSchema, saveConsentSchema } from "@modules/crm/services/consent.service.js";
+import {
+    estimateRulesSnapshotSchema,
+    estimateRulesVersionSchema,
+    publishEstimateRulesSchema,
+    saveEstimateRulesSchema,
+} from "@modules/estimate/estimate-rules.schemas.js";
 import { agencyRateCardSchema } from "@modules/rates/rate-card.schemas.js";
 import { calendarSnapshotSchema, saveCalendarSchema } from "@modules/calendar/calendar.schemas.js";
 import {
@@ -211,6 +217,7 @@ interface StaffEndpointBase {
         | "Verification"
         | "Feature Library"
         | "Rate card"
+        | "Estimation rules"
         | "Estimation"
         | "Customer accounts"
         | "AI cost & quality"
@@ -1454,6 +1461,62 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
             status: 200,
             description: "The new card version with its checksum",
             data: rateCardVersionEntrySchema,
+        },
+        errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "get",
+        path: "/estimation/rules",
+        tag: "Estimation rules",
+        summary: "The ten estimation rules: the draft, the published version and the history",
+        access: need("library"),
+        success: {
+            status: 200,
+            description:
+                "Draft, published version (version 1 is the built-in launch values), history, limits",
+            data: estimateRulesSnapshotSchema,
+        },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "patch",
+        path: "/estimation/rules",
+        tag: "Estimation rules",
+        summary:
+            "Save changed rules as the draft (version 0 creates it; otherwise compare-and-set)",
+        access: need("settings"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Compare-and-set on the draft version (0 = create): a replay finds the version it wrote or a conflict.",
+        },
+        audit: { kind: "events", events: ["estimate_rules.draft_saved"] },
+        body: saveEstimateRulesSchema,
+        success: {
+            status: 200,
+            description: "The saved draft with its new version",
+            data: estimateRulesSnapshotSchema.shape.draft,
+        },
+        errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/estimation/rules/publish",
+        tag: "Estimation rules",
+        summary:
+            "Publish the draft as the next immutable rules version (a different admin from the one who saved it)",
+        access: need("settings"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "The version number is claimed by a unique index, so a replay returns the version it created and a simultaneous publish gets a conflict.",
+        },
+        audit: { kind: "events", events: ["estimate_rules.published"] },
+        body: publishEstimateRulesSchema,
+        success: {
+            status: 200,
+            description: "The new rules version with its checksum",
+            data: estimateRulesVersionSchema,
         },
         errors: [400, 401, 403, 409, 503],
     },

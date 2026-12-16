@@ -13,6 +13,7 @@ import {
 } from "@modules/rates/services/rate-card.service.js";
 import { BriefModel } from "@modules/brief/models/brief.model.js";
 import { ScopePackModel, packLabel } from "@modules/scope/models/scope-pack.model.js";
+import { estimateRulesService } from "@modules/estimate/services/estimate-rules.service.js";
 import { computeEstimate, type EstimateCatalog } from "@modules/estimate/estimate.engine.js";
 import { priceEstimate } from "@modules/estimate/estimate.pricing.js";
 import {
@@ -163,16 +164,23 @@ export class EstimateSnapshotService {
                 integ: pack.answers.integ ?? null,
                 answers: { ...pack.answers },
             };
-            const result = computeEstimate({
-                catalog,
-                featureKeys,
-                mvpKeys,
-                openQuestions: inputs.openQuestions,
-                integ: inputs.integ ?? undefined,
-                answers: inputs.answers,
-            });
+            const rules = await estimateRulesService.current();
+            const result = computeEstimate(
+                {
+                    catalog,
+                    featureKeys,
+                    mvpKeys,
+                    openQuestions: inputs.openQuestions,
+                    integ: inputs.integ ?? undefined,
+                    answers: inputs.answers,
+                },
+                rules.coefficients,
+            );
             const priced = priceEstimate(result, card);
-            const coefficients: Record<string, unknown> = { ...estimate_coefficients };
+            const coefficients: Record<string, unknown> = {
+                ...rules.coefficients,
+                rulesVersion: rules.version,
+            };
             const checksum = snapshotChecksum({
                 scopePackChecksum: pack.checksum,
                 libraryVersion: published.version,

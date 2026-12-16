@@ -59,6 +59,44 @@ export const estimate_coefficients = {
     },
 } as const;
 
+/** The coefficient table with plain numbers, so a published rules version can supply its own values. */
+export interface EstimateCoefficients {
+    readonly overhead: number;
+    readonly sigma_upper: number;
+    readonly risk: {
+        readonly base: number;
+        readonly per_open_question: number;
+        readonly unknown_api: number;
+    };
+    readonly roles: {
+        readonly ux: number;
+        readonly fe: number;
+        readonly be: number;
+        readonly qa_of_total: number;
+        readonly pm_of_total: number;
+    };
+    readonly timeline: {
+        readonly low_hours_per_week: number;
+        readonly high_hours_per_week: number;
+        readonly min_low_weeks: number;
+        readonly min_gap_weeks: number;
+    };
+    readonly confidence: {
+        readonly range_min: number;
+        readonly analyst_min: number;
+        readonly deductions: {
+            readonly unsure: number;
+            readonly unknown_api: number;
+            readonly known_api: number;
+            readonly custom_type: number;
+            readonly each_yes: number;
+            readonly social_login: number;
+        };
+        readonly yes_questions: readonly string[];
+        readonly lowest_reachable_score: number;
+    };
+}
+
 export const estimate_top_drivers = 3;
 
 /**

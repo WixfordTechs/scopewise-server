@@ -1,6 +1,7 @@
 import {
     estimate_coefficients,
     estimate_top_drivers,
+    type EstimateCoefficients,
 } from "@modules/estimate/estimate.constants.js";
 
 /**
@@ -105,9 +106,13 @@ const pert = (
     return { expected, standardDeviation: Math.sqrt(variance) };
 };
 
-const rangeOf = (catalog: EstimateCatalog, keys: readonly string[]): EstimateRangeHours => {
+const rangeOf = (
+    catalog: EstimateCatalog,
+    keys: readonly string[],
+    coefficients: EstimateCoefficients,
+): EstimateRangeHours => {
     const { expected, standardDeviation } = pert(catalog, keys);
-    const { overhead, sigma_upper } = estimate_coefficients;
+    const { overhead, sigma_upper } = coefficients;
     return {
         expectedHours: expected,
         lowHours: expected * overhead,
@@ -141,8 +146,11 @@ const isVisible = (id: string, answers: Readonly<Record<string, string>>): boole
  */
 const unsure_questions = new Set(["seller", "team", "staff", "pay", "login"]);
 
-const scoreOf = (answers: Readonly<Record<string, string>>): number => {
-    const { deductions, yes_questions } = estimate_coefficients.confidence;
+const scoreOf = (
+    answers: Readonly<Record<string, string>>,
+    coefficients: EstimateCoefficients,
+): number => {
+    const { deductions, yes_questions } = coefficients.confidence;
     let score = 100;
 
     for (const [id, value] of Object.entries(answers)) {
@@ -153,7 +161,7 @@ const scoreOf = (answers: Readonly<Record<string, string>>): number => {
         if (id === "integ" && value === "unknown") score -= deductions.unknown_api;
         if (id === "integ" && value === "known") score -= deductions.known_api;
         if (id === "type" && value === "custom") score -= deductions.custom_type;
-        if ((yes_questions as readonly string[]).includes(id) && value === "yes") {
+        if (yes_questions.includes(id) && value === "yes") {
             score -= deductions.each_yes;
         }
         if (id === "login" && value === "social") score -= deductions.social_login;
@@ -162,9 +170,12 @@ const scoreOf = (answers: Readonly<Record<string, string>>): number => {
     return Math.max(0, Math.min(100, score));
 };
 
-export const confidenceOf = (answers: Readonly<Record<string, string>>): EstimateConfidence => {
-    const { range_min, analyst_min } = estimate_coefficients.confidence;
-    const score = scoreOf(answers);
+export const confidenceOf = (
+    answers: Readonly<Record<string, string>>,
+    coefficients: EstimateCoefficients = estimate_coefficients,
+): EstimateConfidence => {
+    const { range_min, analyst_min } = coefficients.confidence;
+    const score = scoreOf(answers, coefficients);
     let level: ConfidenceLevel = score >= range_min ? "high" : score >= analyst_min ? "med" : "low";
     // N-AI-01: a custom project always goes to an analyst, whatever the answers scored.
     const isCustom = answers.type === "custom";
@@ -184,19 +195,22 @@ export const confidenceOf = (answers: Readonly<Record<string, string>>): Estimat
     return { score, level, gate, reason };
 };
 
-export const computeEstimate = (input: EstimateInput): EstimateResult => {
+export const computeEstimate = (
+    input: EstimateInput,
+    coefficients: EstimateCoefficients = estimate_coefficients,
+): EstimateResult => {
     const { catalog, featureKeys, mvpKeys } = input;
     const answers = input.answers ?? {};
     const openQuestions = input.openQuestions ?? 0;
-    const { risk: riskCoefficients, roles: roleShares, timeline } = estimate_coefficients;
+    const { risk: riskCoefficients, roles: roleShares, timeline } = coefficients;
 
     const risk =
         riskCoefficients.base +
         riskCoefficients.per_open_question * openQuestions +
         (input.integ === "unknown" ? riskCoefficients.unknown_api : 0);
 
-    const full = rangeOf(catalog, featureKeys);
-    const mvp = rangeOf(catalog, mvpKeys);
+    const full = rangeOf(catalog, featureKeys, coefficients);
+    const mvp = rangeOf(catalog, mvpKeys, coefficients);
 
     const mobile = featureKeys.includes("mobile") ? pert(catalog, ["mobile"]).expected : 0;
     const rest = full.expectedHours - mobile;
@@ -236,6 +250,6 @@ export const computeEstimate = (input: EstimateInput): EstimateResult => {
         roles,
         drivers,
         timelineWeeks: [lowWeeks, highWeeks],
-        confidence: confidenceOf(answers),
+        confidence: confidenceOf(answers, coefficients),
     };
 };
