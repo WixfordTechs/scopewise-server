@@ -766,6 +766,17 @@ describe("messages between a client and a bidding agency", () => {
             `${path}?agencyId=${agency.id}&limit=3&cursor=${first.body.data.next}`,
         );
         expect(second.body.data.messages).toHaveLength(3);
+        const clientInbox = await get(client.token, "/market/inbox");
+        expect(clientInbox.body.data.threads[0]).toMatchObject({
+            project: "Build a client portal",
+            counterpart: "Studio One",
+            agencyId: agency.id,
+        });
+        const agencyInbox = await get(agency.token, "/market/inbox?limit=1");
+        expect(agencyInbox.body.data.threads).toHaveLength(1);
+        expect(agencyInbox.body.data.threads[0].counterpart).toBe("The client");
+        expect(agencyInbox.body.data.next).toBeNull();
+        expect((await get(stranger.token, "/market/inbox")).body.data.threads).toEqual([]);
         expect(await MessageModel.countDocuments({ projectId })).toBe(8);
         expect(
             (await get(client.token, `${path}?agencyId=${agency.id}&cursor=garbage`)).status,

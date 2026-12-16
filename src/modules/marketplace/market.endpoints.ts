@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+    inboxQuerySchema,
     messagesQuerySchema,
     readThreadSchema,
     sendMessageSchema,
@@ -7,6 +8,7 @@ import {
 import { walletQuerySchema, withdrawSchema } from "@modules/money/services/wallet.service.js";
 import {
     bidListSchema,
+    inboxViewSchema,
     messageListSchema,
     pageQuerySchema,
     sponsorshipApplySchema,
@@ -350,6 +352,14 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         body: readThreadSchema,
         success: done,
         errors: [400, 401, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/market/inbox",
+        summary: "Your conversations across projects, most recent first",
+        query: inboxQuerySchema,
+        success: { status: 200, description: "Conversations", data: inboxViewSchema },
+        errors: [400, 401, 503],
     },
     {
         method: "get",

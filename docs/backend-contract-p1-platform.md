@@ -172,4 +172,4 @@ Differences from the proposal wording: "hired" is recorded by the project's `age
 
 **Sponsorship (agency).** `GET /market/sponsorship`, `POST /market/sponsorship {categories, affiliated, affiliationDisclosed}`. Needs an agency that may bid (412 otherwise), known library categories, and a disclosed affiliation. One open campaign per agency (409).
 
-**Messages.** One conversation per project and agency (`message_threads` with an unread counter per side). A client names the `agencyId`; an agency sees only its own. Strangers get 404. Contact details are refused (400 with a field error) until the agency is hired. One bell notice per unread run. `GET /market/messages/unread` is the badge count.
+**Messages.** One conversation per project and agency (`message_threads` with an unread counter per side). A client names the `agencyId`; an agency sees only its own. Strangers get 404. Contact details are refused (400 with a field error) until the agency is hired. One bell notice per unread run. `GET /market/messages/unread` is the badge count; `GET /market/inbox` lists every conversation the caller is in (an agency sees "The client" until it is hired, N-PROF-01).

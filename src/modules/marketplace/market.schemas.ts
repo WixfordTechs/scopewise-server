@@ -228,3 +228,21 @@ export const messageListSchema = z
     })
     .strict();
 export const unreadSchema = z.object({ unread: z.number().int() }).strict();
+export const inboxViewSchema = z
+    .object({
+        threads: z.array(
+            z
+                .object({
+                    projectId: z.string(),
+                    project: z.string(),
+                    agencyId: z.string(),
+                    counterpart: z.string(),
+                    lastText: z.string(),
+                    lastAt: iso,
+                    unread: z.number().int(),
+                })
+                .strict(),
+        ),
+        next: z.string().nullable(),
+    })
+    .strict();

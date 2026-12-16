@@ -27,6 +27,7 @@ import {
     updateProjectSchema,
 } from "@modules/marketplace/market.schemas.js";
 import {
+    inboxQuerySchema,
     messagesQuerySchema,
     messagingService,
     readThreadSchema,
@@ -406,6 +407,16 @@ export const registerMarketRoutes = (router: Router): void => {
         validateBody(readThreadSchema),
         command("message.read", "Setting a counter to zero is repeatable.", ({ req, session }) =>
             messagingService.markRead(me(req), id(req), req.body as never, session),
+        ),
+    );
+    router.get(
+        "/market/inbox",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(
+                res,
+                await messagingService.inbox(me(req), inboxQuerySchema.parse(req.query)),
+            ),
         ),
     );
     router.get(

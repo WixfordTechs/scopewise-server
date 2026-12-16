@@ -14,6 +14,12 @@ export const messageTextSchema = z.string().trim().min(1, "Write a message.").ma
 export const sendMessageSchema = z
     .object({ agencyId: z.string().optional(), text: messageTextSchema })
     .strict();
+export const inboxQuerySchema = z
+    .object({
+        limit: z.coerce.number().int().min(1).max(50).default(30),
+        cursor: z.string().trim().min(1).max(512).optional(),
+    })
+    .strict();
 export const readThreadSchema = z.object({ agencyId: z.string().optional() }).strict();
 export const messagesQuerySchema = z
     .object({
@@ -120,6 +126,62 @@ export class MessagingService {
                     };
                 })
                 .sort((a, b) => (b.lastAt ?? "").localeCompare(a.lastAt ?? "")),
+        };
+    }
+
+    /** Every conversation the caller is in, most recent first, a page at a time. */
+    public async inbox(userId: string, query: { limit: number; cursor?: string | undefined }) {
+        const me = oid(userId);
+        const conditions: Record<string, unknown>[] = [
+            { $or: [{ clientId: me }, { agencyId: me }] },
+        ];
+        if (query.cursor) {
+            const cursor = decodeCursor(query.cursor, ["at", "id"] as const);
+            conditions.push(
+                seekCondition({
+                    field: "lastAt",
+                    direction: "desc",
+                    value: new Date(String(cursor.at)),
+                    id: new Types.ObjectId(String(cursor.id)),
+                }),
+            );
+        }
+        const rows = await MessageThreadModel.find({ $and: conditions })
+            .sort({ lastAt: -1, _id: -1 })
+            .limit(query.limit + 1)
+            .lean()
+            .exec();
+        const page = rows.slice(0, query.limit);
+        const last = page[page.length - 1];
+        const [projects, names] = await Promise.all([
+            ProjectModel.find({ _id: { $in: page.map((t) => t.projectId) } })
+                .select({ title: 1 })
+                .lean()
+                .exec(),
+            loadNames(
+                page.map((t) => t.clientId),
+                page.map((t) => t.agencyId),
+            ),
+        ]);
+        const title = new Map(projects.map((p) => [p._id.toString(), p.title]));
+        return {
+            threads: page.map((t) => {
+                const asClient = t.clientId.equals(me);
+                return {
+                    projectId: t.projectId.toString(),
+                    project: title.get(t.projectId.toString()) ?? "Project",
+                    agencyId: t.agencyId.toString(),
+                    // An agency does not learn the client's name before it is hired (N-PROF-01).
+                    counterpart: asClient ? names.agency(t.agencyId) : "The client",
+                    lastText: t.lastText,
+                    lastAt: t.lastAt.toISOString(),
+                    unread: asClient ? t.unreadClient : t.unreadAgency,
+                };
+            }),
+            next:
+                rows.length > query.limit && last
+                    ? encodeCursor({ at: last.lastAt.toISOString(), id: last._id.toString() })
+                    : null,
         };
     }
 
