@@ -88,3 +88,12 @@ Seams for M9-T08: `AiEvaluator` (`ai-evaluator.ts`, unconfigured by default), `A
 - **Pricing (N-RATE-01).** `POST /staff/estimates/preview` and estimate snapshots price from the _published_ platform card. Each priced line (UI/UX, Frontend, Backend, Mobile, QA) is `round half up(hours x rate)` once; the PM/BA line is its share (basis points) of the rounded build lines; the total is the sum of rounded lines. Without a published card the answer is `price: null` with `priceBlocked.row = "rate-card"`. A customer-facing snapshot exposes `lowMinor`/`highMinor`, currency, exponent and `rateCardVersion` only, and only when the confidence gate is `range`.
 - **Agency rate card (N-RATE-02).** `GET/PATCH /profile/agency/rates` (BFF + agency session; any member reads, owner/manager saves). Each save is the next immutable version; send the version you read (`0` for the first). Staff read it with `GET /staff/agencies/{agencyId}/rates` (`vet`). Never on a public page.
 - **Brief mapping (N-MAP-01).** `POST /staff/library/map` `{ text }` returns the matches in the published library with `strength` (strong: name/alias; weak: category), `via` and the matched `term`. Aliases (`aliases[]` on library features, 12 max, 2-60 chars) are staff-maintained and frozen into each published version. No provider is involved.
+
+## 8. CRM, consultations, consent (M9-T18, P4)
+
+- `GET /staff/crm` (board and list, **no message bodies**), `GET /staff/crm/leads/{id}` (drawer, with the message log). Permission `crm` (admin, support). Value is integer BDT minor units.
+- Commands (all need `Idempotency-Key`): `POST /crm/leads`, `PATCH /crm/leads/{id}/stage|owner|note`, `POST /crm/leads/{id}/messages|reminders|tasks|outcome|estimate-refresh`, `PATCH /crm/leads/{id}/tasks/{taskId}`. Messages and reminders are logged, never sent.
+- Stages: 16 client, 7 agency; a move may go to any stage of the lead's own kind. Outcome `won`, `lost` (reason from the fixed list required) or `reopen`; the stage is untouched.
+- One open lead per (kind, email): a repeat create or capture returns the existing lead.
+- Consultations: `GET /staff/consultations`, `POST /consultations` and `PATCH /consultations/{id}/owner` need `crm`; `POST /consultations/{id}/outcome` needs a session and is allowed for the assigned analyst or an admin (anyone else gets 404). No confidence is stored.
+- Consent wording: `GET/PATCH /staff/settings/consent` (admin). Blank until legal sets it; web capture is refused until then.

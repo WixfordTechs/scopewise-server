@@ -12,6 +12,7 @@ import { createVerificationRouter } from "@modules/verification/routes/verificat
 import { createLibraryRouter } from "@modules/library/routes/library.routes.js";
 import { createAiRouter } from "@modules/ai/routes/ai.routes.js";
 import { createRateCardRouter } from "@modules/rates/routes/rate-card.routes.js";
+import { createCrmRouter } from "@modules/crm/routes/crm.routes.js";
 import { createEstimateRouter } from "@modules/estimate/routes/estimate.routes.js";
 
 /**
@@ -41,5 +42,6 @@ export const staff_router_mounts: readonly StaffRouterMount[] = [
     { mount: "", create: createRateCardRouter },
     { mount: "", create: createAiRouter },
     { mount: "", create: createEstimateRouter },
+    { mount: "", create: createCrmRouter },
     { mount: "/users", create: createStaffUserRouter },
 ];
