@@ -52,3 +52,41 @@ export const scopeViewSchema = z
     .strict();
 
 export type SaveAnswersInput = z.infer<typeof saveAnswersSchema>;
+
+/** One locked Scope Pack version (M9-T10). `label` is the display form (`v01`); `number` is what APIs sort on. */
+export const scopePackViewSchema = z
+    .object({
+        briefId: z.string(),
+        number: z.number().int().min(1),
+        label: z.string(),
+        status: z.enum(["locked", "superseded"]),
+        answers: z.record(z.string(), z.string()),
+        scope: scopeSchema,
+        checksum: z.string(),
+        lockedAt: z.iso.datetime(),
+        supersededAt: z.iso.datetime().nullable(),
+    })
+    .strict();
+
+export const scopePackSummarySchema = z
+    .object({
+        number: z.number().int().min(1),
+        label: z.string(),
+        status: z.enum(["locked", "superseded"]),
+        itemCount: z.number().int(),
+        featureCount: z.number().int(),
+        openQuestionCount: z.number().int(),
+        checksum: z.string(),
+        lockedAt: z.iso.datetime(),
+        supersededAt: z.iso.datetime().nullable(),
+    })
+    .strict();
+
+export const currentScopePackSchema = z
+    .object({
+        current: scopePackViewSchema.nullable(),
+        latestNumber: z.number().int().min(0),
+        nextNumber: z.number().int().min(1),
+        pendingChange: z.boolean(),
+    })
+    .strict();

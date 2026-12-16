@@ -4647,6 +4647,7 @@
                               "brief.deleted",
                               "brief.anonymised",
                               "scope.derived",
+                              "scope_pack.locked",
                               "user.signed_up",
                               "user.email_verified",
                               "user.login_succeeded",
@@ -24264,6 +24265,1027 @@
                         "scope",
                         "derivedAt",
                         "nextQuestions"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified, or the account has no password yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The profile was saved elsewhere; reload to get the current version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "A precondition is not met yet (evidence missing, reapply window closed, or the record already decided)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/briefs/{briefId}/scope-pack": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "The locked Scope Pack version, or null before the first confirmation",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "briefId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current locked pack, latest number and whether the derived scope has changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "current": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "briefId": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "locked",
+                                "superseded"
+                              ]
+                            },
+                            "answers": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "scope": {
+                              "type": "object",
+                              "properties": {
+                                "items": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "itemId": {
+                                        "type": "string"
+                                      },
+                                      "featureKey": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "confirmed",
+                                          "assumed",
+                                          "review",
+                                          "excluded"
+                                        ]
+                                      },
+                                      "questionId": {
+                                        "type": "string"
+                                      },
+                                      "note": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "mvp": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "itemId",
+                                      "featureKey",
+                                      "name",
+                                      "status",
+                                      "questionId",
+                                      "note",
+                                      "mvp"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "features": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string"
+                                      },
+                                      "mvp": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "mvp"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "openQuestions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "questionId": {
+                                        "type": "string"
+                                      },
+                                      "text": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "questionId",
+                                      "text"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "items",
+                                "features",
+                                "openQuestions"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "checksum": {
+                              "type": "string"
+                            },
+                            "lockedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "supersededAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "briefId",
+                            "number",
+                            "label",
+                            "status",
+                            "answers",
+                            "scope",
+                            "checksum",
+                            "lockedAt",
+                            "supersededAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "latestNumber": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "nextNumber": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "pendingChange": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "current",
+                        "latestNumber",
+                        "nextNumber",
+                        "pendingChange"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified, or the account has no password yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/briefs/{briefId}/scope-pack/versions": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Scope Pack version history, newest first",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "briefId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every locked version with its status and counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "versions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "number": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "locked",
+                                  "superseded"
+                                ]
+                              },
+                              "itemCount": {
+                                "type": "integer"
+                              },
+                              "featureCount": {
+                                "type": "integer"
+                              },
+                              "openQuestionCount": {
+                                "type": "integer"
+                              },
+                              "checksum": {
+                                "type": "string"
+                              },
+                              "lockedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "supersededAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "number",
+                              "label",
+                              "status",
+                              "itemCount",
+                              "featureCount",
+                              "openQuestionCount",
+                              "checksum",
+                              "lockedAt",
+                              "supersededAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "versions"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified, or the account has no password yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/briefs/{briefId}/scope-pack/versions/{number}": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "One locked Scope Pack version, exactly as it was confirmed",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "briefId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "number",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The pack snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "briefId": {
+                          "type": "string"
+                        },
+                        "number": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "locked",
+                            "superseded"
+                          ]
+                        },
+                        "answers": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "scope": {
+                          "type": "object",
+                          "properties": {
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "itemId": {
+                                    "type": "string"
+                                  },
+                                  "featureKey": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "confirmed",
+                                      "assumed",
+                                      "review",
+                                      "excluded"
+                                    ]
+                                  },
+                                  "questionId": {
+                                    "type": "string"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "mvp": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "itemId",
+                                  "featureKey",
+                                  "name",
+                                  "status",
+                                  "questionId",
+                                  "note",
+                                  "mvp"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "features": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "mvp": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "key",
+                                  "mvp"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "openQuestions": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "questionId": {
+                                    "type": "string"
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "questionId",
+                                  "text"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "items",
+                            "features",
+                            "openQuestions"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "checksum": {
+                          "type": "string"
+                        },
+                        "lockedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "supersededAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "briefId",
+                        "number",
+                        "label",
+                        "status",
+                        "answers",
+                        "scope",
+                        "checksum",
+                        "lockedAt",
+                        "supersededAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified, or the account has no password yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/briefs/{briefId}/scope-pack/confirm": {
+      "post": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Confirm the derived scope and lock the next version (idempotent)",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "briefId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The newly locked pack",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "briefId": {
+                          "type": "string"
+                        },
+                        "number": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "locked",
+                            "superseded"
+                          ]
+                        },
+                        "answers": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "scope": {
+                          "type": "object",
+                          "properties": {
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "itemId": {
+                                    "type": "string"
+                                  },
+                                  "featureKey": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "confirmed",
+                                      "assumed",
+                                      "review",
+                                      "excluded"
+                                    ]
+                                  },
+                                  "questionId": {
+                                    "type": "string"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "mvp": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "itemId",
+                                  "featureKey",
+                                  "name",
+                                  "status",
+                                  "questionId",
+                                  "note",
+                                  "mvp"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "features": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "mvp": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "key",
+                                  "mvp"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "openQuestions": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "questionId": {
+                                    "type": "string"
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "questionId",
+                                  "text"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "items",
+                            "features",
+                            "openQuestions"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "checksum": {
+                          "type": "string"
+                        },
+                        "lockedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "supersededAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "briefId",
+                        "number",
+                        "label",
+                        "status",
+                        "answers",
+                        "scope",
+                        "checksum",
+                        "lockedAt",
+                        "supersededAt"
                       ],
                       "additionalProperties": false
                     }

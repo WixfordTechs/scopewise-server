@@ -61,6 +61,8 @@ export const audit_event_metadata = {
     "brief.anonymised": ["briefs"],
     // M9-T09: what the customer answered and what the server derived from it — counts and ids, never the answers.
     "scope.derived": ["briefId", "version", "items", "openQuestions"],
+    // M9-T10: a Scope Pack version was locked — which version, what it holds and which one it supersedes.
+    "scope_pack.locked": ["briefId", "number", "items", "features", "openQuestions", "supersedes"],
     "user.signed_up": ["role", "method"],
     "user.email_verified": ["sessionId"],
     "user.login_succeeded": ["sessionId", "remember", "method"],

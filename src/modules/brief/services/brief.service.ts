@@ -14,6 +14,7 @@ import {
 } from "@modules/brief/brief.constants.js";
 import { BriefModel, type BriefDoc } from "@modules/brief/models/brief.model.js";
 import { BriefScopeModel } from "@modules/scope/models/brief-scope.model.js";
+import { ScopePackModel } from "@modules/scope/models/scope-pack.model.js";
 import type { CreateBriefInput, UpdateBriefInput } from "@modules/brief/brief.schemas.js";
 
 /**
@@ -210,8 +211,10 @@ export class BriefService {
             );
         }
 
-        // DS-11: the derived scope row belongs to the brief, so deleting the draft deletes it too.
+        // DS-11: the scope and its confirmed pack versions belong to the brief, so deleting the draft deletes
+        // them too. (A submitted brief is never deleted — erasure anonymises it and keeps the record.)
         await BriefScopeModel.deleteOne({ briefId: deleted._id }).exec();
+        await ScopePackModel.deleteMany({ briefId: deleted._id }).exec();
 
         await this.audit.record({
             event: "brief.deleted",
@@ -258,8 +261,10 @@ export class BriefService {
         const result = await BriefModel.deleteMany({
             _id: { $in: doomed.map((row) => row._id) },
         }).exec();
-        // The scope row is part of the draft; an orphan scope would be a scope nobody can open.
+        // The scope row and its pack versions are part of the draft; an orphan scope would be a scope nobody
+        // can open.
         await BriefScopeModel.deleteMany({ briefId: { $in: doomed.map((row) => row._id) } }).exec();
+        await ScopePackModel.deleteMany({ briefId: { $in: doomed.map((row) => row._id) } }).exec();
         return result.deletedCount;
     }
 }

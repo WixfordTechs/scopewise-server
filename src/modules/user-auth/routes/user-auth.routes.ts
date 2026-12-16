@@ -17,6 +17,9 @@ import { authenticateUser } from "@modules/user-auth/middleware/user-authenticat
 import { requireUserBff } from "@modules/user-auth/middleware/user-bff.middleware.js";
 import { requireUserRole } from "@modules/user-auth/policy/customer-policy.js";
 import { validateBody } from "@middleware/validate.middleware.js";
+import { UnauthorizedError } from "@shared/errors/app.error.js";
+import { idempotentCommand } from "@shared/idempotency/idempotent-command.js";
+import { scopePackService } from "@modules/scope/services/scope-pack.service.js";
 import { ClientProfileController } from "@modules/profile/controllers/client-profile.controller.js";
 import {
     applyForVerificationSchema,
@@ -24,6 +27,7 @@ import {
 } from "@modules/verification/verification.schemas.js";
 import { BriefController } from "@modules/brief/controllers/brief.controller.js";
 import { ScopeController } from "@modules/scope/controllers/scope.controller.js";
+import { ScopePackController } from "@modules/scope/controllers/scope-pack.controller.js";
 import { saveAnswersSchema } from "@modules/scope/scope.schemas.js";
 import {
     createBriefSchema,
@@ -306,6 +310,49 @@ export const createUserAuthRouter = (): Router => {
         ...clientProfileGuards,
         validateBody(saveAnswersSchema),
         asyncHandler(ScopeController.saveAnswers),
+    );
+
+    // M9-T10: Scope Pack versions. Confirming locks the next version as an idempotent command.
+    router.get(
+        "/briefs/:briefId/scope-pack",
+        ...clientProfileGuards,
+        asyncHandler(ScopePackController.current),
+    );
+    router.get(
+        "/briefs/:briefId/scope-pack/versions",
+        ...clientProfileGuards,
+        asyncHandler(ScopePackController.versions),
+    );
+    router.get(
+        "/briefs/:briefId/scope-pack/versions/:number",
+        ...clientProfileGuards,
+        asyncHandler(ScopePackController.version),
+    );
+    router.post(
+        "/briefs/:briefId/scope-pack/confirm",
+        ...clientProfileGuards,
+        idempotentCommand(
+            {
+                operationId: "scope_pack.confirm",
+                retentionClass: "standard",
+                domainGuard:
+                    "The pack row is unique on (brief, number) and at most one row per brief may be locked, so a replay returns the version it locked and a racing confirm gets a conflict instead of a duplicate version.",
+            },
+            async ({ req, session }) => {
+                if (!req.customer) throw new UnauthorizedError("Authentication required");
+                const pack = await scopePackService.confirm(
+                    req.customer.id,
+                    String(req.params.briefId ?? ""),
+                    { session },
+                );
+                return {
+                    status: 200,
+                    message: `Scope Pack ${pack.label} locked`,
+                    data: pack,
+                    resourceRef: { type: "scope_pack", id: `${pack.briefId}:${pack.number}` },
+                };
+            },
+        ),
     );
 
     router.post("/logout", authenticateUser(), asyncHandler(UserAuthController.logout));

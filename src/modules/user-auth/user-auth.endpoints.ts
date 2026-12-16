@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { saveAnswersSchema, scopeViewSchema } from "@modules/scope/scope.schemas.js";
+import {
+    currentScopePackSchema,
+    saveAnswersSchema,
+    scopePackSummarySchema,
+    scopePackViewSchema,
+    scopeViewSchema,
+} from "@modules/scope/scope.schemas.js";
 import {
     briefSchema,
     createBriefSchema,
@@ -588,6 +594,51 @@ export const user_endpoints: readonly UserEndpoint[] = [
         access: session,
         body: saveAnswersSchema,
         success: { status: 200, description: "The derived scope", data: scopeViewSchema },
+        errors: [400, 401, 403, 404, 409, 412, 503],
+    },
+    {
+        method: "get",
+        path: "/briefs/{briefId}/scope-pack",
+        summary: "The locked Scope Pack version, or null before the first confirmation",
+        access: session,
+        success: {
+            status: 200,
+            description:
+                "Current locked pack, latest number and whether the derived scope has changed",
+            data: currentScopePackSchema,
+        },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/briefs/{briefId}/scope-pack/versions",
+        summary: "Scope Pack version history, newest first",
+        access: session,
+        success: {
+            status: 200,
+            description: "Every locked version with its status and counts",
+            data: z.object({ versions: z.array(scopePackSummarySchema) }),
+        },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/briefs/{briefId}/scope-pack/versions/{number}",
+        summary: "One locked Scope Pack version, exactly as it was confirmed",
+        access: session,
+        success: { status: 200, description: "The pack snapshot", data: scopePackViewSchema },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/briefs/{briefId}/scope-pack/confirm",
+        summary: "Confirm the derived scope and lock the next version (idempotent)",
+        access: session,
+        success: {
+            status: 200,
+            description: "The newly locked pack",
+            data: scopePackViewSchema,
+        },
         errors: [400, 401, 403, 404, 409, 412, 503],
     },
 ];
