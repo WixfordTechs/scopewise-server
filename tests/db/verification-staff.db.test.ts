@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { Types } from "mongoose";
 import request from "supertest";
+import { driveOutbox } from "./outbox-drive.js";
 import { OutboxModel } from "@shared/outbox/outbox.model.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AuditEventModel } from "@shared/audit/audit.model.js";
@@ -304,6 +305,65 @@ describe("staff vetting endpoints (M8-T05)", () => {
         expect(events).toHaveLength(1);
         expect(events[0]?.payload).toMatchObject({ decision: "reject", status: "rejected" });
         expect(JSON.stringify(events[0]?.payload)).not.toContain("trade licence");
+    });
+
+    it("tells the agency in its own bell once, and nobody else", async () => {
+        const analyst = await seedStaff("analyst.bell@example.test", "analyst");
+        const { user, applicationId } = await seedAgencyApplication("Bell Studio");
+        const other = await seedAgencyApplication("Other Bell Studio");
+        const application = await VerificationApplicationModel.findById(applicationId).exec();
+        await request(app)
+            .post(`${prefix}/verification/applications/${applicationId}/decision`)
+            .set({ ...staffAuth(analyst), "idempotency-key": key() })
+            .send({
+                version: application?.version as number,
+                decision: "reject",
+                reason: "The trade licence does not match the registered name.",
+            })
+            .expect(200);
+
+        // Deliver twice: the second pass must not add a second row.
+        await driveOutbox();
+        await driveOutbox();
+
+        const login = async (email: string) =>
+            (
+                await request(app)
+                    .post(`${customer_prefix}/login`)
+                    .set({ "x-user-bff-key": user_bff_secret })
+                    .send({ email, password })
+            ).body.data.token as string;
+        const mine = await login(user.email);
+        const feed = await request(app)
+            .get(`${customer_prefix}/notifications`)
+            .set({ "x-user-bff-key": user_bff_secret, authorization: `Bearer ${mine}` })
+            .expect(200);
+        expect(feed.body.data.unreadCount).toBe(1);
+        expect(feed.body.data.items[0]).toMatchObject({
+            kind: "verification.decided",
+            title: "Your verification was not approved",
+            read: false,
+        });
+        // The reason stays behind the link; the bell never carries it.
+        expect(JSON.stringify(feed.body.data)).not.toContain("trade licence");
+
+        const theirs = await login(other.user.email);
+        const empty = await request(app)
+            .get(`${customer_prefix}/notifications`)
+            .set({ "x-user-bff-key": user_bff_secret, authorization: `Bearer ${theirs}` })
+            .expect(200);
+        expect(empty.body.data.items).toEqual([]);
+        await request(app)
+            .patch(`${customer_prefix}/notifications/${feed.body.data.items[0].id}/read`)
+            .set({ "x-user-bff-key": user_bff_secret, authorization: `Bearer ${theirs}` })
+            .expect(404);
+
+        const read = await request(app)
+            .patch(`${customer_prefix}/notifications/${feed.body.data.items[0].id}/read`)
+            .set({ "x-user-bff-key": user_bff_secret, authorization: `Bearer ${mine}` })
+            .expect(200);
+        expect(read.body.data.unreadCount).toBe(0);
+        await request(app).get(`${customer_prefix}/notifications`).expect(401);
     });
 
     it("records a reference verdict, and refuses the references check too early", async () => {

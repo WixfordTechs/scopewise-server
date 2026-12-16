@@ -31,6 +31,7 @@ import "@modules/ai/models/ai-settings.model.js";
 import "@modules/ai/models/ai-state.model.js";
 import "@modules/ai/models/ai-usage.model.js";
 import "@modules/crm/models/consent-text.model.js";
+import "@modules/notifications/models/user-notification.model.js";
 import "@modules/crm/models/consultation.model.js";
 import "@modules/crm/models/crm-lead.model.js";
 import "@modules/rates/models/agency-rate-card.model.js";

@@ -17,6 +17,10 @@ import {
     password_reset_token_ttl_ms,
     role_labels,
 } from "@modules/staff-auth/constants/staff-auth.constants.js";
+import {
+    userNotificationService,
+    vettingNotice,
+} from "@modules/notifications/services/user-notification.service.js";
 import { UserModel } from "@modules/user-auth/models/user.model.js";
 import { UserTokenModel } from "@modules/user-auth/models/user-token.model.js";
 import { UserVerificationCodeModel } from "@modules/user-auth/models/user-verification-code.model.js";
@@ -240,6 +244,22 @@ export const makeMailHandlers = (deps: MailHandlerDeps = defaultMailHandlerDeps(
         await submit(doc, user.email, email.subject, email.html, email.text);
     };
 
+    /** In-app only (X-NOT-01): writes the agency's bell row once per event; sends no email. */
+    const verificationDecided = async (doc: OutboxDoc): Promise<void> => {
+        const payload = doc.payload as { agencyUserId?: string; decision?: string; tier?: string };
+        if (!payload.agencyUserId || !payload.decision) {
+            throw expiredError(mail_event_types.verificationDecided);
+        }
+        const notice = vettingNotice(payload.decision, payload.tier);
+        await userNotificationService.createOnce({
+            userId: payload.agencyUserId,
+            kind: "verification.decided",
+            ...notice,
+            href: "/workspace",
+            sourceEventId: doc.eventId,
+        });
+    };
+
     const userAccountErased = async (doc: OutboxDoc): Promise<void> => {
         const to = asString(doc.payload.to);
         const name = asString(doc.payload.name);
@@ -309,6 +329,7 @@ export const makeMailHandlers = (deps: MailHandlerDeps = defaultMailHandlerDeps(
         userDataExport,
         userDeletionScheduled,
         userAccountErased,
+        verificationDecided,
         staffInvite,
         staffPasswordReset,
     };
@@ -333,6 +354,7 @@ export const registerMailHandlers = (deps: MailHandlerDeps = defaultMailHandlerD
     outboxHandlers.register(mail_event_types.userDataExport, handlers.userDataExport);
     outboxHandlers.register(mail_event_types.userDeletionScheduled, handlers.userDeletionScheduled);
     outboxHandlers.register(mail_event_types.userAccountErased, handlers.userAccountErased);
+    outboxHandlers.register(mail_event_types.verificationDecided, handlers.verificationDecided);
     outboxHandlers.register(mail_event_types.staffInvite, handlers.staffInvite);
     outboxHandlers.register(mail_event_types.staffPasswordReset, handlers.staffPasswordReset);
 };

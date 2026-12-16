@@ -22,6 +22,24 @@ import {
     user_roles,
     week_starts,
 } from "@modules/user-auth/constants/user-auth.constants.js";
+const notificationFeedSchema = z
+    .object({
+        items: z.array(
+            z
+                .object({
+                    id: z.string(),
+                    kind: z.string(),
+                    title: z.string(),
+                    subtitle: z.string(),
+                    href: z.string(),
+                    read: z.boolean(),
+                    createdAt: z.iso.datetime(),
+                })
+                .strict(),
+        ),
+        unreadCount: z.number().int(),
+    })
+    .strict();
 import { captureLeadSchema } from "@modules/crm/crm.schemas.js";
 import { consentSchema } from "@modules/crm/services/consent.service.js";
 import {
@@ -314,6 +332,38 @@ export const user_endpoints: readonly UserEndpoint[] = [
         body: updateAgencyProfileSchema,
         success: { status: 200, description: "Saved profile", data: agencyProfileSchema },
         errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "get",
+        path: "/notifications",
+        summary: "Your in-app notifications, newest first, with the unread count",
+        access: session,
+        success: { status: 200, description: "The feed", data: notificationFeedSchema },
+        errors: [401, 503],
+    },
+    {
+        method: "post",
+        path: "/notifications/read-all",
+        summary: "Mark all of your notifications read",
+        access: session,
+        success: {
+            status: 200,
+            description: "How many moved",
+            data: z.object({ updated: z.number().int(), unreadCount: z.literal(0) }).strict(),
+        },
+        errors: [401, 503],
+    },
+    {
+        method: "patch",
+        path: "/notifications/{id}/read",
+        summary: "Mark one of your notifications read (repeating is harmless)",
+        access: session,
+        success: {
+            status: 200,
+            description: "The unread count after the change",
+            data: z.object({ id: z.string(), unreadCount: z.number().int() }).strict(),
+        },
+        errors: [400, 401, 404, 503],
     },
     {
         method: "get",

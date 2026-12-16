@@ -26,6 +26,7 @@ import { consentService } from "@modules/crm/services/consent.service.js";
 import { crmService } from "@modules/crm/services/crm.service.js";
 import { withTransaction } from "@shared/database/transaction.js";
 import { ApiResponse } from "@shared/http/api-response.js";
+import { userNotificationService } from "@modules/notifications/services/user-notification.service.js";
 import { saveAgencyRateCardSchema } from "@modules/rates/rate-card.schemas.js";
 import { ClientProfileController } from "@modules/profile/controllers/client-profile.controller.js";
 import {
@@ -81,6 +82,37 @@ export const createUserAuthRouter = (): Router => {
         ...agencyProfileGuards,
         validateBody(updateAgencyProfileSchema),
         asyncHandler(ClientProfileController.updateAgency),
+    );
+
+    // X-NOT-01 / M12-T08: the signed-in customer's own in-app bell. Scoped by the session, never by client input.
+    const anyCustomer = [requireUserBff(), authenticateUser()];
+    const customerId = (req: { customer?: { id: string } }): string => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        return req.customer.id;
+    };
+    router.get(
+        "/notifications",
+        ...anyCustomer,
+        asyncHandler(async (req, res) => {
+            ApiResponse.ok(res, await userNotificationService.feed(customerId(req)));
+        }),
+    );
+    router.post(
+        "/notifications/read-all",
+        ...anyCustomer,
+        asyncHandler(async (req, res) => {
+            ApiResponse.ok(res, await userNotificationService.markAllRead(customerId(req)));
+        }),
+    );
+    router.patch(
+        "/notifications/:id/read",
+        ...anyCustomer,
+        asyncHandler(async (req, res) => {
+            ApiResponse.ok(
+                res,
+                await userNotificationService.markRead(customerId(req), String(req.params.id)),
+            );
+        }),
     );
 
     // N-RATE-02: the agency's own rate card. Any member reads it; the owner or a manager saves a new version.

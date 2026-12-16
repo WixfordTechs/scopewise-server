@@ -20,6 +20,8 @@ export const mail_event_types = {
     userAccountErased: "user.account_erased_notice",
     staffInvite: "staff.invite.requested",
     staffPasswordReset: "staff.password_reset.requested",
+    /** Not an email: the in-app notice for an agency vetting decision (X-NOT-01, M8-T07). Shares the registry so the status tooling counts it. */
+    verificationDecided: "verification.decided",
 } as const;
 
 export type MailEventType = (typeof mail_event_types)[keyof typeof mail_event_types];
