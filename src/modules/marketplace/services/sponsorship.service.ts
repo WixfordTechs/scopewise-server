@@ -1,6 +1,13 @@
 import { Types, type ClientSession } from "mongoose";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
-import { ConflictError, InvalidIdError, NotFoundError } from "@shared/errors/app.error.js";
+import {
+    ConflictError,
+    InvalidIdError,
+    NotFoundError,
+    PreconditionFailedError,
+    ValidationError,
+} from "@shared/errors/app.error.js";
+import { LibraryFeatureModel } from "@modules/library/models/library-feature.model.js";
 import type { AuthenticatedStaff } from "@modules/staff-auth/types/staff-auth.types.js";
 import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
 import {
@@ -65,7 +72,73 @@ export class SponsorshipService {
         };
     }
 
-    /** The agency's application. Not a route yet: the customer screen arrives with the marketplace flows. */
+    /** What the agency sees: its latest campaign, whether it may apply, and the categories it can pick. */
+    public async mine(agencyId: string) {
+        const id = oid(agencyId);
+        const [latest, fit, categories] = await Promise.all([
+            CampaignModel.findOne({ agencyId: id }).sort({ createdAt: -1 }).lean().exec(),
+            this.eligibility.canBid(agencyId),
+            LibraryFeatureModel.distinct("category").exec(),
+        ]);
+        const open = latest?.status === "pending" || latest?.status === "active";
+        return {
+            campaign: latest
+                ? {
+                      id: latest._id.toString(),
+                      status: latest.status,
+                      categories: latest.categories,
+                      since: (latest.startedAt ?? latest.createdAt).toISOString(),
+                      impressions: latest.impressions,
+                      clicks: latest.clicks,
+                      reason:
+                          latest.status === "rejected" || latest.status === "stopped"
+                              ? latest.decisionReason
+                              : null,
+                  }
+                : null,
+            canApply: fit.allowed && !open,
+            blockedReason: open
+                ? "You already have an open campaign."
+                : fit.allowed
+                  ? null
+                  : (fit.reasons[0] ?? "Your agency is not verified."),
+            categories: categories.sort(),
+        };
+    }
+
+    /** An agency applies for itself: it must be eligible to bid, pick known categories, and disclose any affiliation. */
+    public async applyAsAgency(
+        agencyId: string,
+        input: { categories: string[]; affiliated: boolean; affiliationDisclosed: boolean },
+        session: ClientSession,
+    ): Promise<string> {
+        const fit = await this.eligibility.canBid(agencyId);
+        if (!fit.allowed) {
+            throw new PreconditionFailedError(
+                fit.reasons[0] ?? "Your agency must be verified before it can be sponsored.",
+            );
+        }
+        const known = new Set(
+            await LibraryFeatureModel.distinct("category").session(session).exec(),
+        );
+        const unknown = input.categories.filter((c) => !known.has(c));
+        if (unknown.length > 0) {
+            throw new ValidationError([
+                { field: "categories", message: `Unknown category: ${unknown[0]}.` },
+            ]);
+        }
+        if (input.affiliated && !input.affiliationDisclosed) {
+            throw new ValidationError([
+                {
+                    field: "affiliationDisclosed",
+                    message: "Say that the sponsored profile is affiliated, so it can be labelled.",
+                },
+            ]);
+        }
+        return this.apply(agencyId, input, session);
+    }
+
+    /** The agency's application. */
     public async apply(
         agencyId: string,
         input: { categories: string[]; affiliated: boolean; affiliationDisclosed: boolean },

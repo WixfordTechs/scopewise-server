@@ -1,3 +1,4 @@
+import { decodeCursor, encodeCursor, seekCondition } from "@shared/http/pagination.js";
 import { Types, type ClientSession } from "mongoose";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import {
@@ -19,6 +20,17 @@ const oid = (value: string, what: string): Types.ObjectId => {
     return new Types.ObjectId(value);
 };
 
+const resume = (cursor: string | undefined, field: string): Record<string, unknown> => {
+    if (!cursor) return {};
+    const c = decodeCursor(cursor, ["at", "id"] as const);
+    return seekCondition({
+        field,
+        direction: "desc",
+        value: new Date(String(c.at)),
+        id: new Types.ObjectId(String(c.id)),
+    });
+};
+
 /**
  * Change requests (D-01…D-03). Staff add internal notes and nudge; they never approve or reject. The other party
  * decides, through `decide`, which the customer screen will call (not a route yet).
@@ -26,16 +38,20 @@ const oid = (value: string, what: string): Types.ObjectId => {
 export class ChangeRequestService {
     constructor(private readonly audit: AuditService = auditService) {}
 
-    public async snapshot(session?: ClientSession) {
+    public async snapshot(session?: ClientSession, cursor?: string) {
         const sx = session ?? null;
-        const found = await ChangeRequestModel.find()
-            .sort({ createdAt: -1 })
+        const found = await ChangeRequestModel.find(resume(cursor, "createdAt"))
+            .sort({ createdAt: -1, _id: -1 })
             .limit(201)
             .session(sx)
             .lean()
             .exec();
-        const truncated = found.length > 200;
         const rows = found.slice(0, 200);
+        const last = rows[rows.length - 1];
+        const next =
+            found.length > 200 && last
+                ? encodeCursor({ at: last.createdAt.toISOString(), id: last._id.toString() })
+                : null;
         const projects = await ProjectModel.find({ _id: { $in: rows.map((r) => r.projectId) } })
             .session(sx)
             .lean()
@@ -55,7 +71,7 @@ export class ChangeRequestService {
             session,
         );
         return {
-            truncated,
+            next,
             requests: rows.map((r) => {
                 const p = project.get(r.projectId.toString());
                 return {

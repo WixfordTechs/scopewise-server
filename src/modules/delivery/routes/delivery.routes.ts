@@ -19,6 +19,7 @@ import {
     type DecideInput,
 } from "@modules/delivery/delivery.schemas.js";
 import type { Party } from "@modules/delivery/delivery.constants.js";
+import { staffCursorQuerySchema } from "@modules/delivery/delivery.schemas.js";
 import { changeRequestService } from "@modules/delivery/services/change-request.service.js";
 import { disputeService } from "@modules/delivery/services/dispute.service.js";
 import { reviewModerationService } from "@modules/delivery/services/review-moderation.service.js";
@@ -54,8 +55,14 @@ export const createDeliveryRouter = (): Router => {
     router.get(
         "/change-requests",
         ...moderate,
-        asyncHandler(async (_req, res) => {
-            ApiResponse.ok(res, await changeRequestService.snapshot());
+        asyncHandler(async (req, res) => {
+            ApiResponse.ok(
+                res,
+                await changeRequestService.snapshot(
+                    undefined,
+                    staffCursorQuerySchema.parse(req.query).cursor,
+                ),
+            );
         }),
     );
     router.post(
@@ -93,8 +100,14 @@ export const createDeliveryRouter = (): Router => {
     router.get(
         "/disputes",
         ...moderate,
-        asyncHandler(async (_req, res) => {
-            ApiResponse.ok(res, await disputeService.snapshot());
+        asyncHandler(async (req, res) => {
+            ApiResponse.ok(
+                res,
+                await disputeService.snapshot(
+                    undefined,
+                    staffCursorQuerySchema.parse(req.query).cursor,
+                ),
+            );
         }),
     );
     router.post(

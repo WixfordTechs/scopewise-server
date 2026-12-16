@@ -39,6 +39,7 @@ export const registerUserAuthPaths = (doc: OpenApiDocument): void => {
                     : [{ userBffKey: [], userSession: [] }],
             request: {
                 ...(params && { params }),
+                ...(endpoint.query && { query: endpoint.query as z.ZodObject }),
                 ...(endpoint.body && {
                     body: { content: { "application/json": { schema: endpoint.body } } },
                 }),

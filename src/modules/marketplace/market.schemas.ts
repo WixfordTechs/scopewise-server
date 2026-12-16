@@ -97,9 +97,13 @@ const projectView = z
     .strict();
 
 export const projectViewSchema = projectView;
-export const projectListSchema = z.object({ projects: z.array(projectView) }).strict();
+export const projectListSchema = z
+    .object({ projects: z.array(projectView), next: z.string().nullable() })
+    .strict();
 export const bidViewSchema = bidView;
-export const bidListSchema = z.object({ bids: z.array(bidView) }).strict();
+export const bidListSchema = z
+    .object({ bids: z.array(bidView), next: z.string().nullable() })
+    .strict();
 export const idResultSchema = z.object({ id: z.string() }).strict();
 
 export const changeListSchema = z
@@ -144,3 +148,83 @@ export const disputeListSchema = z
         ),
     })
     .strict();
+
+export const pageQuerySchema = z
+    .object({
+        limit: z.coerce.number().int().min(1).max(50).default(20),
+        cursor: z.string().trim().min(1).max(512).optional(),
+    })
+    .strict();
+
+export const sponsorshipApplySchema = z
+    .object({
+        categories: z.array(z.string().trim().min(1).max(80)).min(1).max(10),
+        affiliated: z.boolean(),
+        affiliationDisclosed: z.boolean(),
+    })
+    .strict();
+export const sponsorshipViewSchema = z
+    .object({
+        campaign: z
+            .object({
+                id: z.string(),
+                status: z.string(),
+                categories: z.array(z.string()),
+                since: iso,
+                impressions: z.number().int(),
+                clicks: z.number().int(),
+                reason: z.string().nullable(),
+            })
+            .strict()
+            .nullable(),
+        canApply: z.boolean(),
+        blockedReason: z.string().nullable(),
+        categories: z.array(z.string()),
+    })
+    .strict();
+export const walletViewSchema = z
+    .object({
+        agencyName: z.string(),
+        availableMinor: z.number().int(),
+        minimumMinor: z.number().int(),
+        methods: z.array(z.string()),
+        payouts: z.array(
+            z
+                .object({
+                    id: z.string(),
+                    amountMinor: z.number().int(),
+                    method: z.string(),
+                    status: z.string(),
+                    requestedAt: iso,
+                    paidAt: iso.nullable(),
+                })
+                .strict(),
+        ),
+        next: z.string().nullable(),
+    })
+    .strict();
+export const threadListSchema = z
+    .object({
+        threads: z.array(
+            z
+                .object({
+                    agencyId: z.string(),
+                    agency: z.string(),
+                    lastText: z.string(),
+                    lastAt: iso.nullable(),
+                    unread: z.number().int(),
+                })
+                .strict(),
+        ),
+    })
+    .strict();
+export const messageListSchema = z
+    .object({
+        messages: z.array(
+            z.object({ id: z.string(), mine: z.boolean(), text: z.string(), at: iso }).strict(),
+        ),
+        next: z.string().nullable(),
+        open: z.boolean(),
+    })
+    .strict();
+export const unreadSchema = z.object({ unread: z.number().int() }).strict();

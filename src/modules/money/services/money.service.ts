@@ -1,3 +1,5 @@
+import { decodeCursor, encodeCursor, seekCondition } from "@shared/http/pagination.js";
+import { moneySettingsService } from "@modules/money/services/money-settings.service.js";
 import { Types, type ClientSession } from "mongoose";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import { withTransaction } from "@shared/database/transaction.js";
@@ -17,7 +19,6 @@ import { queueNotice } from "@modules/marketplace/services/marketplace-notice.js
 import { loadNames } from "@modules/delivery/services/names.js";
 import {
     auto_release_days,
-    minimum_payout_minor,
     reminder_days,
     type ReleaseHow,
 } from "@modules/money/money.constants.js";
@@ -47,6 +48,7 @@ const norm = (value: string): string => value.toLowerCase().replace(/\s+/g, " ")
  */
 /** How many of each list a staff snapshot shows (newest first). */
 const snapshot_cap = 200;
+export type MoneyList = "funds" | "payouts" | "refunds";
 
 export class MoneyService {
     constructor(
@@ -547,9 +549,10 @@ export class MoneyService {
     ): Promise<string> {
         const agencyId = oid(input.agencyId, "Agency");
         await this.lock(`agency:${input.agencyId}`, session);
-        if (input.amountMinor < minimum_payout_minor) {
+        const minimum = await moneySettingsService.minimumPayoutMinor(session);
+        if (input.amountMinor < minimum) {
             throw new ConflictError(
-                `The minimum withdrawal is ${minimum_payout_minor} minor units.`,
+                `The minimum withdrawal is ${(minimum / 100).toLocaleString("en-US")} BDT.`,
             );
         }
         const available = await this.available(agencyId, session);
@@ -798,36 +801,65 @@ export class MoneyService {
 
     // ---- read ----------------------------------------------------------------------------------------------
 
-    public async snapshot(session?: ClientSession) {
+    /**
+     * The newest page of each list, or — when `older` names one list and a cursor — the page of that list after the
+     * cursor (the other lists are the newest page again, so a client can keep one snapshot and swap one list in).
+     */
+    public async snapshot(session?: ClientSession, older?: { list: MoneyList; cursor: string }) {
         const sx = session ?? null;
+        const after = (list: MoneyList, field: string): Record<string, unknown> => {
+            if (older?.list !== list) return {};
+            const c = decodeCursor(older.cursor, ["at", "id"] as const);
+            return seekCondition({
+                field,
+                direction: "desc",
+                value: new Date(String(c.at)),
+                id: new Types.ObjectId(String(c.id)),
+            });
+        };
         // One more than the page, so "there are older records" is known rather than guessed.
         const [fundRows, payoutRows, refundRows] = await Promise.all([
-            FundModel.find()
-                .sort({ fundedAt: -1 })
+            FundModel.find(after("funds", "fundedAt"))
+                .sort({ fundedAt: -1, _id: -1 })
                 .limit(snapshot_cap + 1)
                 .session(sx)
                 .lean()
                 .exec(),
-            PayoutModel.find()
-                .sort({ requestedAt: -1 })
+            PayoutModel.find(after("payouts", "requestedAt"))
+                .sort({ requestedAt: -1, _id: -1 })
                 .limit(snapshot_cap + 1)
                 .session(sx)
                 .lean()
                 .exec(),
-            RefundModel.find()
-                .sort({ createdAt: -1 })
+            RefundModel.find(after("refunds", "createdAt"))
+                .sort({ createdAt: -1, _id: -1 })
                 .limit(snapshot_cap + 1)
                 .session(sx)
                 .lean()
                 .exec(),
         ]);
-        const truncated =
-            fundRows.length > snapshot_cap ||
-            payoutRows.length > snapshot_cap ||
-            refundRows.length > snapshot_cap;
-        const funds = fundRows.slice(0, snapshot_cap);
-        const payouts = payoutRows.slice(0, snapshot_cap);
-        const refunds = refundRows.slice(0, snapshot_cap);
+        const cut = <T extends { _id: Types.ObjectId }>(rows: T[], at: (row: T) => Date) => {
+            const page = rows.slice(0, snapshot_cap);
+            const last = page[page.length - 1];
+            return {
+                page,
+                next:
+                    rows.length > snapshot_cap && last
+                        ? encodeCursor({ at: at(last).toISOString(), id: last._id.toString() })
+                        : null,
+            };
+        };
+        const fundsPage = cut(fundRows, (r) => r.fundedAt);
+        const payoutsPage = cut(payoutRows, (r) => r.requestedAt);
+        const refundsPage = cut(refundRows, (r) => r.createdAt);
+        const next = {
+            funds: fundsPage.next,
+            payouts: payoutsPage.next,
+            refunds: refundsPage.next,
+        };
+        const funds = fundsPage.page;
+        const payouts = payoutsPage.page;
+        const refunds = refundsPage.page;
         const milestones = await MilestoneModel.find({
             _id: { $in: funds.map((f) => f.milestoneId) },
         })
@@ -886,7 +918,7 @@ export class MoneyService {
         }
         const balances = await this.ledger.balances(session);
         return {
-            truncated,
+            next,
             funds: funds.map((f) => {
                 const m = milestone.get(f.milestoneId.toString());
                 const p = project.get(f.projectId.toString());
@@ -961,7 +993,7 @@ export class MoneyService {
                 payoutInTransitMinor: balances.payout_in_transit,
                 refundInTransitMinor: balances.refund_in_transit,
             },
-            minimumPayoutMinor: minimum_payout_minor,
+            minimumPayoutMinor: await moneySettingsService.minimumPayoutMinor(session),
             reconciliation: await reconciliationService.summary(session),
         };
     }
@@ -1025,6 +1057,19 @@ export class MoneyService {
             .lean()
             .exec();
         return profile?.agencyName ?? "";
+    }
+
+    /** What an agency could withdraw right now: what it is owed, less withdrawals still in review. */
+    public async availableFor(agencyId: string, session?: ClientSession): Promise<number> {
+        const id = oid(agencyId, "Agency");
+        const owed = await this.ledger.balance("agency_owed", session, { partyId: id });
+        const pending = await PayoutModel.aggregate<{ n: number }>([
+            { $match: { agencyId: id, status: "review" } },
+            { $group: { _id: null, n: { $sum: "$amountMinor" } } },
+        ])
+            .session(session ?? null)
+            .exec();
+        return owed - (pending[0]?.n ?? 0);
     }
 
     private async available(agencyId: Types.ObjectId, session: ClientSession): Promise<number> {

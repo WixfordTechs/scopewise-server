@@ -1,6 +1,19 @@
 import { z } from "zod";
 import {
+    messagesQuerySchema,
+    readThreadSchema,
+    sendMessageSchema,
+} from "@modules/messaging/services/messaging.service.js";
+import { walletQuerySchema, withdrawSchema } from "@modules/money/services/wallet.service.js";
+import {
     bidListSchema,
+    messageListSchema,
+    pageQuerySchema,
+    sponsorshipApplySchema,
+    sponsorshipViewSchema,
+    threadListSchema,
+    unreadSchema,
+    walletViewSchema,
     changeListSchema,
     disputeListSchema,
     changesNoteSchema,
@@ -25,6 +38,8 @@ export interface MarketEndpoint {
     readonly summary: string;
     readonly role?: "client" | "agency";
     readonly body?: z.ZodType;
+    /** Query parameters, for reads that page. */
+    readonly query?: z.ZodType;
     readonly success: {
         readonly status: 200;
         readonly data?: z.ZodType;
@@ -76,7 +91,8 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         method: "get",
         path: "/market/projects",
         role: "client",
-        summary: "Your projects",
+        summary: "Your projects, newest first, a page at a time",
+        query: pageQuerySchema,
         success: { status: 200, description: "Your projects", data: projectListSchema },
         errors: [401, 503],
     },
@@ -167,7 +183,8 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         method: "get",
         path: "/market/browse",
         role: "agency",
-        summary: "Published projects open for bids",
+        summary: "Published projects open for bids, newest first, a page at a time",
+        query: pageQuerySchema,
         success: { status: 200, description: "Open projects", data: projectListSchema },
         errors: [401, 412, 503],
     },
@@ -192,7 +209,8 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         method: "get",
         path: "/market/my-bids",
         role: "agency",
-        summary: "Your bids",
+        summary: "Your bids, newest first, a page at a time",
+        query: pageQuerySchema,
         success: { status: 200, description: "Your bids", data: bidListSchema },
         errors: [401, 503],
     },
@@ -266,5 +284,78 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         body: answerSchema,
         success: done,
         errors: err,
+    },
+    {
+        method: "get",
+        path: "/market/wallet",
+        role: "agency",
+        summary: "Your balance, the withdrawal rules and your withdrawal requests",
+        query: walletQuerySchema,
+        success: { status: 200, description: "The wallet", data: walletViewSchema },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/market/withdrawals",
+        role: "agency",
+        summary: "Ask to withdraw money you are owed (staff review it before it is sent)",
+        body: withdrawSchema,
+        success: { status: 200, description: "The request's id", data: idResultSchema },
+        errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "get",
+        path: "/market/sponsorship",
+        role: "agency",
+        summary: "Your sponsorship status and whether you can apply",
+        success: { status: 200, description: "Sponsorship", data: sponsorshipViewSchema },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "post",
+        path: "/market/sponsorship",
+        role: "agency",
+        summary: "Apply to be sponsored in the categories you pick",
+        body: sponsorshipApplySchema,
+        success: { status: 200, description: "The application's id", data: idResultSchema },
+        errors: [400, 401, 403, 409, 412, 503],
+    },
+    {
+        method: "get",
+        path: "/market/projects/{id}/threads",
+        summary: "The conversations on a project, with unread counts",
+        success: { status: 200, description: "Conversations", data: threadListSchema },
+        errors: [401, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/market/projects/{id}/messages",
+        summary: "One conversation, newest first, a page at a time",
+        query: messagesQuerySchema,
+        success: { status: 200, description: "Messages", data: messageListSchema },
+        errors: [400, 401, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/market/projects/{id}/messages",
+        summary: "Send a message (contact details are refused until a bid is approved)",
+        body: sendMessageSchema,
+        success: { status: 200, description: "The message's id", data: idResultSchema },
+        errors: [400, 401, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/market/projects/{id}/messages/read",
+        summary: "Mark a conversation read",
+        body: readThreadSchema,
+        success: done,
+        errors: [400, 401, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/market/messages/unread",
+        summary: "How many messages are waiting for you across all projects",
+        success: { status: 200, description: "Unread count", data: unreadSchema },
+        errors: [401, 503],
     },
 ];

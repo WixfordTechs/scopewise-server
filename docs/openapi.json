@@ -5149,6 +5149,7 @@
                               "marketplace.review_restored",
                               "marketplace.review_removed",
                               "fees.version_scheduled",
+                              "money.settings_saved",
                               "money.fund_funded",
                               "money.fund_released",
                               "money.fund_reminded",
@@ -26914,12 +26915,24 @@
         "tags": [
           "Change requests"
         ],
-        "summary": "Change requests with staff notes",
+        "summary": "Change requests with staff notes, newest first",
         "description": "Requires the `moderate` permission (roles: admin, support). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
             "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
           }
         ],
         "responses": {
@@ -26948,8 +26961,11 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "requests": {
                           "type": "array",
@@ -27063,7 +27079,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "requests"
                       ],
                       "additionalProperties": false
@@ -27180,8 +27196,11 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "requests": {
                           "type": "array",
@@ -27295,7 +27314,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "requests"
                       ],
                       "additionalProperties": false
@@ -27434,8 +27453,11 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "requests": {
                           "type": "array",
@@ -27549,7 +27571,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "requests"
                       ],
                       "additionalProperties": false
@@ -27633,12 +27655,24 @@
         "tags": [
           "Disputes"
         ],
-        "summary": "Disputes",
+        "summary": "Disputes, newest first",
         "description": "Requires the `moderate` permission (roles: admin, support). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
             "staffBffKey": [],
             "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
           }
         ],
         "responses": {
@@ -27667,8 +27701,11 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "disputes": {
                           "type": "array",
@@ -27874,7 +27911,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "disputes"
                       ],
                       "additionalProperties": false
@@ -28000,8 +28037,11 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "disputes": {
                           "type": "array",
@@ -28207,7 +28247,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "disputes"
                       ],
                       "additionalProperties": false
@@ -28370,8 +28410,11 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "disputes": {
                           "type": "array",
@@ -28577,7 +28620,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "disputes"
                       ],
                       "additionalProperties": false
@@ -30542,6 +30585,31 @@
             "staffSession": []
           }
         ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "funds",
+                "payouts",
+                "refunds"
+              ]
+            },
+            "required": false,
+            "name": "list",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
             "description": "The funds snapshot",
@@ -30568,8 +30636,34 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": "object",
+                          "properties": {
+                            "funds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "payouts": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "refunds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "funds",
+                            "payouts",
+                            "refunds"
+                          ],
+                          "additionalProperties": false
                         },
                         "funds": {
                           "type": "array",
@@ -31007,7 +31101,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "funds",
                         "payouts",
                         "refunds",
@@ -31391,6 +31485,283 @@
           },
           "403": {
             "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/money/settings": {
+      "get": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Money settings (minimum withdrawal)",
+        "description": "Requires the `revenue` permission (roles: admin, finance). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Money settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "minimumPayoutMinor": {
+                          "type": "integer"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "isSet": {
+                          "type": "boolean"
+                        },
+                        "limits": {
+                          "type": "object",
+                          "properties": {
+                            "min": {
+                              "type": "integer"
+                            },
+                            "max": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "min",
+                            "max"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "minimumPayoutMinor",
+                        "version",
+                        "isSet",
+                        "limits"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Save the money settings (minimum withdrawal)",
+        "description": "Requires the `payouts` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "minimumPayoutMinor": {
+                    "type": "integer",
+                    "minimum": 10000,
+                    "maximum": 100000000
+                  }
+                },
+                "required": [
+                  "version",
+                  "minimumPayoutMinor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Money settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "minimumPayoutMinor": {
+                          "type": "integer"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "isSet": {
+                          "type": "boolean"
+                        },
+                        "limits": {
+                          "type": "object",
+                          "properties": {
+                            "min": {
+                              "type": "integer"
+                            },
+                            "max": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "min",
+                            "max"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "minimumPayoutMinor",
+                        "version",
+                        "isSet",
+                        "limits"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
             "content": {
               "application/json": {
                 "schema": {
@@ -32257,8 +32628,34 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": "object",
+                          "properties": {
+                            "funds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "payouts": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "refunds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "funds",
+                            "payouts",
+                            "refunds"
+                          ],
+                          "additionalProperties": false
                         },
                         "funds": {
                           "type": "array",
@@ -32696,7 +33093,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "funds",
                         "payouts",
                         "refunds",
@@ -32832,8 +33229,34 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": "object",
+                          "properties": {
+                            "funds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "payouts": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "refunds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "funds",
+                            "payouts",
+                            "refunds"
+                          ],
+                          "additionalProperties": false
                         },
                         "funds": {
                           "type": "array",
@@ -33271,7 +33694,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "funds",
                         "payouts",
                         "refunds",
@@ -33407,8 +33830,34 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": "object",
+                          "properties": {
+                            "funds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "payouts": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "refunds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "funds",
+                            "payouts",
+                            "refunds"
+                          ],
+                          "additionalProperties": false
                         },
                         "funds": {
                           "type": "array",
@@ -33846,7 +34295,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "funds",
                         "payouts",
                         "refunds",
@@ -33992,8 +34441,34 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": "object",
+                          "properties": {
+                            "funds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "payouts": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "refunds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "funds",
+                            "payouts",
+                            "refunds"
+                          ],
+                          "additionalProperties": false
                         },
                         "funds": {
                           "type": "array",
@@ -34431,7 +34906,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "funds",
                         "payouts",
                         "refunds",
@@ -34577,8 +35052,34 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": "object",
+                          "properties": {
+                            "funds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "payouts": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "refunds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "funds",
+                            "payouts",
+                            "refunds"
+                          ],
+                          "additionalProperties": false
                         },
                         "funds": {
                           "type": "array",
@@ -35016,7 +35517,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "funds",
                         "payouts",
                         "refunds",
@@ -35171,8 +35672,34 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": "object",
+                          "properties": {
+                            "funds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "payouts": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "refunds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "funds",
+                            "payouts",
+                            "refunds"
+                          ],
+                          "additionalProperties": false
                         },
                         "funds": {
                           "type": "array",
@@ -35610,7 +36137,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "funds",
                         "payouts",
                         "refunds",
@@ -35756,8 +36283,34 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": "object",
+                          "properties": {
+                            "funds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "payouts": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "refunds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "funds",
+                            "payouts",
+                            "refunds"
+                          ],
+                          "additionalProperties": false
                         },
                         "funds": {
                           "type": "array",
@@ -36195,7 +36748,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "funds",
                         "payouts",
                         "refunds",
@@ -36341,8 +36894,34 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": "object",
+                          "properties": {
+                            "funds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "payouts": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "refunds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "funds",
+                            "payouts",
+                            "refunds"
+                          ],
+                          "additionalProperties": false
                         },
                         "funds": {
                           "type": "array",
@@ -36780,7 +37359,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "funds",
                         "payouts",
                         "refunds",
@@ -36934,8 +37513,34 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": "object",
+                          "properties": {
+                            "funds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "payouts": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "refunds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "funds",
+                            "payouts",
+                            "refunds"
+                          ],
+                          "additionalProperties": false
                         },
                         "funds": {
                           "type": "array",
@@ -37373,7 +37978,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "funds",
                         "payouts",
                         "refunds",
@@ -37528,8 +38133,34 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "truncated": {
-                          "type": "boolean"
+                        "next": {
+                          "type": "object",
+                          "properties": {
+                            "funds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "payouts": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "refunds": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "funds",
+                            "payouts",
+                            "refunds"
+                          ],
+                          "additionalProperties": false
                         },
                         "funds": {
                           "type": "array",
@@ -37967,7 +38598,7 @@
                         }
                       },
                       "required": [
-                        "truncated",
+                        "next",
                         "funds",
                         "payouts",
                         "refunds",
@@ -57512,12 +58143,35 @@
         "tags": [
           "Customer auth"
         ],
-        "summary": "Your projects",
+        "summary": "Your projects, newest first, a page at a time",
         "description": "Any signed-in customer.",
         "security": [
           {
             "userBffKey": [],
             "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
           }
         ],
         "responses": {
@@ -57665,10 +58319,17 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "projects"
+                        "projects",
+                        "next"
                       ],
                       "additionalProperties": false
                     }
@@ -58294,10 +58955,17 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "bids"
+                        "bids",
+                        "next"
                       ],
                       "additionalProperties": false
                     }
@@ -59376,12 +60044,35 @@
         "tags": [
           "Customer auth"
         ],
-        "summary": "Published projects open for bids",
+        "summary": "Published projects open for bids, newest first, a page at a time",
         "description": "Any signed-in customer.",
         "security": [
           {
             "userBffKey": [],
             "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
           }
         ],
         "responses": {
@@ -59529,10 +60220,17 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "projects"
+                        "projects",
+                        "next"
                       ],
                       "additionalProperties": false
                     }
@@ -59698,12 +60396,35 @@
         "tags": [
           "Customer auth"
         ],
-        "summary": "Your bids",
+        "summary": "Your bids, newest first, a page at a time",
         "description": "Any signed-in customer.",
         "security": [
           {
             "userBffKey": [],
             "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
           }
         ],
         "responses": {
@@ -59798,10 +60519,17 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "bids"
+                        "bids",
+                        "next"
                       ],
                       "additionalProperties": false
                     }
@@ -61000,6 +61728,1311 @@
           },
           "409": {
             "description": "The profile was saved elsewhere; reload to get the current version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/market/wallet": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Your balance, the withdrawal rules and your withdrawal requests",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The wallet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "agencyName": {
+                          "type": "string"
+                        },
+                        "availableMinor": {
+                          "type": "integer"
+                        },
+                        "minimumMinor": {
+                          "type": "integer"
+                        },
+                        "methods": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "payouts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "amountMinor": {
+                                "type": "integer"
+                              },
+                              "method": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "requestedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "paidAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "amountMinor",
+                              "method",
+                              "status",
+                              "requestedAt",
+                              "paidAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "agencyName",
+                        "availableMinor",
+                        "minimumMinor",
+                        "methods",
+                        "payouts",
+                        "next"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified, or the account has no password yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/market/withdrawals": {
+      "post": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Ask to withdraw money you are owed (staff review it before it is sent)",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amountMinor": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "bKash",
+                      "Nagad",
+                      "Rocket",
+                      "Bank transfer"
+                    ]
+                  },
+                  "accountName": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "amountMinor",
+                  "method",
+                  "accountName"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request's id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified, or the account has no password yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The profile was saved elsewhere; reload to get the current version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/market/sponsorship": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Your sponsorship status and whether you can apply",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sponsorship",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "campaign": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string"
+                            },
+                            "categories": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "since": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "impressions": {
+                              "type": "integer"
+                            },
+                            "clicks": {
+                              "type": "integer"
+                            },
+                            "reason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "status",
+                            "categories",
+                            "since",
+                            "impressions",
+                            "clicks",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "canApply": {
+                          "type": "boolean"
+                        },
+                        "blockedReason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "categories": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "campaign",
+                        "canApply",
+                        "blockedReason",
+                        "categories"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified, or the account has no password yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Apply to be sponsored in the categories you pick",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "categories": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "minItems": 1,
+                    "maxItems": 10
+                  },
+                  "affiliated": {
+                    "type": "boolean"
+                  },
+                  "affiliationDisclosed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "categories",
+                  "affiliated",
+                  "affiliationDisclosed"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The application's id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified, or the account has no password yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The profile was saved elsewhere; reload to get the current version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "A precondition is not met yet (evidence missing, reapply window closed, or the record already decided)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/market/projects/{id}/threads": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "The conversations on a project, with unread counts",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conversations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "threads": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "agencyId": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "lastText": {
+                                "type": "string"
+                              },
+                              "lastAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "unread": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "agencyId",
+                              "agency",
+                              "lastText",
+                              "lastAt",
+                              "unread"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "threads"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/market/projects/{id}/messages": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "One conversation, newest first, a page at a time",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "agencyId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 30
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Messages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "messages": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "mine": {
+                                "type": "boolean"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "mine",
+                              "text",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "open": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "messages",
+                        "next",
+                        "open"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Send a message (contact details are refused until a bid is approved)",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "agencyId": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The message's id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The profile was saved elsewhere; reload to get the current version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/market/projects/{id}/messages/read": {
+      "post": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Mark a conversation read",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "agencyId": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/market/messages/unread": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "How many messages are waiting for you across all projects",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unread count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "unread": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unread"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
             "content": {
               "application/json": {
                 "schema": {

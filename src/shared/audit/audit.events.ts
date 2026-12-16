@@ -96,6 +96,7 @@ export const audit_event_metadata = {
     "marketplace.review_removed": ["reason"],
     // P8 (F-02…F-11): every money action is audited; system actions (auto-release, dispute command) have no actor.
     "fees.version_scheduled": ["category", "version", "value", "effectiveFrom"],
+    "money.settings_saved": ["minimumPayoutMinor", "version"],
     "money.fund_funded": ["amountMinor"],
     "money.fund_released": ["how", "agencyMinor", "feeMinor", "refundMinor", "feeVersion"],
     "money.fund_reminded": [],
@@ -202,6 +203,7 @@ export const audit_target_types = [
     "payout",
     "refund",
     "fee_version",
+    "money_settings",
     "reconciliation",
 ] as const;
 export type AuditTargetType = (typeof audit_target_types)[number];

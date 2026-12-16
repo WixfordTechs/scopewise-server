@@ -43,8 +43,8 @@ export type DecideInput = z.infer<typeof decideSchema>;
 
 export const changeRequestsSnapshotSchema = z
     .object({
-        /** `true` when older requests exist than the newest 200 shown. */
-        truncated: z.boolean(),
+        /** Pass as `cursor` to read older requests; null when this is the last page. */
+        next: z.string().nullable(),
         requests: z.array(
             z
                 .object({
@@ -74,8 +74,8 @@ export const changeRequestsSnapshotSchema = z
 
 export const disputesSnapshotSchema = z
     .object({
-        /** `true` when older disputes exist than the newest 200 shown. */
-        truncated: z.boolean(),
+        /** Pass as `cursor` to read older disputes; null when this is the last page. */
+        next: z.string().nullable(),
         disputes: z.array(
             z
                 .object({
@@ -118,4 +118,9 @@ export const disputesSnapshotSchema = z
                 .strict(),
         ),
     })
+    .strict();
+
+/** Older staff lists: pass the `next` cursor from the previous page. */
+export const staffCursorQuerySchema = z
+    .object({ cursor: z.string().trim().min(1).max(512).optional() })
     .strict();

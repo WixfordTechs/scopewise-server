@@ -44,8 +44,16 @@ export const reminder_days = [7, 13] as const;
 /** The daily job runs once after 06:00 in Dhaka (X-FIN-03). */
 export const job_hour_dhaka = 6;
 
-/** N-FIN-01: minimum withdrawal is config. Placeholder ৳2,000 until the owner sets it. */
-export const minimum_payout_minor = 200_000;
+/**
+ * N-FIN-01: the minimum withdrawal is admin-editable (Settings). This is the launch default, ৳1,000, used until an
+ * admin saves a value; it is a recommendation, not an owner-approved figure. The limits only guard against a typo.
+ */
+export const minimum_payout_default_minor = 100_000;
+export const minimum_payout_limits_minor = { min: 10_000, max: 100_000_000 } as const;
+
+/** How an agency can be paid out. Account names are checked against the agency's business name by staff. */
+export const payout_methods = ["bKash", "Nagad", "Rocket", "Bank transfer"] as const;
+export type PayoutMethod = (typeof payout_methods)[number];
 
 export const fund_statuses = ["held", "released", "refunded"] as const;
 export type FundStatus = (typeof fund_statuses)[number];

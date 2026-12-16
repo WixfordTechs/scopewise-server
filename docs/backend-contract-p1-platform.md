@@ -160,3 +160,16 @@ Differences from the proposal wording: "hired" is recorded by the project's `age
 - `POST /staff/estimation/rules/publish` (`settings`): creates the next immutable version. The admin who last saved the draft cannot publish it (409), unless they are the only active admin and the draft is at least 24 hours old (P12); that publish is audited with `selfPublished: true`; a draft equal to the published rules is refused (409).
 - The engine reads the newest published version. Each estimate preview and each stored snapshot records `rulesVersion` in its coefficients, so an issued estimate never changes when a rule does.
 - The ten rules map to coefficients: six confidence deductions, the high and medium lines, `contingency` (risk base = 1 + value/100) and `pctl` (the upper-range sigma multiple; 85 keeps the launch 1.04, any other value uses the normal quantile).
+
+## 15. Paging, wallet, sponsorship and messages (P13)
+
+**Cursor paging (N-DATA-01b).** A cursor is opaque. Pass the `next` from the previous page as `cursor`; `null` means the last page. Newest first, ties broken by id, so nothing repeats or is skipped. A bad cursor is a 400.
+
+- Customer: `GET /market/projects`, `/market/browse`, `/market/my-bids`, `/market/projects/{id}/bids` (`limit` 1–50, default 20; response `next`), `/market/wallet` (payouts), `/market/projects/{id}/messages`.
+- Staff: `GET /staff/disputes?cursor=` and `/staff/change-requests?cursor=` return the next 200. `GET /staff/funds?list=funds|payouts|refunds&cursor=` swaps one older list into the snapshot (the response's `next` has one cursor per list).
+
+**Wallet (agency).** `GET /market/wallet` (available balance, the minimum, the methods, the agency's own requests). `POST /market/withdrawals {amountMinor, method, accountName}`: below the minimum or above the available balance is a 409; the request waits in `review` for staff and `methodVerified` stays false until a payment partner verifies the method, so nothing is sent without staff. The minimum is `money_settings` (default ৳1,000, a recommendation, admin-editable): `GET`/`PATCH /staff/money/settings` (`PATCH` is `payouts`, admin only).
+
+**Sponsorship (agency).** `GET /market/sponsorship`, `POST /market/sponsorship {categories, affiliated, affiliationDisclosed}`. Needs an agency that may bid (412 otherwise), known library categories, and a disclosed affiliation. One open campaign per agency (409).
+
+**Messages.** One conversation per project and agency (`message_threads` with an unread counter per side). A client names the `agencyId`; an agency sees only its own. Strangers get 404. Contact details are refused (400 with a field error) until the agency is hired. One bell notice per unread run. `GET /market/messages/unread` is the badge count.

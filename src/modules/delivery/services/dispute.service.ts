@@ -1,3 +1,4 @@
+import { decodeCursor, encodeCursor, seekCondition } from "@shared/http/pagination.js";
 import { Types, type ClientSession } from "mongoose";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import { outboxService } from "@shared/outbox/outbox.service.js";
@@ -21,6 +22,17 @@ const oid = (value: string, what: string): Types.ObjectId => {
     return new Types.ObjectId(value);
 };
 
+const resume = (cursor: string | undefined, field: string): Record<string, unknown> => {
+    if (!cursor) return {};
+    const c = decodeCursor(cursor, ["at", "id"] as const);
+    return seekCondition({
+        field,
+        direction: "desc",
+        value: new Date(String(c.at)),
+        id: new Types.ObjectId(String(c.id)),
+    });
+};
+
 /**
  * Disputes (D-04…D-09). A decision writes the decision and emits the `dispute.decided` command for P8. It moves no
  * money and writes no ledger entry (X-FIN-03). Opening freezes the milestone; deciding unfreezes it with a label.
@@ -28,16 +40,20 @@ const oid = (value: string, what: string): Types.ObjectId => {
 export class DisputeService {
     constructor(private readonly audit: AuditService = auditService) {}
 
-    public async snapshot(session?: ClientSession) {
+    public async snapshot(session?: ClientSession, cursor?: string) {
         const sx = session ?? null;
-        const found = await DisputeModel.find()
-            .sort({ openedAt: -1 })
+        const found = await DisputeModel.find(resume(cursor, "openedAt"))
+            .sort({ openedAt: -1, _id: -1 })
             .limit(201)
             .session(sx)
             .lean()
             .exec();
-        const truncated = found.length > 200;
         const rows = found.slice(0, 200);
+        const last = rows[rows.length - 1];
+        const next =
+            found.length > 200 && last
+                ? encodeCursor({ at: last.openedAt.toISOString(), id: last._id.toString() })
+                : null;
         const milestones = await MilestoneModel.find({
             _id: { $in: rows.map((r) => r.milestoneId) },
         })
@@ -65,7 +81,7 @@ export class DisputeService {
             session,
         );
         return {
-            truncated,
+            next,
             disputes: rows.map((d) => {
                 const m = milestone.get(d.milestoneId.toString());
                 const p = project.get(d.projectId.toString());

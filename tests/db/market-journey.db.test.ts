@@ -23,6 +23,9 @@ import { LedgerEntryModel } from "@modules/money/models/ledger-entry.model.js";
 import { FeeVersionModel } from "@modules/money/models/fee-version.model.js";
 import { MoneyLockModel } from "@modules/money/models/money-lock.model.js";
 import { RefundModel } from "@modules/money/models/refund.model.js";
+import { MessageModel } from "@modules/messaging/models/message.model.js";
+import { LibraryFeatureModel } from "@modules/library/models/library-feature.model.js";
+import { moneySettingsService } from "@modules/money/services/money-settings.service.js";
 import { feeService } from "@modules/money/services/fee.service.js";
 import { moneyService } from "@modules/money/services/money.service.js";
 import { hashPassword } from "@shared/security/password.service.js";
@@ -528,6 +531,245 @@ describe("change requests and disputes by the parties (P10 J-09)", () => {
                 })
             ).status,
         ).toBe(404);
+    });
+});
+
+/** Hires the agency on a one-milestone project, funds it and has the client approve it, so the agency is owed money. */
+const earn = async (amountMinor: number) => {
+    const { client, agency, projectId } = await scenario();
+    const bid = await post(agency.token, `/market/projects/${projectId}/bids`, {
+        amountMinor,
+        weeks: 4,
+    });
+    const bidId = bid.body.data.id as string;
+    await post(client.token, `/market/bids/${bidId}/hire`);
+    await post(agency.token, `/market/projects/${projectId}/plan`, {
+        milestones: [{ scope: "Everything", amountMinor }],
+    });
+    await post(client.token, `/market/projects/${projectId}/plan/accept`);
+    const detail = await get(client.token, `/market/projects/${projectId}`);
+    const milestoneId = detail.body.data.milestones[0].id as string;
+    await withTransaction((tx) =>
+        moneyService.recordFunding({ milestoneId, partnerRef: `PR-${++seq}`, via: "bKash" }, tx),
+    );
+    await post(agency.token, `/market/milestones/${milestoneId}/submit`, {
+        note: "Delivered in full",
+    });
+    await post(client.token, `/market/milestones/${milestoneId}/approve`);
+    return { client, agency, projectId };
+};
+
+describe("lists page with a cursor (N-DATA-01b)", () => {
+    it("walks a client's projects two at a time without repeats, and refuses a bad cursor", async () => {
+        const client = await person("client", "Many Projects Co");
+        for (let n = 1; n <= 5; n += 1) {
+            await post(client.token, "/market/projects", {
+                title: `Project number ${n}`,
+                scope: [],
+                budgetMinor: 1000,
+            });
+        }
+        const seen: string[] = [];
+        let cursor: string | null = null;
+        let pages = 0;
+        do {
+            const res: {
+                status: number;
+                body: { data: { projects: { id: string }[]; next: string | null } };
+            } = await get(
+                client.token,
+                `/market/projects?limit=2${cursor ? `&cursor=${cursor}` : ""}`,
+            );
+            expect(res.status).toBe(200);
+            seen.push(...res.body.data.projects.map((p) => p.id));
+            cursor = res.body.data.next;
+            pages += 1;
+        } while (cursor && pages < 10);
+        expect(pages).toBe(3);
+        expect(new Set(seen).size).toBe(5);
+        expect((await get(client.token, "/market/projects?cursor=not-a-cursor")).status).toBe(400);
+        expect((await get(client.token, "/market/projects?limit=500")).status).toBe(400);
+    });
+});
+
+describe("agency wallet and withdrawals", () => {
+    it("shows what the agency is owed, refuses too little or too much, and reserves what is asked", async () => {
+        const { agency, client } = await earn(5_000_000);
+        const wallet = await get(agency.token, "/market/wallet");
+        expect(wallet.status).toBe(200);
+        expect(wallet.body.data).toMatchObject({ agencyName: "Studio One", minimumMinor: 100_000 });
+        const available = wallet.body.data.availableMinor as number;
+        expect(available).toBeGreaterThan(0);
+
+        const ask = (amountMinor: number) =>
+            post(agency.token, "/market/withdrawals", {
+                amountMinor,
+                method: "bKash",
+                accountName: "Studio One",
+            });
+        expect((await ask(50_000)).status).toBe(409);
+        expect((await ask(available + 1)).status).toBe(409);
+        expect((await get(client.token, "/market/wallet")).status).toBe(403);
+        expect(
+            (
+                await post(agency.token, "/market/withdrawals", {
+                    amountMinor: 200_000,
+                    method: "Cash",
+                    accountName: "x y",
+                })
+            ).status,
+        ).toBe(400);
+        const ok = await ask(200_000);
+        expect(ok.status).toBe(200);
+        const after = await get(agency.token, "/market/wallet");
+        expect(after.body.data.availableMinor).toBe(available - 200_000);
+        expect(after.body.data.payouts[0]).toMatchObject({
+            amountMinor: 200_000,
+            status: "review",
+            method: "bKash",
+        });
+
+        // An admin raising the minimum applies at once.
+        await withTransaction((tx) =>
+            moneySettingsService.save(
+                { id: new Types.ObjectId().toString() } as never,
+                { version: 0, minimumPayoutMinor: 300_000 },
+                tx,
+            ),
+        );
+        expect((await ask(250_000)).status).toBe(409);
+        expect((await get(agency.token, "/market/wallet")).body.data.minimumMinor).toBe(300_000);
+    });
+});
+
+describe("agency sponsorship", () => {
+    it("lets a verified agency apply once, in known categories, with affiliation disclosed", async () => {
+        await LibraryFeatureModel.create({
+            key: "login",
+            name: "Login",
+            category: "Accounts",
+            subcategory: "Auth",
+            hours: { optimistic: 1, mostLikely: 2, pessimistic: 3 },
+        });
+        const agency = await person("agency", "Sponsored Co");
+        const before = await get(agency.token, "/market/sponsorship");
+        expect(before.body.data).toMatchObject({
+            canApply: false,
+            campaign: null,
+            categories: ["Accounts"],
+        });
+        await verify(agency, "Sponsored Co");
+        const apply = (body: object) => post(agency.token, "/market/sponsorship", body);
+        expect(
+            (await apply({ categories: ["Nope"], affiliated: false, affiliationDisclosed: false }))
+                .status,
+        ).toBe(400);
+        expect(
+            (
+                await apply({
+                    categories: ["Accounts"],
+                    affiliated: true,
+                    affiliationDisclosed: false,
+                })
+            ).status,
+        ).toBe(400);
+        expect(
+            (
+                await apply({
+                    categories: ["Accounts"],
+                    affiliated: false,
+                    affiliationDisclosed: false,
+                })
+            ).status,
+        ).toBe(200);
+        expect(
+            (
+                await apply({
+                    categories: ["Accounts"],
+                    affiliated: false,
+                    affiliationDisclosed: false,
+                })
+            ).status,
+        ).toBe(409);
+        const after = await get(agency.token, "/market/sponsorship");
+        expect(after.body.data.campaign).toMatchObject({
+            status: "pending",
+            categories: ["Accounts"],
+        });
+        expect(after.body.data.canApply).toBe(false);
+    });
+
+    it("refuses an unverified agency with 412", async () => {
+        const agency = await person("agency", "Unverified Co");
+        const res = await post(agency.token, "/market/sponsorship", {
+            categories: ["Accounts"],
+            affiliated: false,
+            affiliationDisclosed: false,
+        });
+        expect(res.status).toBe(412);
+    });
+});
+
+describe("messages between a client and a bidding agency", () => {
+    it("keeps strangers out, filters contact details until the hire, counts unread and pages", async () => {
+        const { client, agency, projectId } = await scenario();
+        const bid = await post(agency.token, `/market/projects/${projectId}/bids`, {
+            amountMinor: 5_000_000,
+            weeks: 4,
+        });
+        const bidId = bid.body.data.id as string;
+        const stranger = await person("agency", "Not Bidding");
+        await verify(stranger, "Not Bidding");
+
+        const path = `/market/projects/${projectId}/messages`;
+        expect((await post(stranger.token, path, { text: "Hello there" })).status).toBe(404);
+        expect((await get(stranger.token, `/market/projects/${projectId}/threads`)).status).toBe(
+            404,
+        );
+        expect((await post(client.token, path, { text: "Hi, can you start soon?" })).status).toBe(
+            404,
+        ); // client must name an agency
+        const toAgency = (text: string) => post(client.token, path, { agencyId: agency.id, text });
+        expect((await toAgency("Hi, can you start soon?")).status).toBe(200);
+        expect((await toAgency("Call me on 01711223344 please")).status).toBe(400);
+
+        expect((await get(agency.token, "/market/messages/unread")).body.data.unread).toBe(1);
+        expect((await get(client.token, "/market/messages/unread")).body.data.unread).toBe(0);
+        const threads = await get(agency.token, `/market/projects/${projectId}/threads`);
+        expect(threads.body.data.threads[0]).toMatchObject({
+            unread: 1,
+            lastText: "Hi, can you start soon?",
+        });
+        expect((await post(agency.token, `${path}/read`, {})).status).toBe(200);
+        expect((await get(agency.token, "/market/messages/unread")).body.data.unread).toBe(0);
+        expect((await post(agency.token, path, { text: "Yes, next Monday works." })).status).toBe(
+            200,
+        );
+        expect((await get(client.token, "/market/messages/unread")).body.data.unread).toBe(1);
+
+        await driveOutbox();
+        expect(
+            await UserNotificationModel.countDocuments({ userId: agency._id, kind: "message" }),
+        ).toBe(1);
+
+        // After the hire, contact details may be shared.
+        await post(client.token, `/market/bids/${bidId}/hire`);
+        expect((await toAgency("Call me on 01711223344 please")).status).toBe(200);
+
+        for (let n = 0; n < 5; n += 1) await toAgency(`Follow up number ${n}`);
+        const first = await get(client.token, `${path}?agencyId=${agency.id}&limit=3`);
+        expect(first.body.data.messages).toHaveLength(3);
+        expect(first.body.data.messages[0].text).toBe("Follow up number 4");
+        expect(first.body.data.messages[0].mine).toBe(true);
+        const second = await get(
+            client.token,
+            `${path}?agencyId=${agency.id}&limit=3&cursor=${first.body.data.next}`,
+        );
+        expect(second.body.data.messages).toHaveLength(3);
+        expect(await MessageModel.countDocuments({ projectId })).toBe(8);
+        expect(
+            (await get(client.token, `${path}?agencyId=${agency.id}&cursor=garbage`)).status,
+        ).toBe(400);
     });
 });
 

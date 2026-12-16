@@ -95,6 +95,7 @@ export interface UserEndpoint {
     readonly summary: string;
     readonly access: UserEndpointAccess;
     readonly body?: z.ZodType;
+    readonly query?: z.ZodType;
     readonly success: {
         readonly status: 200 | 202 | 204;
         readonly data?: z.ZodType;
@@ -815,6 +816,7 @@ export const user_endpoints: readonly UserEndpoint[] = [
         access: { kind: "session" },
         ...(e.role && { role: e.role }),
         ...(e.body && { body: e.body }),
+        ...(e.query && { query: e.query }),
         success: e.success,
         errors: e.errors,
     })),

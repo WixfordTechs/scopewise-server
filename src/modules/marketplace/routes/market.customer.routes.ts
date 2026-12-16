@@ -20,10 +20,24 @@ import {
     changesNoteSchema,
     createProjectSchema,
     deliveryNoteSchema,
+    pageQuerySchema,
     placeBidSchema,
+    sponsorshipApplySchema,
     planSchema,
     updateProjectSchema,
 } from "@modules/marketplace/market.schemas.js";
+import {
+    messagesQuerySchema,
+    messagingService,
+    readThreadSchema,
+    sendMessageSchema,
+} from "@modules/messaging/services/messaging.service.js";
+import { sponsorshipService } from "@modules/marketplace/services/sponsorship.service.js";
+import {
+    walletQuerySchema,
+    walletService,
+    withdrawSchema,
+} from "@modules/money/services/wallet.service.js";
 import { marketFlowService } from "@modules/marketplace/services/market-flow.service.js";
 
 const me = (req: Request): string => {
@@ -31,6 +45,8 @@ const me = (req: Request): string => {
     return req.customer.id;
 };
 const id = (req: Request): string => String(req.params.id ?? "");
+/** The page query, validated here: Express 5 will not let middleware replace `req.query`. */
+const page = (req: Request): { limit: number; cursor?: string } => pageQuerySchema.parse(req.query);
 
 /**
  * Mounts the P10 customer routes directly on the customer router (the endpoint inventory test reads that router's
@@ -77,7 +93,7 @@ export const registerMarketRoutes = (router: Router): void => {
         "/market/projects",
         ...client,
         asyncHandler(async (req, res) =>
-            ApiResponse.ok(res, await marketFlowService.myProjects(me(req))),
+            ApiResponse.ok(res, await marketFlowService.myProjects(me(req), page(req))),
         ),
     );
     router.patch(
@@ -105,7 +121,7 @@ export const registerMarketRoutes = (router: Router): void => {
         "/market/projects/:id/bids",
         ...client,
         asyncHandler(async (req, res) =>
-            ApiResponse.ok(res, await marketFlowService.bidsOn(me(req), id(req))),
+            ApiResponse.ok(res, await marketFlowService.bidsOn(me(req), id(req), page(req))),
         ),
     );
     router.post(
@@ -182,7 +198,7 @@ export const registerMarketRoutes = (router: Router): void => {
         "/market/browse",
         ...agency,
         asyncHandler(async (req, res) =>
-            ApiResponse.ok(res, await marketFlowService.browse(me(req))),
+            ApiResponse.ok(res, await marketFlowService.browse(me(req), page(req))),
         ),
     );
     router.post(
@@ -204,7 +220,7 @@ export const registerMarketRoutes = (router: Router): void => {
         "/market/my-bids",
         ...agency,
         asyncHandler(async (req, res) =>
-            ApiResponse.ok(res, await marketFlowService.myBids(me(req))),
+            ApiResponse.ok(res, await marketFlowService.myBids(me(req), page(req))),
         ),
     );
     router.post(
@@ -308,6 +324,95 @@ export const registerMarketRoutes = (router: Router): void => {
                 (req.body as { text: string }).text,
                 session,
             ),
+        ),
+    );
+
+    // ---- agency: money and sponsorship ----
+    router.get(
+        "/market/wallet",
+        ...agency,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(
+                res,
+                await walletService.wallet(me(req), walletQuerySchema.parse(req.query)),
+            ),
+        ),
+    );
+    router.post(
+        "/market/withdrawals",
+        ...agency,
+        validateBody(withdrawSchema),
+        command(
+            "withdrawal.request",
+            "A request reserves its amount from the available balance; the key replays the answer.",
+            ({ req, session }) => idOf(walletService.withdraw(me(req), req.body as never, session)),
+        ),
+    );
+    router.get(
+        "/market/sponsorship",
+        ...agency,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await sponsorshipService.mine(me(req))),
+        ),
+    );
+    router.post(
+        "/market/sponsorship",
+        ...agency,
+        validateBody(sponsorshipApplySchema),
+        command(
+            "sponsorship.apply",
+            "One open campaign per agency (unique); a second is a 409.",
+            ({ req, session }) =>
+                idOf(sponsorshipService.applyAsAgency(me(req), req.body as never, session)),
+        ),
+    );
+
+    // ---- messages between a project's client and an agency ----
+    router.get(
+        "/market/projects/:id/threads",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await messagingService.threads(me(req), id(req))),
+        ),
+    );
+    router.get(
+        "/market/projects/:id/messages",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(
+                res,
+                await messagingService.messages(
+                    me(req),
+                    id(req),
+                    messagesQuerySchema.parse(req.query),
+                ),
+            ),
+        ),
+    );
+    router.post(
+        "/market/projects/:id/messages",
+        ...base,
+        validateBody(sendMessageSchema),
+        command(
+            "message.send",
+            "A message is a new record; the key replays the stored answer.",
+            ({ req, session }) =>
+                idOf(messagingService.send(me(req), id(req), req.body as never, session)),
+        ),
+    );
+    router.post(
+        "/market/projects/:id/messages/read",
+        ...base,
+        validateBody(readThreadSchema),
+        command("message.read", "Setting a counter to zero is repeatable.", ({ req, session }) =>
+            messagingService.markRead(me(req), id(req), req.body as never, session),
+        ),
+    );
+    router.get(
+        "/market/messages/unread",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await messagingService.unread(me(req))),
         ),
     );
 };

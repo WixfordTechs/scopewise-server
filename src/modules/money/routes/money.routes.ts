@@ -22,6 +22,11 @@ import { moneyService } from "@modules/money/services/money.service.js";
 import { reconciliationService } from "@modules/money/services/reconciliation.service.js";
 import { revenueService } from "@modules/money/services/revenue.service.js";
 import { RefundModel } from "@modules/money/models/refund.model.js";
+import {
+    moneySettingsService,
+    saveMoneySettingsSchema,
+} from "@modules/money/services/money-settings.service.js";
+import { fundsQuerySchema } from "@modules/money/money.schemas.js";
 import { ledgerService } from "@modules/money/services/ledger.service.js";
 
 /**
@@ -60,7 +65,16 @@ export const createMoneyRouter = (): Router => {
     router.get(
         "/funds",
         ...view,
-        asyncHandler(async (_req, res) => ApiResponse.ok(res, await moneyService.snapshot())),
+        asyncHandler(async (req, res) => {
+            const q = fundsQuerySchema.parse(req.query);
+            ApiResponse.ok(
+                res,
+                await moneyService.snapshot(
+                    undefined,
+                    q.list && q.cursor ? { list: q.list, cursor: q.cursor } : undefined,
+                ),
+            );
+        }),
     );
     router.get(
         "/revenue",
@@ -85,6 +99,24 @@ export const createMoneyRouter = (): Router => {
                 invoices: [],
             });
         }),
+    );
+    router.get(
+        "/money/settings",
+        ...view,
+        asyncHandler(async (_req, res) => ApiResponse.ok(res, await moneySettingsService.view())),
+    );
+    router.patch(
+        "/money/settings",
+        ...payouts,
+        validateBody(saveMoneySettingsSchema),
+        command(
+            "money.settings.save",
+            "Guarded by the settings version; a stale version is a 409.",
+            "money_settings",
+            "Money settings saved",
+            ({ req, session }) =>
+                moneySettingsService.save(staffOf(req), req.body as never, session),
+        ),
     );
     router.get(
         "/fees",

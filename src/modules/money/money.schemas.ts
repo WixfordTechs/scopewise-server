@@ -60,8 +60,14 @@ const check = z
     .strict();
 export const fundsSnapshotSchema = z
     .object({
-        /** `true` when older records exist than the newest 200 shown. */
-        truncated: z.boolean(),
+        /** A cursor for the next page of each list, or null when it is the last page. */
+        next: z
+            .object({
+                funds: z.string().nullable(),
+                payouts: z.string().nullable(),
+                refunds: z.string().nullable(),
+            })
+            .strict(),
         funds: z.array(
             z
                 .object({
@@ -206,3 +212,14 @@ export const paymentsSnapshotSchema = z
         invoices: z.array(z.object({ id: z.string() }).strict()),
     })
     .strict();
+
+/** Older funds, payouts or refunds: name the list and pass its `next` cursor. */
+export const fundsQuerySchema = z
+    .object({
+        list: z.enum(["funds", "payouts", "refunds"]).optional(),
+        cursor: z.string().trim().min(1).max(512).optional(),
+    })
+    .strict()
+    .refine((q) => (q.list === undefined) === (q.cursor === undefined), {
+        message: "Send list and cursor together.",
+    });

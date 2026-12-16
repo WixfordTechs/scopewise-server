@@ -6,6 +6,7 @@ import {
     PreconditionFailedError,
     ValidationError,
 } from "@shared/errors/app.error.js";
+import { decodeCursor, encodeCursor, seekCondition } from "@shared/http/pagination.js";
 import { findContactInfo } from "@modules/profile/services/contact-info.js";
 import {
     eligibilityService,
@@ -23,6 +24,45 @@ import { queueNotice } from "@modules/marketplace/services/marketplace-notice.js
 const oid = (value: string, what = "That record"): Types.ObjectId => {
     if (!Types.ObjectId.isValid(value)) throw new NotFoundError(`${what} does not exist.`);
     return new Types.ObjectId(value);
+};
+
+export interface PageQuery {
+    readonly limit: number;
+    readonly cursor?: string | undefined;
+}
+
+/** The filter that resumes after the last row of the previous page (newest first), or nothing for the first page. */
+const resume = (
+    cursor: string | undefined,
+    field: "createdAt" | "postedAt",
+): Record<string, unknown>[] => {
+    if (!cursor) return [];
+    const at = decodeCursor(cursor, ["at", "id"] as const);
+    return [
+        seekCondition({
+            field,
+            direction: "desc",
+            value: new Date(String(at.at)),
+            id: new Types.ObjectId(String(at.id)),
+        }),
+    ];
+};
+
+/** Trims the extra row read to learn whether another page exists, and builds the next cursor from the last row. */
+const slice = <T extends { _id: Types.ObjectId }>(
+    rows: T[],
+    limit: number,
+    at: (row: T) => Date,
+): { page: T[]; next: string | null } => {
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    return {
+        page,
+        next:
+            rows.length > limit && last
+                ? encodeCursor({ at: at(last).toISOString(), id: last._id.toString() })
+                : null,
+    };
 };
 
 /** X-MSG-01: free text that carries contact details is refused with a field error, never silently masked. */
@@ -119,14 +159,17 @@ export class MarketFlowService {
         );
     }
 
-    public async myProjects(clientId: string, session?: ClientSession) {
-        const rows = await ProjectModel.find({ clientId: oid(clientId) })
-            .sort({ createdAt: -1 })
-            .limit(100)
+    public async myProjects(clientId: string, query: PageQuery, session?: ClientSession) {
+        const rows = await ProjectModel.find({
+            $and: [{ clientId: oid(clientId) }, ...resume(query.cursor, "createdAt")],
+        })
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(query.limit + 1)
             .session(session ?? null)
             .lean()
             .exec();
-        return { projects: await this.views(rows, "client", session) };
+        const { page, next } = slice(rows, query.limit, (r) => r.createdAt);
+        return { projects: await this.views(page, "client", session), next };
     }
 
     // ---- one project, seen by whoever asks ---------------------------------------------------------------------
@@ -156,15 +199,18 @@ export class MarketFlowService {
 
     // ---- agency: browse and bid ------------------------------------------------------------------------------
 
-    public async browse(agencyId: string, session?: ClientSession) {
+    public async browse(agencyId: string, query: PageQuery, session?: ClientSession) {
         await this.requireBidder(agencyId);
-        const rows = await ProjectModel.find({ status: "published", agencyId: null })
+        const rows = await ProjectModel.find({
+            $and: [{ status: "published", agencyId: null }, ...resume(query.cursor, "postedAt")],
+        })
             .sort({ postedAt: -1, _id: -1 })
-            .limit(50)
+            .limit(query.limit + 1)
             .session(session ?? null)
             .lean()
             .exec();
-        return { projects: await this.views(rows, "agency", session) };
+        const { page, next } = slice(rows, query.limit, (r) => r.postedAt);
+        return { projects: await this.views(page, "agency", session), next };
     }
 
     public async bid(
@@ -232,33 +278,48 @@ export class MarketFlowService {
         throw new ConflictError("Only a bid that has not been shortlisted can be withdrawn.");
     }
 
-    public async myBids(agencyId: string, session?: ClientSession) {
-        const rows = await BidModel.find({ agencyId: oid(agencyId) })
-            .sort({ createdAt: -1 })
-            .limit(100)
+    public async myBids(agencyId: string, query: PageQuery, session?: ClientSession) {
+        const rows = await BidModel.find({
+            $and: [{ agencyId: oid(agencyId) }, ...resume(query.cursor, "createdAt")],
+        })
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(query.limit + 1)
             .session(session ?? null)
             .lean()
             .exec();
-        return this.bidViews(rows, session);
+        const { page, next } = slice(rows, query.limit, (r) => r.createdAt);
+        return { ...(await this.bidViews(page, session)), next };
     }
 
     // ---- client: bids ----------------------------------------------------------------------------------------
 
-    public async bidsOn(clientId: string, projectId: string, session?: ClientSession) {
+    public async bidsOn(
+        clientId: string,
+        projectId: string,
+        query: PageQuery,
+        session?: ClientSession,
+    ) {
         const project = await ProjectModel.findOne({ _id: oid(projectId), clientId: oid(clientId) })
             .session(session ?? null)
             .lean()
             .exec();
         if (!project) throw new NotFoundError("That project does not exist.");
         const rows = await BidModel.find({
-            projectId: project._id,
-            status: { $in: ["submitted", "shortlisted", "won", "rejected"] },
+            $and: [
+                {
+                    projectId: project._id,
+                    status: { $in: ["submitted", "shortlisted", "won", "rejected"] },
+                },
+                ...resume(query.cursor, "createdAt"),
+            ],
         })
-            .sort({ createdAt: -1 })
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(query.limit + 1)
             .session(session ?? null)
             .lean()
             .exec();
-        return this.bidViews(rows, session);
+        const { page, next } = slice(rows, query.limit, (r) => r.createdAt);
+        return { ...(await this.bidViews(page, session)), next };
     }
 
     public async shortlist(clientId: string, bidId: string, session: ClientSession): Promise<void> {

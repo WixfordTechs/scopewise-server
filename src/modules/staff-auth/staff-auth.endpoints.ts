@@ -40,9 +40,14 @@ import {
     taskDoneSchema,
     taskSchema,
 } from "@modules/crm/crm.schemas.js";
+import {
+    moneySettingsViewSchema,
+    saveMoneySettingsSchema,
+} from "@modules/money/services/money-settings.service.js";
 import { agencyProfileSchema } from "@modules/profile/profile.schemas.js";
 import {
     feesSnapshotSchema,
+    fundsQuerySchema,
     fundsSnapshotSchema,
     paymentsSnapshotSchema,
     payoutNoteSchema,
@@ -54,6 +59,7 @@ import {
 import {
     askSchema,
     changeRequestsSnapshotSchema,
+    staffCursorQuerySchema,
     decideSchema,
     disputesSnapshotSchema,
     noteSchema as changeNoteSchema,
@@ -1877,8 +1883,9 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         method: "get",
         path: "/change-requests",
         tag: "Change requests",
-        summary: "Change requests with staff notes",
+        summary: "Change requests with staff notes, newest first",
         access: need("moderate"),
+        query: staffCursorQuerySchema,
         success: {
             status: 200,
             description: "The change requests",
@@ -1922,8 +1929,9 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         method: "get",
         path: "/disputes",
         tag: "Disputes",
-        summary: "Disputes",
+        summary: "Disputes, newest first",
         access: need("moderate"),
+        query: staffCursorQuerySchema,
         success: { status: 200, description: "The disputes", data: disputesSnapshotSchema },
         errors: [401, 403, 503],
     },
@@ -2021,6 +2029,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         tag: "Funds",
         summary: "Funds, payouts, refunds, balances and reconciliation",
         access: need("revenue"),
+        query: fundsQuerySchema,
         success: { status: 200, description: "The funds snapshot", data: fundsSnapshotSchema },
         errors: [401, 403, 503],
     },
@@ -2045,6 +2054,30 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
             data: paymentsSnapshotSchema,
         },
         errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/money/settings",
+        tag: "Payments",
+        summary: "Money settings (minimum withdrawal)",
+        access: need("revenue"),
+        success: { status: 200, description: "Money settings", data: moneySettingsViewSchema },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "patch",
+        path: "/money/settings",
+        tag: "Payments",
+        summary: "Save the money settings (minimum withdrawal)",
+        access: need("payouts"),
+        idempotency: {
+            kind: "required",
+            domainGuard: "Guarded by the settings version; a stale version is a 409.",
+        },
+        audit: { kind: "events", events: ["money.settings_saved"] },
+        body: saveMoneySettingsSchema,
+        success: { status: 200, description: "Money settings", data: moneySettingsViewSchema },
+        errors: [400, 401, 403, 409, 503],
     },
     {
         method: "get",
