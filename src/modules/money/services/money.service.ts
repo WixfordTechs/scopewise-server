@@ -892,6 +892,7 @@ export class MoneyService {
                             ? Math.round((f.release.agencyMinor / f.amountMinor) * 100)
                             : null,
                     refundedMinor: f.release?.refundMinor ?? 0,
+                    feeMinor: f.release?.feeMinor ?? 0,
                     status,
                 };
             }),

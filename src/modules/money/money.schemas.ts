@@ -79,6 +79,7 @@ export const fundsSnapshotSchema = z
                     releaseHow: z.enum(release_hows).nullable(),
                     splitPercent: z.number().int().nullable(),
                     refundedMinor: z.number().int(),
+                    feeMinor: z.number().int(),
                     status: z.enum([
                         "held",
                         "submitted",

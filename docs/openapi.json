@@ -29036,6 +29036,9 @@
                               "refundedMinor": {
                                 "type": "integer"
                               },
+                              "feeMinor": {
+                                "type": "integer"
+                              },
                               "status": {
                                 "type": "string",
                                 "enum": [
@@ -29065,6 +29068,7 @@
                               "releaseHow",
                               "splitPercent",
                               "refundedMinor",
+                              "feeMinor",
                               "status"
                             ],
                             "additionalProperties": false
@@ -30717,6 +30721,9 @@
                               "refundedMinor": {
                                 "type": "integer"
                               },
+                              "feeMinor": {
+                                "type": "integer"
+                              },
                               "status": {
                                 "type": "string",
                                 "enum": [
@@ -30746,6 +30753,7 @@
                               "releaseHow",
                               "splitPercent",
                               "refundedMinor",
+                              "feeMinor",
                               "status"
                             ],
                             "additionalProperties": false
@@ -31284,6 +31292,9 @@
                               "refundedMinor": {
                                 "type": "integer"
                               },
+                              "feeMinor": {
+                                "type": "integer"
+                              },
                               "status": {
                                 "type": "string",
                                 "enum": [
@@ -31313,6 +31324,7 @@
                               "releaseHow",
                               "splitPercent",
                               "refundedMinor",
+                              "feeMinor",
                               "status"
                             ],
                             "additionalProperties": false
@@ -31851,6 +31863,9 @@
                               "refundedMinor": {
                                 "type": "integer"
                               },
+                              "feeMinor": {
+                                "type": "integer"
+                              },
                               "status": {
                                 "type": "string",
                                 "enum": [
@@ -31880,6 +31895,7 @@
                               "releaseHow",
                               "splitPercent",
                               "refundedMinor",
+                              "feeMinor",
                               "status"
                             ],
                             "additionalProperties": false
@@ -32428,6 +32444,9 @@
                               "refundedMinor": {
                                 "type": "integer"
                               },
+                              "feeMinor": {
+                                "type": "integer"
+                              },
                               "status": {
                                 "type": "string",
                                 "enum": [
@@ -32457,6 +32476,7 @@
                               "releaseHow",
                               "splitPercent",
                               "refundedMinor",
+                              "feeMinor",
                               "status"
                             ],
                             "additionalProperties": false
@@ -33005,6 +33025,9 @@
                               "refundedMinor": {
                                 "type": "integer"
                               },
+                              "feeMinor": {
+                                "type": "integer"
+                              },
                               "status": {
                                 "type": "string",
                                 "enum": [
@@ -33034,6 +33057,7 @@
                               "releaseHow",
                               "splitPercent",
                               "refundedMinor",
+                              "feeMinor",
                               "status"
                             ],
                             "additionalProperties": false
@@ -33591,6 +33615,9 @@
                               "refundedMinor": {
                                 "type": "integer"
                               },
+                              "feeMinor": {
+                                "type": "integer"
+                              },
                               "status": {
                                 "type": "string",
                                 "enum": [
@@ -33620,6 +33647,7 @@
                               "releaseHow",
                               "splitPercent",
                               "refundedMinor",
+                              "feeMinor",
                               "status"
                             ],
                             "additionalProperties": false
@@ -34168,6 +34196,9 @@
                               "refundedMinor": {
                                 "type": "integer"
                               },
+                              "feeMinor": {
+                                "type": "integer"
+                              },
                               "status": {
                                 "type": "string",
                                 "enum": [
@@ -34197,6 +34228,7 @@
                               "releaseHow",
                               "splitPercent",
                               "refundedMinor",
+                              "feeMinor",
                               "status"
                             ],
                             "additionalProperties": false
@@ -34745,6 +34777,9 @@
                               "refundedMinor": {
                                 "type": "integer"
                               },
+                              "feeMinor": {
+                                "type": "integer"
+                              },
                               "status": {
                                 "type": "string",
                                 "enum": [
@@ -34774,6 +34809,7 @@
                               "releaseHow",
                               "splitPercent",
                               "refundedMinor",
+                              "feeMinor",
                               "status"
                             ],
                             "additionalProperties": false
@@ -35330,6 +35366,9 @@
                               "refundedMinor": {
                                 "type": "integer"
                               },
+                              "feeMinor": {
+                                "type": "integer"
+                              },
                               "status": {
                                 "type": "string",
                                 "enum": [
@@ -35359,6 +35398,7 @@
                               "releaseHow",
                               "splitPercent",
                               "refundedMinor",
+                              "feeMinor",
                               "status"
                             ],
                             "additionalProperties": false
@@ -35916,6 +35956,9 @@
                               "refundedMinor": {
                                 "type": "integer"
                               },
+                              "feeMinor": {
+                                "type": "integer"
+                              },
                               "status": {
                                 "type": "string",
                                 "enum": [
@@ -35945,6 +35988,7 @@
                               "releaseHow",
                               "splitPercent",
                               "refundedMinor",
+                              "feeMinor",
                               "status"
                             ],
                             "additionalProperties": false
