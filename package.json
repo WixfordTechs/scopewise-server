@@ -53,6 +53,7 @@
     "typecheck:test": "tsc --noEmit -p tsconfig.test.json",
     "openapi:generate": "tsx scripts/generate-openapi.ts",
     "seed:staff": "node --env-file-if-exists=.env --import tsx scripts/seed-staff.ts",
+    "seed:consent-demo": "node --env-file-if-exists=.env --import tsx scripts/seed-demo-consent.ts",
     "indexes:check": "node --env-file-if-exists=.env --import tsx scripts/sync-indexes.ts",
     "indexes:sync": "node --env-file-if-exists=.env --import tsx scripts/sync-indexes.ts --apply",
     "db:provision-roles": "node --env-file-if-exists=.env --import tsx scripts/provision-db-roles.ts",
