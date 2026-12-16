@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import { Types } from "mongoose";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
-import { ConflictError, NotFoundError, ValidationError } from "@shared/errors/app.error.js";
+import {
+    ConflictError,
+    NotFoundError,
+    PreconditionFailedError,
+    ValidationError,
+} from "@shared/errors/app.error.js";
+import { mapBriefToFeatures } from "@modules/library/library.mapping.js";
 import {
     LibraryFeatureModel,
     type LibraryFeatureDoc,
@@ -45,6 +51,8 @@ const checksumOf = (features: readonly LibraryVersionFeature[]): string => {
             feature.hours.mostLikely,
             feature.hours.pessimistic,
             feature.mvp ? 1 : 0,
+            // Only when present, so versions published before aliases existed keep their checksum.
+            ...((feature.aliases ?? []).length > 0 ? [[...(feature.aliases ?? [])].sort()] : []),
         ]);
     return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
 };
@@ -61,6 +69,7 @@ const toPublishedShape = (doc: LibraryFeatureDoc): LibraryVersionFeature => ({
         pessimistic: doc.hours.pessimistic,
     },
     mvp: doc.mvp,
+    aliases: [...(doc.aliases ?? [])],
 });
 
 const toDraftView = (doc: LibraryFeatureDoc) => ({
@@ -162,6 +171,34 @@ export class LibraryService {
             : null;
     }
 
+    /**
+     * Map free text onto the **published** library (M9-T07). Reads the published version only, so the answer can
+     * always be tied to a version number, and writes one audit event with counts — never the text.
+     */
+    public async mapBrief(actorId: string, text: string) {
+        const published = await this.publishedFeatures();
+        if (!published) {
+            throw new PreconditionFailedError(
+                "No feature library version is published yet, so there is nothing to map onto.",
+            );
+        }
+        const matches = mapBriefToFeatures(text, published.features);
+        const strong = matches.filter((match) => match.strength === "strong").length;
+        await this.audit.record({
+            event: "library.mapped",
+            actorId,
+            targetType: "library",
+            targetId: published.id,
+            metadata: { libraryVersion: published.version, strong, weak: matches.length - strong },
+        });
+        return {
+            libraryVersion: published.version,
+            matches,
+            strong,
+            weak: matches.length - strong,
+        };
+    }
+
     public async createFeature(
         actorId: string,
         input: CreateLibraryFeatureInput,
@@ -181,6 +218,7 @@ export class LibraryService {
             ...input,
             specialization: input.specialization ?? null,
             mvp: input.mvp ?? false,
+            aliases: input.aliases ?? [],
             version: 1,
             createdBy: new Types.ObjectId(actorId),
             updatedBy: new Types.ObjectId(actorId),
@@ -221,6 +259,7 @@ export class LibraryService {
                     }),
                     ...(input.hours !== undefined && { hours: input.hours }),
                     ...(input.mvp !== undefined && { mvp: input.mvp }),
+                    ...(input.aliases !== undefined && { aliases: input.aliases }),
                     updatedBy: new Types.ObjectId(actorId),
                     updatedAt: new Date(),
                 },

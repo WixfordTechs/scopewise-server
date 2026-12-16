@@ -9,6 +9,7 @@ import {
 import { LibraryController } from "@modules/library/controllers/library.controller.js";
 import {
     createLibraryFeatureSchema,
+    mapBriefSchema,
     publishLibrarySchema,
     removeLibraryFeatureSchema,
     updateLibraryFeatureSchema,
@@ -34,6 +35,13 @@ export const createLibraryRouter = (): Router => {
 
     // Static paths before `/:version` and `/:key` so neither can capture the other.
     router.get("/library", ...library, asyncHandler(LibraryController.snapshot));
+    // Read-only despite the verb: the text travels in a body, not in a URL that logs would keep.
+    router.post(
+        "/library/map",
+        ...library,
+        validateBody(mapBriefSchema),
+        asyncHandler(LibraryController.map),
+    );
     router.get("/library/versions", ...library, asyncHandler(LibraryController.versions));
     router.get("/library/versions/:version", ...library, asyncHandler(LibraryController.version));
 

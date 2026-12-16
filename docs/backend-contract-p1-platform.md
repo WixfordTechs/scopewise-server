@@ -82,3 +82,9 @@ Owner decisions: N-AI-02 (propose → test → make live, immutable versions, bu
 All need the `library` permission (admin, analyst). Every state change is an idempotent command except evaluation (`repeatable`: it calls a provider, which must not hold a transaction; a repeat records a new run). Audit events: `ai.settings_updated`, `ai.config_proposed`, `ai.proposal_discarded`, `ai.evaluation_recorded`, `ai.config_live`, `ai.golden_case_added`, `ai.golden_case_archived`.
 
 Seams for M9-T08: `AiEvaluator` (`ai-evaluator.ts`, unconfigured by default), `AiService.recordUsage()` and `AiService.isEnabled()` (live config + budget set + tokens left today).
+
+## 7. Pricing, agency rate card, brief mapping (M9-T04/T07, P3)
+
+- **Pricing (N-RATE-01).** `POST /staff/estimates/preview` and estimate snapshots price from the _published_ platform card. Each priced line (UI/UX, Frontend, Backend, Mobile, QA) is `round half up(hours x rate)` once; the PM/BA line is its share (basis points) of the rounded build lines; the total is the sum of rounded lines. Without a published card the answer is `price: null` with `priceBlocked.row = "rate-card"`. A customer-facing snapshot exposes `lowMinor`/`highMinor`, currency, exponent and `rateCardVersion` only, and only when the confidence gate is `range`.
+- **Agency rate card (N-RATE-02).** `GET/PATCH /profile/agency/rates` (BFF + agency session; any member reads, owner/manager saves). Each save is the next immutable version; send the version you read (`0` for the first). Staff read it with `GET /staff/agencies/{agencyId}/rates` (`vet`). Never on a public page.
+- **Brief mapping (N-MAP-01).** `POST /staff/library/map` `{ text }` returns the matches in the published library with `strength` (strong: name/alias; weak: category), `via` and the matched `term`. Aliases (`aliases[]` on library features, 12 max, 2-60 chars) are staff-maintained and frozen into each published version. No provider is involved.

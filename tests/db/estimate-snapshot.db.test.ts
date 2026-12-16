@@ -154,8 +154,9 @@ describe("estimate snapshots (M9-T11)", () => {
         expect(snapshot.libraryVersion).toBe(published.version);
         expect(snapshot.rateCardVersion).toBeNull();
         expect(snapshot.validityDays).toBe(30);
+        // No rate card is published yet, so there is no price and the reason says so.
         expect(snapshot.price).toBeNull();
-        expect(snapshot.priceBlocked.row).toBe("N-RATE-01");
+        expect(snapshot.priceBlocked?.row).toBe("rate-card");
         expect(snapshot.confidence.score).toBeGreaterThan(0);
         // A clean, well-answered marketplace brief clears the 75 gate and shows hours + weeks.
         expect(snapshot.confidence.gate).toBe("range");
@@ -261,7 +262,7 @@ describe("estimate snapshots (M9-T11)", () => {
         expect(await EstimateSnapshotModel.countDocuments({ status: "current" })).toBe(1);
     });
 
-    it("pins the published rate card version without pricing anything", async () => {
+    it("pins the published rate card version and prices the range from it (N-RATE-01)", async () => {
         await seedLibrary();
         const { userId, briefId } = await lockedBrief();
         await rateCardService.save(actor, {
@@ -273,8 +274,18 @@ describe("estimate snapshots (M9-T11)", () => {
 
         const snapshot = await estimateSnapshotService.create(userId, briefId);
         expect(snapshot.rateCardVersion).toBe(1);
-        expect(snapshot.price).toBeNull();
-        expect(snapshot.priceBlocked.row).toBe("N-RATE-01");
+        // The customer sees the range only: never the rates, the lines or the PM share.
+        expect(snapshot.priceBlocked).toBeNull();
+        expect(snapshot.price).toMatchObject({ currency: "BDT", rateCardVersion: 1 });
+        expect(snapshot.price?.lowMinor).toBeGreaterThan(0);
+        expect(snapshot.price!.highMinor).toBeGreaterThan(snapshot.price!.lowMinor);
+        expect(Object.keys(snapshot.price!).sort()).toEqual([
+            "currency",
+            "exponent",
+            "highMinor",
+            "lowMinor",
+            "rateCardVersion",
+        ]);
         const row = await EstimateSnapshotModel.findOne({ number: 1 }).exec();
         expect(row?.rateCardVersion).toBe(1);
     });

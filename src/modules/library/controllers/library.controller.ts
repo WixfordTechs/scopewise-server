@@ -39,6 +39,14 @@ export class LibraryController {
         ApiResponse.ok(res, await libraryService.version(version));
     };
 
+    public static map = async (req: Request, res: Response): Promise<void> => {
+        if (!req.staff) throw new UnauthorizedError("Authentication required");
+        ApiResponse.ok(
+            res,
+            await libraryService.mapBrief(req.staff.id, (req.body as { text: string }).text),
+        );
+    };
+
     public static createFeature = async (req: Request, res: Response): Promise<void> => {
         if (!req.staff) throw new UnauthorizedError("Authentication required");
         ApiResponse.ok(

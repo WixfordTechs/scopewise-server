@@ -121,9 +121,9 @@ export class RateCardService {
             hasUnpublishedChanges:
                 !view.isSet || latest === null ? view.isSet : latest.checksum !== checksum,
             roles: rate_card_roles.map((key) => ({ key, label: rate_card_labels[key] })),
-            // X-FIN-04: percentage rounding is not approved, so the API says so instead of letting a client
-            // compute a price the platform cannot defend.
-            pmShareComputable: false,
+            // N-RATE-01 (approved 2026-12-16): half-up rounding is decided, so the share is priced server-side by
+            // `estimate.pricing.ts`. Clients still never compute it themselves.
+            pmShareComputable: true,
         };
     }
 

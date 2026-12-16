@@ -174,4 +174,54 @@ describe("feature library (M9-T03)", () => {
         });
         expect(publishedEvent?.targetType).toBe("library");
     });
+
+    it("stores aliases on the draft and freezes them in a published version", async () => {
+        await libraryService.createFeature(actor, feature({ aliases: ["invoice pdf", "বিল"] }));
+        const published = await libraryService.publish(actor, {});
+
+        const draft = await libraryService.snapshot();
+        await libraryService.updateFeature("invoice-export", actor, {
+            version: draft.draft.features[0]!.version,
+            aliases: ["bill download"],
+        });
+
+        const frozen = await libraryService.version(published.version);
+        expect(frozen.features[0]?.aliases).toEqual(["invoice pdf", "বিল"]);
+        expect((await libraryService.snapshot()).draft.features[0]?.aliases).toEqual([
+            "bill download",
+        ]);
+    });
+
+    it("keeps the checksum of a feature with no aliases unchanged, so older versions still compare equal", async () => {
+        await libraryService.createFeature(actor, feature());
+        const first = await libraryService.publish(actor, {});
+        const snapshot = await libraryService.snapshot();
+        expect(snapshot.draft.checksum).toBe(first.checksum);
+        expect(snapshot.draft.hasUnpublishedChanges).toBe(false);
+    });
+
+    it("maps text onto the published library only, and audits counts without the text", async () => {
+        await libraryService.createFeature(actor, feature({ aliases: ["invoice pdf"] }));
+        await expect(libraryService.mapBrief(actor, "invoice export")).rejects.toMatchObject({
+            code: "PRECONDITION_FAILED",
+        });
+
+        const published = await libraryService.publish(actor, {});
+        // A draft edit after publishing must not change what maps.
+        const draft = await libraryService.snapshot();
+        await libraryService.updateFeature("invoice-export", actor, {
+            version: draft.draft.features[0]!.version,
+            aliases: ["something else"],
+        });
+
+        const mapped = await libraryService.mapBrief(actor, "I need an invoice pdf please");
+        expect(mapped).toMatchObject({ libraryVersion: published.version, strong: 1, weak: 0 });
+        expect(mapped.matches[0]).toMatchObject({ key: "invoice-export", via: "alias" });
+
+        const event = await AuditEventModel.findOne({ event: "library.mapped" })
+            .sort({ _id: -1 })
+            .lean();
+        expect(event?.metadata).toMatchObject({ libraryVersion: published.version, strong: 1 });
+        expect(JSON.stringify(event?.metadata)).not.toMatch(/invoice pdf/);
+    });
 });

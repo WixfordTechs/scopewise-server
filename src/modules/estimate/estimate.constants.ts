@@ -5,10 +5,10 @@
  * (`scopewise-web/src/features/quick-estimate/lib/estimate-engine.ts`) has been using, ported so the server
  * computes the same hours for the same input. They are not new policy — the web file itself says they are
  * "illustrative product-design values, not approved commercial rules", so they are collected here (instead of
- * being scattered through the code) and recorded for owner confirmation as **N-EST-02**.
+ * being scattered through the code) and confirmed by the owner as launch values on 2026-12-16 (**N-EST-02**).
  *
- * Money is deliberately absent: the engine returns hours, roles, weeks and confidence. Turning hours into a
- * price needs a rounding rule (X-FIN-04 defers it; N-RATE-01), so `price` is `null` with the blocking row named.
+ * Money is not computed here: the engine returns hours, roles, weeks and confidence. Hours become money in
+ * `estimate.pricing.ts` under the owner-approved rounding rule (N-RATE-01) and a published rate card.
  */
 
 export const estimate_coefficients = {
@@ -67,9 +67,3 @@ export const estimate_top_drivers = 3;
  * `validityDays` so a later change never rewrites the window an older snapshot was issued under.
  */
 export const estimate_validity_days = 30;
-
-/** Rows that block the money half of an estimate, named so the API can say why instead of guessing. */
-export const estimate_money_blocker = {
-    row: "N-RATE-01",
-    reason: "Pricing needs a rounding rule for percentages and lines, which X-FIN-04 defers and the owner has not answered (N-RATE-01). The estimate returns hours, roles and weeks only.",
-} as const;

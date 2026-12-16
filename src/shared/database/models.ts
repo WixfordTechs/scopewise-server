@@ -30,6 +30,7 @@ import "@modules/ai/models/ai-golden-case.model.js";
 import "@modules/ai/models/ai-settings.model.js";
 import "@modules/ai/models/ai-state.model.js";
 import "@modules/ai/models/ai-usage.model.js";
+import "@modules/rates/models/agency-rate-card.model.js";
 import "@modules/rates/models/rate-card-draft.model.js";
 import "@modules/rates/models/rate-card-version.model.js";
 import "@modules/brief/models/brief.model.js";

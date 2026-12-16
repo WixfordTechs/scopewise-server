@@ -111,7 +111,7 @@ export const rateCardSnapshotSchema = z
         published: rateCardVersionEntrySchema.nullable(),
         hasUnpublishedChanges: z.boolean(),
         roles: z.array(z.object({ key: rateCardRoleSchema, label: z.string() }).strict()),
-        /** X-FIN-04 defers percentage rounding, so nothing may compute with `pmShareBps` yet. */
+        /** N-RATE-01 (half up) is approved: true once the server prices the share; clients still never compute it. */
         pmShareComputable: z.boolean(),
     })
     .strict();
@@ -119,3 +119,45 @@ export const rateCardSnapshotSchema = z
 export type SaveRateCardInput = z.infer<typeof saveRateCardSchema>;
 export type PublishRateCardInput = z.infer<typeof publishRateCardSchema>;
 export type RateCardVersionsQuery = z.infer<typeof rateCardVersionsQuerySchema>;
+
+/* ---------------------- agency-owned rate card (N-RATE-02) ---------------------- */
+
+/** A role the agency does not offer is sent as 0; at least one role must be priced. */
+export const saveAgencyRateCardSchema = z
+    .object({
+        /** 0 = no card yet; otherwise the version this save was made from (compare-and-set). */
+        version: z.number().int().min(0),
+        rates: rateCardRatesSchema,
+    })
+    .strict()
+    .superRefine((value, ctx) => {
+        if (rate_card_roles.every((key) => value.rates[key] === 0)) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["rates"],
+                message: "Set a rate for at least one role.",
+            });
+        }
+    });
+
+export const agencyRateEntrySchema = z
+    .object({
+        version: z.number().int().min(1),
+        rates: rateCardRatesSchema,
+        savedAt: z.iso.datetime(),
+    })
+    .strict();
+
+export const agencyRateCardSchema = z
+    .object({
+        currency: z.string(),
+        exponent: z.number().int().min(0).max(4),
+        /** 0 when the agency has not saved a card yet. */
+        version: z.number().int().min(0),
+        current: agencyRateEntrySchema.nullable(),
+        history: z.array(agencyRateEntrySchema),
+        roles: z.array(z.object({ key: rateCardRoleSchema, label: z.string() }).strict()),
+    })
+    .strict();
+
+export type SaveAgencyRateCardInput = z.infer<typeof saveAgencyRateCardSchema>;

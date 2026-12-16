@@ -23,6 +23,8 @@ export interface LibraryFeatureDoc {
         pessimistic: number;
     };
     mvp: boolean;
+    /** Staff-maintained alternative words (English, Bangla, Banglish) used by brief mapping (N-MAP-01). */
+    aliases: string[];
     version: number;
     createdBy?: Types.ObjectId;
     updatedBy?: Types.ObjectId;
@@ -43,6 +45,7 @@ const featureSchema = new Schema<LibraryFeatureDoc>(
             pessimistic: { type: Number, required: true, min: 0, max: 200 },
         },
         mvp: { type: Boolean, required: true, default: false },
+        aliases: { type: [String], default: [] },
         version: { type: Number, required: true, default: 1, min: 1 },
         createdBy: { type: Schema.Types.ObjectId, ref: "StaffUser" },
         updatedBy: { type: Schema.Types.ObjectId, ref: "StaffUser" },

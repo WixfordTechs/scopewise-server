@@ -5,6 +5,7 @@ import type {
     EstimateRangeHours,
     EstimateRoleHours,
 } from "@modules/estimate/estimate.engine.js";
+import type { EstimatePrice } from "@modules/estimate/estimate.pricing.js";
 
 /**
  * Immutable estimate snapshots (M9-T11, EST-10, RQ-06, N-AI-01, N-AI-02).
@@ -15,7 +16,7 @@ import type {
  * `superseded`. A partial unique index keeps at most one `current` snapshot per brief, like the Scope Pack.
  *
  * The row holds **no user id** (it belongs to a brief, which DS-11 anonymises on erasure) and dies with a draft
- * brief. Money is absent by approval: `price` is always `null` with the blocking row named (`estimate_money_blocker`),
+ * brief. `price` is the priced breakdown when a complete rate card was published at issue time, else `null` with the reason (N-RATE-01),
  * and the coefficients are stored with the numbers so an old estimate can be explained after a table change.
  */
 export interface EstimateSnapshotDoc {
@@ -42,8 +43,8 @@ export interface EstimateSnapshotDoc {
     drivers: EstimateDriverHours[];
     timelineWeeks: [number, number];
     confidence: { score: number; level: string; gate: string; reason: string };
-    price: null;
-    priceBlocked: { row: string; reason: string };
+    price: EstimatePrice | null;
+    priceBlocked: { row: string; reason: string } | null;
     coefficients: Record<string, unknown>;
     validityDays: number;
     issuedAt: Date;
@@ -104,7 +105,7 @@ const snapshotSchema = new Schema<EstimateSnapshotDoc>(
         timelineWeeks: { type: [Number], required: true },
         confidence: { type: Schema.Types.Mixed, required: true },
         price: { type: Schema.Types.Mixed, default: null },
-        priceBlocked: { type: Schema.Types.Mixed, required: true },
+        priceBlocked: { type: Schema.Types.Mixed, default: null },
         coefficients: { type: Schema.Types.Mixed, required: true },
         validityDays: { type: Number, required: true, min: 1 },
         issuedAt: { type: Date, required: true },

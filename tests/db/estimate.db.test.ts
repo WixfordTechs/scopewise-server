@@ -122,14 +122,14 @@ describe("estimate preview (M9-T05)", () => {
         ).rejects.toMatchObject({ name: "ValidationError" });
     });
 
-    it("never returns a price while N-RATE-01 is open", async () => {
+    it("says why there is no price when no rate card is published", async () => {
         await seedLibrary();
         await libraryService.publish(actor, {});
 
         const result = await estimateService.preview({ featureKeys: ["base"] }, actor);
 
         expect(result.price).toBeNull();
-        expect(result.priceBlocked.row).toBe("N-RATE-01");
-        expect(result.priceBlocked.reason).toMatch(/rounding/i);
+        expect(result.priceBlocked?.row).toBe("rate-card");
+        expect(result.priceBlocked?.reason).toMatch(/No rate card/);
     });
 });

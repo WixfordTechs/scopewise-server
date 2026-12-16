@@ -2,6 +2,11 @@ import { PreconditionFailedError, ValidationError } from "@shared/errors/app.err
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import { libraryService, type LibraryService } from "@modules/library/services/library.service.js";
 import {
+    rateCardService,
+    type RateCardService,
+} from "@modules/rates/services/rate-card.service.js";
+import { priceEstimate, type EstimatePrice } from "@modules/estimate/estimate.pricing.js";
+import {
     computeEstimate,
     type EstimateCatalog,
     type EstimateConfidence,
@@ -9,23 +14,21 @@ import {
     type EstimateRangeHours,
     type EstimateRoleHours,
 } from "@modules/estimate/estimate.engine.js";
-import {
-    estimate_money_blocker,
-    estimate_coefficients,
-} from "@modules/estimate/estimate.constants.js";
+import { estimate_coefficients } from "@modules/estimate/estimate.constants.js";
 import type { EstimatePreviewInput } from "@modules/estimate/estimate.schemas.js";
 
 /**
  * The estimation service that an API call (and later the brief pipeline, M9-T06/M9-T09) talks to.
  *
  * It reads the **published** library version — never the draft — so an estimate is always reproducible against a
- * version number. Money is not computed: the response carries `price: null` and the row that blocks it, so the
- * screen can say "hours only, pricing pending" instead of printing a number nobody approved.
+ * version number. Money comes from the newest **published** rate card (N-RATE-01); with no card, or a card that
+ * leaves needed work unpriced, `price` is `null` and `priceBlocked` says why.
  */
 export class EstimateService {
     constructor(
         private readonly library: Pick<LibraryService, "publishedFeatures"> = libraryService,
         private readonly audit: AuditService = auditService,
+        private readonly rates: Pick<RateCardService, "publishedCard"> = rateCardService,
     ) {}
 
     public async preview(
@@ -41,8 +44,8 @@ export class EstimateService {
         drivers: readonly EstimateDriverHours[];
         timelineWeeks: readonly [number, number];
         confidence: EstimateConfidence;
-        price: null;
-        priceBlocked: { row: string; reason: string };
+        price: EstimatePrice | null;
+        priceBlocked: { row: string; reason: string } | null;
         coefficients: Record<string, unknown>;
     }> {
         const published = await this.library.publishedFeatures();
@@ -78,6 +81,7 @@ export class EstimateService {
         }
 
         const mvpKeys = input.mvpKeys ?? [];
+        const card = await this.rates.publishedCard();
         const result = computeEstimate({
             catalog,
             featureKeys: input.featureKeys,
@@ -101,11 +105,13 @@ export class EstimateService {
             },
         });
 
+        const priced = priceEstimate(result, card);
+
         return {
             libraryVersion: published.version,
             ...result,
-            price: null,
-            priceBlocked: { ...estimate_money_blocker },
+            price: priced.price,
+            priceBlocked: priced.blocked,
             coefficients: { ...estimate_coefficients },
         };
     }

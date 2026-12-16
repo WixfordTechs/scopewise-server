@@ -24,3 +24,12 @@ export const library_versions_page_max = 100;
  */
 export const library_feature_fields = ["optimistic", "mostLikely", "pessimistic"] as const;
 export type LibraryHourField = (typeof library_feature_fields)[number];
+
+/**
+ * Aliases are the staff-maintained words a brief might use for a feature, in English, Bangla or Banglish
+ * (N-MAP-01). They are plain phrases, never patterns, and they are part of the published version so a brief
+ * mapped last month can be explained with the aliases that were live then.
+ */
+export const library_alias_length = { min: 2, max: 60 };
+export const library_aliases_max = 12;
+export const library_map_text_max = 5000;

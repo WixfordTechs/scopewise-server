@@ -106,7 +106,7 @@ describe("platform rate card (M9-T04)", () => {
         });
     });
 
-    it("numbers publishes in order and exposes the PM share as not computable", async () => {
+    it("numbers publishes in order and exposes the PM share as computable server-side (N-RATE-01)", async () => {
         await rateCardService.save(actor, { version: 0, rates, pmShareBps: 1_000 });
         const first = await rateCardService.publish(actor, {});
         const second = await rateCardService.publish(actor, {});
@@ -115,11 +115,11 @@ describe("platform rate card (M9-T04)", () => {
         expect((await rateCardService.versions({ limit: 20 })).items.map((e) => e.version)).toEqual(
             [2, 1],
         );
-
+        // N-RATE-01: the share is stored in basis points and priced server-side, half up, by the estimate pricing step.
         // X-FIN-04 defers percentage rounding: the share is stored, and the API says it is not computable.
         const snapshot = await rateCardService.snapshot();
         expect(snapshot.draft.pmShareBps).toBe(1_000);
-        expect(snapshot.pmShareComputable).toBe(false);
+        expect(snapshot.pmShareComputable).toBe(true);
     });
 
     it("audits a save and a publish with allow-listed metadata", async () => {

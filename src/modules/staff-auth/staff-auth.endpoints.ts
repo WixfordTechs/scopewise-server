@@ -18,6 +18,7 @@ import {
 } from "@modules/user-auth/user-moderation.schemas.js";
 import { overviewQuerySchema, overviewResponseSchema } from "@modules/overview/overview.schemas.js";
 import { settingsResponseSchema } from "@modules/settings/settings.schemas.js";
+import { agencyRateCardSchema } from "@modules/rates/rate-card.schemas.js";
 import { calendarSnapshotSchema, saveCalendarSchema } from "@modules/calendar/calendar.schemas.js";
 import {
     aiSnapshotSchema,
@@ -82,6 +83,8 @@ import {
 import {
     createLibraryFeatureSchema,
     libraryFeatureSchema,
+    mapBriefResponseSchema,
+    mapBriefSchema,
     librarySnapshotSchema,
     libraryVersionDetailSchema,
     libraryVersionEntrySchema,
@@ -1249,6 +1252,19 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
     },
     {
         method: "get",
+        path: "/agencies/{agencyId}/rates",
+        tag: "Rate card",
+        summary: "An agency's own rate card, for staff who vet it (never public)",
+        access: need("vet"),
+        success: {
+            status: 200,
+            description: "The agency's current version and recent history",
+            data: agencyRateCardSchema,
+        },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "get",
         path: "/rates",
         tag: "Rate card",
         summary: "The draft platform rate card, the published card and whether they differ",
@@ -1510,6 +1526,26 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
             data: z.object({ id: z.string(), archived: z.literal(true) }),
         },
         errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/library/map",
+        tag: "Feature Library",
+        summary:
+            "Map free text onto the published library (names, aliases, categories; deterministic, nothing stored)",
+        access: need("library"),
+        idempotency: repeatable(
+            "Read-only: it computes matches from the published library and stores nothing, so a repeat changes nothing.",
+        ),
+        audit: { kind: "events", events: ["library.mapped"] },
+        body: mapBriefSchema,
+        success: {
+            status: 200,
+            description:
+                "Matches with the strength and the term they matched on, and the library version used",
+            data: mapBriefResponseSchema,
+        },
+        errors: [400, 401, 403, 412, 503],
     },
     {
         method: "post",

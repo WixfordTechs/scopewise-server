@@ -20,6 +20,8 @@ export interface LibraryVersionFeature {
         readonly pessimistic: number;
     };
     readonly mvp: boolean;
+    /** Absent on versions published before aliases existed; read as empty. */
+    readonly aliases?: readonly string[];
 }
 
 export interface LibraryVersionDoc {
@@ -46,6 +48,7 @@ const versionFeatureSchema = new Schema<LibraryVersionFeature>(
             pessimistic: { type: Number, required: true },
         },
         mvp: { type: Boolean, required: true },
+        aliases: { type: [String], default: [] },
     },
     { _id: false, versionKey: false },
 );

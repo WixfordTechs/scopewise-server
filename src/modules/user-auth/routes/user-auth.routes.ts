@@ -20,6 +20,8 @@ import { validateBody } from "@middleware/validate.middleware.js";
 import { UnauthorizedError } from "@shared/errors/app.error.js";
 import { idempotentCommand } from "@shared/idempotency/idempotent-command.js";
 import { scopePackService } from "@modules/scope/services/scope-pack.service.js";
+import { AgencyRateCardController } from "@modules/rates/controllers/agency-rate-card.controller.js";
+import { saveAgencyRateCardSchema } from "@modules/rates/rate-card.schemas.js";
 import { ClientProfileController } from "@modules/profile/controllers/client-profile.controller.js";
 import {
     applyForVerificationSchema,
@@ -74,6 +76,19 @@ export const createUserAuthRouter = (): Router => {
         ...agencyProfileGuards,
         validateBody(updateAgencyProfileSchema),
         asyncHandler(ClientProfileController.updateAgency),
+    );
+
+    // N-RATE-02: the agency's own rate card. Any member reads it; the owner or a manager saves a new version.
+    router.get(
+        "/profile/agency/rates",
+        ...agencyProfileGuards,
+        asyncHandler(AgencyRateCardController.get),
+    );
+    router.patch(
+        "/profile/agency/rates",
+        ...agencyProfileGuards,
+        validateBody(saveAgencyRateCardSchema),
+        asyncHandler(AgencyRateCardController.save),
     );
 
     // M7-T05: portfolio entries. `itemId` is in the path, so ownership is enforced by the query, not

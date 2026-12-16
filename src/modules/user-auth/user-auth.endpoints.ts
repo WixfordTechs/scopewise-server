@@ -23,6 +23,10 @@ import {
     week_starts,
 } from "@modules/user-auth/constants/user-auth.constants.js";
 import {
+    agencyRateCardSchema,
+    saveAgencyRateCardSchema,
+} from "@modules/rates/rate-card.schemas.js";
+import {
     agencyInvitationListSchema,
     agencyMemberListSchema,
     agencyMemberSchema,
@@ -289,6 +293,25 @@ export const user_endpoints: readonly UserEndpoint[] = [
         access: session,
         body: updateAgencyProfileSchema,
         success: { status: 200, description: "Saved profile", data: agencyProfileSchema },
+        errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "get",
+        path: "/profile/agency/rates",
+        summary:
+            "Your agency's own rate card: the current version and recent history (agency and staff only)",
+        access: session,
+        success: { status: 200, description: "The card", data: agencyRateCardSchema },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "patch",
+        path: "/profile/agency/rates",
+        summary:
+            "Save your agency's rate card as the next immutable version (owner or manager; send the version you read, 0 for the first)",
+        access: session,
+        body: saveAgencyRateCardSchema,
+        success: { status: 200, description: "The saved card", data: agencyRateCardSchema },
         errors: [400, 401, 403, 409, 503],
     },
     {

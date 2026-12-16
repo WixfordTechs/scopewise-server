@@ -14,9 +14,9 @@ import {
 import { BriefModel } from "@modules/brief/models/brief.model.js";
 import { ScopePackModel, packLabel } from "@modules/scope/models/scope-pack.model.js";
 import { computeEstimate, type EstimateCatalog } from "@modules/estimate/estimate.engine.js";
+import { priceEstimate } from "@modules/estimate/estimate.pricing.js";
 import {
     estimate_coefficients,
-    estimate_money_blocker,
     estimate_validity_days,
 } from "@modules/estimate/estimate.constants.js";
 import {
@@ -171,6 +171,7 @@ export class EstimateSnapshotService {
                 integ: inputs.integ ?? undefined,
                 answers: inputs.answers,
             });
+            const priced = priceEstimate(result, card);
             const coefficients: Record<string, unknown> = { ...estimate_coefficients };
             const checksum = snapshotChecksum({
                 scopePackChecksum: pack.checksum,
@@ -225,8 +226,8 @@ export class EstimateSnapshotService {
                         drivers: result.drivers.map((driver) => ({ ...driver })),
                         timelineWeeks: [result.timelineWeeks[0], result.timelineWeeks[1]],
                         confidence: { ...result.confidence },
-                        price: null,
-                        priceBlocked: { ...estimate_money_blocker },
+                        price: priced.price,
+                        priceBlocked: priced.blocked,
                         coefficients,
                         validityDays: estimate_validity_days,
                         issuedAt: now,
@@ -277,6 +278,41 @@ export class EstimateSnapshotService {
         return brief;
     }
 
+    /**
+     * The customer sees a price range only at the `range` gate (N-AI-01: below it, no number at all) and never the
+     * rates, the lines or the PM share. Otherwise the reason is the gate or, when the gate allows a number, the
+     * rate-card state recorded at issue time.
+     */
+    private priceView(row: EstimateSnapshotDoc, gate: string) {
+        if (gate !== "range") {
+            return {
+                price: null,
+                priceBlocked: {
+                    row: "N-AI-01",
+                    reason: "A price is shown only when the estimate has enough confidence for a range.",
+                },
+            };
+        }
+        if (row.price === null || row.price === undefined) {
+            return {
+                price: null,
+                priceBlocked: row.priceBlocked
+                    ? { row: row.priceBlocked.row, reason: row.priceBlocked.reason }
+                    : { row: "rate-card", reason: "No price was issued with this estimate." },
+            };
+        }
+        return {
+            price: {
+                currency: row.price.currency,
+                exponent: row.price.exponent,
+                rateCardVersion: row.price.rateCardVersion,
+                lowMinor: row.price.low.totalMinor,
+                highMinor: row.price.high.totalMinor,
+            },
+            priceBlocked: null,
+        };
+    }
+
     private stateOf(row: EstimateSnapshotDoc, now: Date): "valid" | "expired" | "superseded" {
         if (row.status === "superseded") return "superseded";
         return row.expiresAt > now ? "valid" : "expired";
@@ -284,8 +320,7 @@ export class EstimateSnapshotService {
 
     /**
      * The customer-facing shape. N-AI-01 decides what may be shown: only the `range` gate shows hours and weeks;
-     * `analyst` and `no_number` carry the gate and the reason with no number at all. Price is always `null` with
-     * the blocking row (N-RATE-01) so the screen can say "pricing pending" instead of inventing one.
+     * `analyst` and `no_number` carry the gate and the reason with no number at all. Price follows `priceView`.
      */
     private toView(row: EstimateSnapshotDoc, now: Date) {
         const gate = row.confidence.gate;
@@ -327,8 +362,7 @@ export class EstimateSnapshotService {
                           timelineWeeks: [row.timelineWeeks[0], row.timelineWeeks[1]],
                       }
                     : null,
-            price: null,
-            priceBlocked: { row: row.priceBlocked.row, reason: row.priceBlocked.reason },
+            ...this.priceView(row, gate),
         };
     }
 }

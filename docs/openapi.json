@@ -4645,6 +4645,7 @@
                               "ai.config_live",
                               "ai.golden_case_added",
                               "ai.golden_case_archived",
+                              "library.mapped",
                               "rate_card.updated",
                               "rate_card.published",
                               "estimate.snapshot_created",
@@ -4670,6 +4671,7 @@
                               "user.password_changed",
                               "user.session_revoked",
                               "user.profile_updated",
+                              "user.agency_rates_updated",
                               "user.suspended",
                               "user.reinstated",
                               "user.deletion_requested",
@@ -13090,6 +13092,12 @@
                                   "mvp": {
                                     "type": "boolean"
                                   },
+                                  "aliases": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
                                   "version": {
                                     "type": "integer",
                                     "minimum": 1
@@ -13107,6 +13115,7 @@
                                   "specialization",
                                   "hours",
                                   "mvp",
+                                  "aliases",
                                   "version",
                                   "updatedAt"
                                 ],
@@ -13511,6 +13520,12 @@
                               },
                               "mvp": {
                                 "type": "boolean"
+                              },
+                              "aliases": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
@@ -13520,7 +13535,8 @@
                               "subcategory",
                               "specialization",
                               "hours",
-                              "mvp"
+                              "mvp",
+                              "aliases"
                             ],
                             "additionalProperties": false
                           }
@@ -13675,6 +13691,15 @@
                   },
                   "mvp": {
                     "type": "boolean"
+                  },
+                  "aliases": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 2,
+                      "maxLength": 60
+                    },
+                    "maxItems": 12
                   }
                 },
                 "required": [
@@ -13755,6 +13780,12 @@
                         "mvp": {
                           "type": "boolean"
                         },
+                        "aliases": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "version": {
                           "type": "integer",
                           "minimum": 1
@@ -13772,6 +13803,7 @@
                         "specialization",
                         "hours",
                         "mvp",
+                        "aliases",
                         "version",
                         "updatedAt"
                       ],
@@ -13924,6 +13956,15 @@
                   },
                   "mvp": {
                     "type": "boolean"
+                  },
+                  "aliases": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 2,
+                      "maxLength": 60
+                    },
+                    "maxItems": 12
                   }
                 },
                 "required": [
@@ -14000,6 +14041,12 @@
                         "mvp": {
                           "type": "boolean"
                         },
+                        "aliases": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "version": {
                           "type": "integer",
                           "minimum": 1
@@ -14017,6 +14064,7 @@
                         "specialization",
                         "hours",
                         "mvp",
+                        "aliases",
                         "version",
                         "updatedAt"
                       ],
@@ -14378,6 +14426,278 @@
           },
           "409": {
             "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/agencies/{agencyId}/rates": {
+      "get": {
+        "tags": [
+          "Rate card"
+        ],
+        "summary": "An agency's own rate card, for staff who vet it (never public)",
+        "description": "Requires the `vet` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "agencyId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The agency's current version and recent history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "currency": {
+                          "type": "string"
+                        },
+                        "exponent": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 4
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "current": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "rates": {
+                              "type": "object",
+                              "properties": {
+                                "ux": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10000000
+                                },
+                                "fe": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10000000
+                                },
+                                "be": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10000000
+                                },
+                                "mob": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10000000
+                                },
+                                "qa": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10000000
+                                }
+                              },
+                              "required": [
+                                "ux",
+                                "fe",
+                                "be",
+                                "mob",
+                                "qa"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "savedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "rates",
+                            "savedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "version": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "rates": {
+                                "type": "object",
+                                "properties": {
+                                  "ux": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000000
+                                  },
+                                  "fe": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000000
+                                  },
+                                  "be": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000000
+                                  },
+                                  "mob": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000000
+                                  },
+                                  "qa": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000000
+                                  }
+                                },
+                                "required": [
+                                  "ux",
+                                  "fe",
+                                  "be",
+                                  "mob",
+                                  "qa"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "savedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "version",
+                              "rates",
+                              "savedAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "roles": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "ux",
+                                  "fe",
+                                  "be",
+                                  "mob",
+                                  "qa"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "currency",
+                        "exponent",
+                        "version",
+                        "current",
+                        "history",
+                        "roles"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
             "content": {
               "application/json": {
                 "schema": {
@@ -19962,6 +20282,188 @@
         }
       }
     },
+    "/api/v1/staff/library/map": {
+      "post": {
+        "tags": [
+          "Feature Library"
+        ],
+        "summary": "Map free text onto the published library (names, aliases, categories; deterministic, nothing stored)",
+        "description": "Requires the `library` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 5000
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Matches with the strength and the term they matched on, and the library version used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "libraryVersion": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "matches": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "strength": {
+                                "type": "string",
+                                "enum": [
+                                  "strong",
+                                  "weak"
+                                ]
+                              },
+                              "via": {
+                                "type": "string",
+                                "enum": [
+                                  "name",
+                                  "alias",
+                                  "category"
+                                ]
+                              },
+                              "term": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "name",
+                              "strength",
+                              "via",
+                              "term"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "strong": {
+                          "type": "integer"
+                        },
+                        "weak": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "libraryVersion",
+                        "matches",
+                        "strong",
+                        "weak"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "A required precondition is not met (PRECONDITION_FAILED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/staff/estimates/preview": {
       "post": {
         "tags": [
@@ -20197,10 +20699,133 @@
                           "additionalProperties": false
                         },
                         "price": {
-                          "type": "null"
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "currency": {
+                              "type": "string"
+                            },
+                            "exponent": {
+                              "type": "integer"
+                            },
+                            "rateCardVersion": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "rounding": {
+                              "type": "string",
+                              "enum": [
+                                "half_up"
+                              ]
+                            },
+                            "pmShareBps": {
+                              "type": "integer"
+                            },
+                            "low": {
+                              "type": "object",
+                              "properties": {
+                                "lines": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "role": {
+                                        "type": "string",
+                                        "enum": [
+                                          "ux",
+                                          "fe",
+                                          "be",
+                                          "mob",
+                                          "qa"
+                                        ]
+                                      },
+                                      "minor": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "role",
+                                      "minor"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "pmMinor": {
+                                  "type": "integer"
+                                },
+                                "totalMinor": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "lines",
+                                "pmMinor",
+                                "totalMinor"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "high": {
+                              "type": "object",
+                              "properties": {
+                                "lines": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "role": {
+                                        "type": "string",
+                                        "enum": [
+                                          "ux",
+                                          "fe",
+                                          "be",
+                                          "mob",
+                                          "qa"
+                                        ]
+                                      },
+                                      "minor": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "role",
+                                      "minor"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "pmMinor": {
+                                  "type": "integer"
+                                },
+                                "totalMinor": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "lines",
+                                "pmMinor",
+                                "totalMinor"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "currency",
+                            "exponent",
+                            "rateCardVersion",
+                            "rounding",
+                            "pmShareBps",
+                            "low",
+                            "high"
+                          ],
+                          "additionalProperties": false
                         },
                         "priceBlocked": {
-                          "type": "object",
+                          "type": [
+                            "object",
+                            "null"
+                          ],
                           "properties": {
                             "row": {
                               "type": "string"
@@ -24012,6 +24637,586 @@
                         "completeness",
                         "createdAt",
                         "updatedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified, or the account has no password yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The profile was saved elsewhere; reload to get the current version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/profile/agency/rates": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Your agency's own rate card: the current version and recent history (agency and staff only)",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The card",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "currency": {
+                          "type": "string"
+                        },
+                        "exponent": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 4
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "current": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "rates": {
+                              "type": "object",
+                              "properties": {
+                                "ux": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10000000
+                                },
+                                "fe": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10000000
+                                },
+                                "be": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10000000
+                                },
+                                "mob": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10000000
+                                },
+                                "qa": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10000000
+                                }
+                              },
+                              "required": [
+                                "ux",
+                                "fe",
+                                "be",
+                                "mob",
+                                "qa"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "savedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "rates",
+                            "savedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "version": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "rates": {
+                                "type": "object",
+                                "properties": {
+                                  "ux": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000000
+                                  },
+                                  "fe": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000000
+                                  },
+                                  "be": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000000
+                                  },
+                                  "mob": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000000
+                                  },
+                                  "qa": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000000
+                                  }
+                                },
+                                "required": [
+                                  "ux",
+                                  "fe",
+                                  "be",
+                                  "mob",
+                                  "qa"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "savedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "version",
+                              "rates",
+                              "savedAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "roles": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "ux",
+                                  "fe",
+                                  "be",
+                                  "mob",
+                                  "qa"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "currency",
+                        "exponent",
+                        "version",
+                        "current",
+                        "history",
+                        "roles"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified, or the account has no password yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Save your agency's rate card as the next immutable version (owner or manager; send the version you read, 0 for the first)",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "rates": {
+                    "type": "object",
+                    "properties": {
+                      "ux": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      "fe": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      "be": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      "mob": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      "qa": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      }
+                    },
+                    "required": [
+                      "ux",
+                      "fe",
+                      "be",
+                      "mob",
+                      "qa"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "version",
+                  "rates"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved card",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "currency": {
+                          "type": "string"
+                        },
+                        "exponent": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 4
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "current": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "rates": {
+                              "type": "object",
+                              "properties": {
+                                "ux": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10000000
+                                },
+                                "fe": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10000000
+                                },
+                                "be": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10000000
+                                },
+                                "mob": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10000000
+                                },
+                                "qa": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 10000000
+                                }
+                              },
+                              "required": [
+                                "ux",
+                                "fe",
+                                "be",
+                                "mob",
+                                "qa"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "savedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "rates",
+                            "savedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "version": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "rates": {
+                                "type": "object",
+                                "properties": {
+                                  "ux": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000000
+                                  },
+                                  "fe": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000000
+                                  },
+                                  "be": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000000
+                                  },
+                                  "mob": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000000
+                                  },
+                                  "qa": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000000
+                                  }
+                                },
+                                "required": [
+                                  "ux",
+                                  "fe",
+                                  "be",
+                                  "mob",
+                                  "qa"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "savedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "version",
+                              "rates",
+                              "savedAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "roles": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "ux",
+                                  "fe",
+                                  "be",
+                                  "mob",
+                                  "qa"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "currency",
+                        "exponent",
+                        "version",
+                        "current",
+                        "history",
+                        "roles"
                       ],
                       "additionalProperties": false
                     }
@@ -30829,10 +32034,42 @@
                               "additionalProperties": false
                             },
                             "price": {
-                              "type": "null"
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "exponent": {
+                                  "type": "integer"
+                                },
+                                "rateCardVersion": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "lowMinor": {
+                                  "type": "integer"
+                                },
+                                "highMinor": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "currency",
+                                "exponent",
+                                "rateCardVersion",
+                                "lowMinor",
+                                "highMinor"
+                              ],
+                              "additionalProperties": false
                             },
                             "priceBlocked": {
-                              "type": "object",
+                              "type": [
+                                "object",
+                                "null"
+                              ],
                               "properties": {
                                 "row": {
                                   "type": "string"
@@ -31170,10 +32407,42 @@
                           "additionalProperties": false
                         },
                         "price": {
-                          "type": "null"
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "currency": {
+                              "type": "string"
+                            },
+                            "exponent": {
+                              "type": "integer"
+                            },
+                            "rateCardVersion": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "lowMinor": {
+                              "type": "integer"
+                            },
+                            "highMinor": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "currency",
+                            "exponent",
+                            "rateCardVersion",
+                            "lowMinor",
+                            "highMinor"
+                          ],
+                          "additionalProperties": false
                         },
                         "priceBlocked": {
-                          "type": "object",
+                          "type": [
+                            "object",
+                            "null"
+                          ],
                           "properties": {
                             "row": {
                               "type": "string"
@@ -31715,10 +32984,42 @@
                           "additionalProperties": false
                         },
                         "price": {
-                          "type": "null"
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "currency": {
+                              "type": "string"
+                            },
+                            "exponent": {
+                              "type": "integer"
+                            },
+                            "rateCardVersion": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "lowMinor": {
+                              "type": "integer"
+                            },
+                            "highMinor": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "currency",
+                            "exponent",
+                            "rateCardVersion",
+                            "lowMinor",
+                            "highMinor"
+                          ],
+                          "additionalProperties": false
                         },
                         "priceBlocked": {
-                          "type": "object",
+                          "type": [
+                            "object",
+                            "null"
+                          ],
                           "properties": {
                             "row": {
                               "type": "string"

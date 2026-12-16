@@ -1,5 +1,8 @@
 import { z } from "zod";
 import {
+    library_alias_length,
+    library_aliases_max,
+    library_map_text_max,
     library_category_length,
     library_hours_max,
     library_key_pattern,
@@ -16,6 +19,15 @@ import {
  * so it never changes), and the PERT triple is ordered `optimistic ≤ mostLikely ≤ pessimistic` with every value
  * inside the RQ-19 ceiling. A library that allows 300 hours on an item would make the first review impossible.
  */
+
+const alias = z.string().trim().min(library_alias_length.min).max(library_alias_length.max);
+const aliases = z
+    .array(alias)
+    .max(library_aliases_max)
+    .refine(
+        (list) => new Set(list.map((entry) => entry.toLowerCase())).size === list.length,
+        "List each alias once.",
+    );
 
 const hours = z.number().int().min(0).max(library_hours_max);
 
@@ -68,6 +80,7 @@ export const createLibraryFeatureSchema = z
             .optional(),
         hours: featureHours,
         mvp: z.boolean().optional(),
+        aliases: aliases.optional(),
     })
     .strict();
 
@@ -96,6 +109,7 @@ export const updateLibraryFeatureSchema = z
         specialization: z.string().trim().max(library_category_length.max).nullable().optional(),
         hours: featureHours.optional(),
         mvp: z.boolean().optional(),
+        aliases: aliases.optional(),
     })
     .strict()
     .superRefine((value, ctx) => {
@@ -106,6 +120,7 @@ export const updateLibraryFeatureSchema = z
             value.specialization,
             value.hours,
             value.mvp,
+            value.aliases,
         ];
         if (touched.every((entry) => entry === undefined)) {
             ctx.addIssue({
@@ -153,6 +168,7 @@ export const libraryFeatureSchema = z
             pessimistic: z.number().int(),
         }),
         mvp: z.boolean(),
+        aliases: z.array(z.string()),
         version: z.number().int().min(1),
         updatedAt: z.iso.datetime(),
     })
@@ -192,3 +208,30 @@ export type UpdateLibraryFeatureInput = z.infer<typeof updateLibraryFeatureSchem
 export type RemoveLibraryFeatureInput = z.infer<typeof removeLibraryFeatureSchema>;
 export type PublishLibraryInput = z.infer<typeof publishLibrarySchema>;
 export type LibraryVersionsQuery = z.infer<typeof libraryVersionsQuerySchema>;
+
+/* ------------------------- brief → library mapping (N-MAP-01) ------------------------- */
+
+export const mapBriefSchema = z
+    .object({ text: z.string().trim().min(3).max(library_map_text_max) })
+    .strict();
+export type MapBriefInput = z.infer<typeof mapBriefSchema>;
+
+export const mapBriefResponseSchema = z
+    .object({
+        libraryVersion: z.number().int().min(1),
+        matches: z.array(
+            z
+                .object({
+                    key: z.string(),
+                    name: z.string(),
+                    /** `strong`: a name or alias appears in the text. `weak`: only the category does. */
+                    strength: z.enum(["strong", "weak"]),
+                    via: z.enum(["name", "alias", "category"]),
+                    term: z.string(),
+                })
+                .strict(),
+        ),
+        strong: z.number().int(),
+        weak: z.number().int(),
+    })
+    .strict();

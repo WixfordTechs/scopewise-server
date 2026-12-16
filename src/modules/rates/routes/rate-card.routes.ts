@@ -6,6 +6,7 @@ import {
     authenticateStaff,
     requirePermission,
 } from "@modules/staff-auth/middleware/staff-authenticate.middleware.js";
+import { AgencyRateCardController } from "@modules/rates/controllers/agency-rate-card.controller.js";
 import { RateCardController } from "@modules/rates/controllers/rate-card.controller.js";
 import {
     publishRateCardSchema,
@@ -27,6 +28,15 @@ import { rateCardService } from "@modules/rates/services/rate-card.service.js";
 export const createRateCardRouter = (): Router => {
     const router = Router();
     const access = [requireBff(), authenticateStaff(), requirePermission("library")];
+
+    // N-RATE-02: staff who vet agencies read an agency's own card (the agency edits it themselves).
+    router.get(
+        "/agencies/:agencyId/rates",
+        requireBff(),
+        authenticateStaff(),
+        requirePermission("vet"),
+        asyncHandler(AgencyRateCardController.forStaff),
+    );
 
     router.get("/rates", ...access, asyncHandler(RateCardController.snapshot));
     router.get("/rates/versions", ...access, asyncHandler(RateCardController.versions));

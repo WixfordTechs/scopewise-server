@@ -1,12 +1,50 @@
 import { z } from "zod";
 import { estimate_coefficients } from "@modules/estimate/estimate.constants.js";
 
+const priceSideSchema = z
+    .object({
+        lines: z.array(
+            z
+                .object({ role: z.enum(["ux", "fe", "be", "mob", "qa"]), minor: z.number().int() })
+                .strict(),
+        ),
+        pmMinor: z.number().int(),
+        totalMinor: z.number().int(),
+    })
+    .strict();
+
+/** Full priced breakdown, for staff. Integer minor units; the rounding rule is N-RATE-01 (half up). */
+export const estimatePriceSchema = z
+    .object({
+        currency: z.string(),
+        exponent: z.number().int(),
+        rateCardVersion: z.number().int().min(1),
+        rounding: z.literal("half_up"),
+        pmShareBps: z.number().int(),
+        low: priceSideSchema,
+        high: priceSideSchema,
+    })
+    .strict();
+
+/** What a customer may see: the range only, never the rates or the lines (N-AI-01 gate applied by the caller). */
+export const estimatePriceRangeSchema = z
+    .object({
+        currency: z.string(),
+        exponent: z.number().int(),
+        rateCardVersion: z.number().int().min(1),
+        lowMinor: z.number().int(),
+        highMinor: z.number().int(),
+    })
+    .strict();
+
+export const priceBlockedSchema = z.object({ row: z.string(), reason: z.string() }).strict();
+
 /**
  * Estimate preview shapes (M9-T05).
  *
  * The preview takes the feature set the caller derived (M9-T09 will own derivation) and returns hours, roles,
- * weeks and the confidence gate. Money is not part of the response yet — `price` is always `null` with the
- * blocking row named, because turning hours into money needs N-RATE-01.
+ * weeks and the confidence gate. `price` is the staff breakdown when a rate card is published and complete,
+ * otherwise `null` with the reason in `priceBlocked`.
  */
 
 export const estimatePreviewSchema = z
@@ -50,8 +88,8 @@ export const estimatePreviewResponseSchema = z
         ),
         timelineWeeks: z.tuple([z.number().int(), z.number().int()]),
         confidence: estimateConfidenceSchema,
-        price: z.null(),
-        priceBlocked: z.object({ row: z.string(), reason: z.string() }).strict(),
+        price: estimatePriceSchema.nullable(),
+        priceBlocked: priceBlockedSchema.nullable(),
         coefficients: z.record(z.string(), z.unknown()),
     })
     .strict();
@@ -82,8 +120,8 @@ export const estimateSnapshotViewSchema = z
             })
             .strict()
             .nullable(),
-        price: z.null(),
-        priceBlocked: z.object({ row: z.string(), reason: z.string() }).strict(),
+        price: estimatePriceRangeSchema.nullable(),
+        priceBlocked: priceBlockedSchema.nullable(),
     })
     .strict();
 

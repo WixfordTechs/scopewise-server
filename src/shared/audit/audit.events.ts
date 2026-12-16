@@ -55,6 +55,7 @@ export const audit_event_metadata = {
     "ai.config_live": ["version", "previousVersion", "precision", "recall"],
     "ai.golden_case_added": ["number"],
     "ai.golden_case_archived": ["number"],
+    "library.mapped": ["libraryVersion", "strong", "weak"],
     "rate_card.updated": ["version", "fromVersion"],
     "rate_card.published": ["version", "checksum"],
     // M9-T05: a preview writes nothing, but recording which library version a number came from is what lets a
@@ -96,6 +97,7 @@ export const audit_event_metadata = {
     "user.password_changed": ["revokedSessions"],
     "user.session_revoked": ["sessionId"],
     "user.profile_updated": ["fields"],
+    "user.agency_rates_updated": ["version", "fromVersion"],
     // X-AUTH-05: suspension is reversible and always carries a reason, so both edges are audited.
     "user.suspended": ["changedFields", "fromStatus", "toStatus", "revokedSessions", "reason"],
     "user.reinstated": ["changedFields", "fromStatus", "toStatus", "reason"],
