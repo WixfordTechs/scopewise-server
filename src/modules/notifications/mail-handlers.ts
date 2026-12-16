@@ -260,6 +260,22 @@ export const makeMailHandlers = (deps: MailHandlerDeps = defaultMailHandlerDeps(
         });
     };
 
+    /** In-app only (P6 M-07): one bell row per event, fixed display text, never the staff reason. */
+    const marketplaceNotice = async (doc: OutboxDoc): Promise<void> => {
+        const p = doc.payload as Record<string, string | undefined>;
+        if (!p.userId || !p.kind || !p.title || !p.href) {
+            throw expiredError(mail_event_types.marketplaceNotice);
+        }
+        await userNotificationService.createOnce({
+            userId: p.userId,
+            kind: p.kind,
+            title: p.title,
+            subtitle: p.subtitle ?? "",
+            href: p.href,
+            sourceEventId: doc.eventId,
+        });
+    };
+
     const userAccountErased = async (doc: OutboxDoc): Promise<void> => {
         const to = asString(doc.payload.to);
         const name = asString(doc.payload.name);
@@ -330,6 +346,7 @@ export const makeMailHandlers = (deps: MailHandlerDeps = defaultMailHandlerDeps(
         userDeletionScheduled,
         userAccountErased,
         verificationDecided,
+        marketplaceNotice,
         staffInvite,
         staffPasswordReset,
     };
@@ -355,6 +372,7 @@ export const registerMailHandlers = (deps: MailHandlerDeps = defaultMailHandlerD
     outboxHandlers.register(mail_event_types.userDeletionScheduled, handlers.userDeletionScheduled);
     outboxHandlers.register(mail_event_types.userAccountErased, handlers.userAccountErased);
     outboxHandlers.register(mail_event_types.verificationDecided, handlers.verificationDecided);
+    outboxHandlers.register(mail_event_types.marketplaceNotice, handlers.marketplaceNotice);
     outboxHandlers.register(mail_event_types.staffInvite, handlers.staffInvite);
     outboxHandlers.register(mail_event_types.staffPasswordReset, handlers.staffPasswordReset);
 };

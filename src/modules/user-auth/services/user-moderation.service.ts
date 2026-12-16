@@ -119,15 +119,32 @@ export class UserModerationService {
         return this.transition(staff, id, "reinstate", input.reason);
     }
 
+    /**
+     * Suspend inside a transaction the caller already owns, so a marketplace flag decision and the suspension
+     * commit or roll back together (P6 M-03).
+     */
+    public suspendWithin(
+        staff: AuthenticatedStaff,
+        id: string,
+        reason: string,
+        session: ClientSession,
+    ): Promise<StaffCustomer> {
+        return this.transition(staff, id, "suspend", reason, session);
+    }
+
     private async transition(
         staff: AuthenticatedStaff,
         id: string,
         action: "suspend" | "reinstate",
         reason: string,
+        outer?: ClientSession,
     ): Promise<StaffCustomer> {
         const userId = toObjectId(id, "userId");
+        const run = outer
+            ? <T>(work: (s: ClientSession) => Promise<T>) => work(outer)
+            : withTransaction;
 
-        const updated = await withTransaction(async (session: ClientSession) => {
+        const updated = await run(async (session: ClientSession) => {
             const target = await this.users.findById(userId, undefined, { session });
             if (!target) throw new NotFoundError("That account no longer exists.");
 

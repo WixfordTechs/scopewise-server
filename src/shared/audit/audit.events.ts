@@ -68,6 +68,17 @@ export const audit_event_metadata = {
     "crm.outcome_set": ["outcome", "reason"],
     "crm.estimate_refreshed": [],
     "consultation.booked": ["channel", "questions"],
+    // P6 (M-06): every marketplace staff action is audited with its reason.
+    "marketplace.project_held": ["from", "reason"],
+    "marketplace.project_released": ["to"],
+    "marketplace.project_removed": ["from", "reason", "closedBids"],
+    "marketplace.bid_hidden": ["from", "reason"],
+    "marketplace.bid_restored": ["to"],
+    "marketplace.bid_removed": ["reason"],
+    "marketplace.flag_resolved": ["action", "strikes", "reason"],
+    "sponsorship.approved": ["categories"],
+    "sponsorship.rejected": ["reason"],
+    "sponsorship.stopped": ["reason"],
     "consultation.reassigned": [],
     "consultation.outcome_logged": ["answered", "questions"],
     "library.mapped": ["libraryVersion", "strong", "weak"],
@@ -146,5 +157,9 @@ export const audit_target_types = [
     "ai",
     "crm_lead",
     "consultation",
+    "project",
+    "bid",
+    "flag",
+    "campaign",
 ] as const;
 export type AuditTargetType = (typeof audit_target_types)[number];

@@ -36,6 +36,15 @@ import {
     taskSchema,
 } from "@modules/crm/crm.schemas.js";
 import { agencyProfileSchema } from "@modules/profile/profile.schemas.js";
+import {
+    campaignReasonSchema,
+    emptyBodySchema,
+    hideBidSchema,
+    moderationSnapshotSchema,
+    projectReasonSchema,
+    resolveFlagSchema,
+    sponsorshipSnapshotSchema,
+} from "@modules/marketplace/marketplace.schemas.js";
 import { consentSchema, saveConsentSchema } from "@modules/crm/services/consent.service.js";
 import { agencyRateCardSchema } from "@modules/rates/rate-card.schemas.js";
 import { calendarSnapshotSchema, saveCalendarSchema } from "@modules/calendar/calendar.schemas.js";
@@ -183,7 +192,9 @@ interface StaffEndpointBase {
         | "Customer accounts"
         | "AI cost & quality"
         | "CRM"
-        | "Consultations";
+        | "Consultations"
+        | "Marketplace moderation"
+        | "Sponsorship";
     readonly summary: string;
     readonly access: EndpointAccess;
     readonly body?: z.ZodType;
@@ -1557,6 +1568,179 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
             data: z.object({ id: z.string(), archived: z.literal(true) }),
         },
         errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/marketplace/moderation",
+        tag: "Marketplace moderation",
+        summary: "Flags, projects, bids and NDA acceptances for moderation",
+        access: need("moderate"),
+        success: {
+            status: 200,
+            description: "The moderation snapshot",
+            data: moderationSnapshotSchema,
+        },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "post",
+        path: "/marketplace/flags/{id}/resolve",
+        tag: "Marketplace moderation",
+        summary: "Resolve a flag: dismiss, warn or suspend",
+        access: need("moderate"),
+        idempotency: { kind: "required", domainGuard: "A flag resolves once." },
+        audit: { kind: "events", events: ["marketplace.flag_resolved"] },
+        body: resolveFlagSchema,
+        success: {
+            status: 200,
+            description: "The moderation snapshot",
+            data: moderationSnapshotSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/marketplace/projects/{id}/hold",
+        tag: "Marketplace moderation",
+        summary: "Put a published project on hold (reversible)",
+        access: need("moderate"),
+        idempotency: { kind: "required", domainGuard: "Only a published project is held." },
+        audit: { kind: "events", events: ["marketplace.project_held"] },
+        body: projectReasonSchema,
+        success: {
+            status: 200,
+            description: "The moderation snapshot",
+            data: moderationSnapshotSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/marketplace/projects/{id}/release",
+        tag: "Marketplace moderation",
+        summary: "Release a held project",
+        access: need("moderate"),
+        idempotency: { kind: "required", domainGuard: "Only a held project is released." },
+        audit: { kind: "events", events: ["marketplace.project_released"] },
+        body: emptyBodySchema,
+        success: {
+            status: 200,
+            description: "The moderation snapshot",
+            data: moderationSnapshotSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/marketplace/projects/{id}/remove",
+        tag: "Marketplace moderation",
+        summary: "Remove a project (final)",
+        access: need("moderate"),
+        idempotency: { kind: "required", domainGuard: "Removal is final." },
+        audit: { kind: "events", events: ["marketplace.project_removed"] },
+        body: projectReasonSchema,
+        success: {
+            status: 200,
+            description: "The moderation snapshot",
+            data: moderationSnapshotSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/marketplace/bids/{id}/hide",
+        tag: "Marketplace moderation",
+        summary: "Hide a bid with a fixed reason (reversible)",
+        access: need("moderate"),
+        idempotency: {
+            kind: "required",
+            domainGuard: "Only a submitted or shortlisted bid is hidden.",
+        },
+        audit: { kind: "events", events: ["marketplace.bid_hidden"] },
+        body: hideBidSchema,
+        success: {
+            status: 200,
+            description: "The moderation snapshot",
+            data: moderationSnapshotSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/marketplace/bids/{id}/restore",
+        tag: "Marketplace moderation",
+        summary: "Restore a hidden bid",
+        access: need("moderate"),
+        idempotency: { kind: "required", domainGuard: "Only a hidden bid is restored." },
+        audit: { kind: "events", events: ["marketplace.bid_restored"] },
+        body: emptyBodySchema,
+        success: {
+            status: 200,
+            description: "The moderation snapshot",
+            data: moderationSnapshotSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/marketplace/bids/{id}/remove",
+        tag: "Marketplace moderation",
+        summary: "Remove a hidden bid (final)",
+        access: need("moderate"),
+        idempotency: { kind: "required", domainGuard: "Removal is final." },
+        audit: { kind: "events", events: ["marketplace.bid_removed"] },
+        body: emptyBodySchema,
+        success: {
+            status: 200,
+            description: "The moderation snapshot",
+            data: moderationSnapshotSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "get",
+        path: "/sponsorship",
+        tag: "Sponsorship",
+        summary: "Sponsorship campaigns",
+        access: need("sponsor"),
+        success: { status: 200, description: "The campaigns", data: sponsorshipSnapshotSchema },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "post",
+        path: "/sponsorship/campaigns/{id}/approve",
+        tag: "Sponsorship",
+        summary: "Approve a pending campaign",
+        access: need("sponsor"),
+        idempotency: { kind: "required", domainGuard: "Only a pending campaign is approved." },
+        audit: { kind: "events", events: ["sponsorship.approved"] },
+        body: emptyBodySchema,
+        success: { status: 200, description: "The campaigns", data: sponsorshipSnapshotSchema },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/sponsorship/campaigns/{id}/reject",
+        tag: "Sponsorship",
+        summary: "Reject a pending campaign (final)",
+        access: need("sponsor"),
+        idempotency: { kind: "required", domainGuard: "Only a pending campaign is rejected." },
+        audit: { kind: "events", events: ["sponsorship.rejected"] },
+        body: campaignReasonSchema,
+        success: { status: 200, description: "The campaigns", data: sponsorshipSnapshotSchema },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/sponsorship/campaigns/{id}/stop",
+        tag: "Sponsorship",
+        summary: "Stop an active campaign (final)",
+        access: need("sponsor"),
+        idempotency: { kind: "required", domainGuard: "Only an active campaign is stopped." },
+        audit: { kind: "events", events: ["sponsorship.stopped"] },
+        body: campaignReasonSchema,
+        success: { status: 200, description: "The campaigns", data: sponsorshipSnapshotSchema },
+        errors: [400, 401, 403, 404, 409, 503],
     },
     {
         method: "get",

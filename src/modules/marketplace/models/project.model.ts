@@ -1,0 +1,41 @@
+import { Schema, model, type Types } from "mongoose";
+import {
+    project_statuses,
+    type ProjectStatus,
+} from "@modules/marketplace/marketplace.constants.js";
+
+/** A client's marketplace project, as moderation sees it. Money is integer BDT minor units (X-FIN-04). */
+export interface ProjectDoc {
+    readonly _id: Types.ObjectId;
+    clientId: Types.ObjectId;
+    title: string;
+    budgetMinor: number;
+    status: ProjectStatus;
+    /** The state a hold came from, so a release returns to it. */
+    heldFrom: ProjectStatus | null;
+    moderationReason: string | null;
+    scope: string[];
+    postedAt: Date;
+    createdAt: Date;
+}
+
+const schema = new Schema<ProjectDoc>(
+    {
+        clientId: { type: Schema.Types.ObjectId, required: true, index: true },
+        title: { type: String, required: true, trim: true, maxlength: 200 },
+        budgetMinor: { type: Number, required: true, min: 0, validate: Number.isInteger },
+        status: { type: String, enum: project_statuses, default: "draft" },
+        heldFrom: { type: String, enum: [...project_statuses, null], default: null },
+        moderationReason: { type: String, default: null, maxlength: 500 },
+        scope: { type: [String], default: [] },
+        postedAt: { type: Date, default: () => new Date() },
+    },
+    {
+        collection: "marketplace_projects",
+        timestamps: { createdAt: true, updatedAt: false },
+        versionKey: false,
+    },
+);
+schema.index({ postedAt: -1, _id: -1 });
+
+export const ProjectModel = model<ProjectDoc>("MarketplaceProject", schema);
