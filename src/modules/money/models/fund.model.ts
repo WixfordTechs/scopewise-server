@@ -59,5 +59,6 @@ const schema = new Schema<FundDoc>(
     { collection: "money_funds", versionKey: false },
 );
 schema.index({ status: 1, fundedAt: -1 });
+schema.index({ fundedAt: -1 });
 
 export const FundModel = model<FundDoc>("MoneyFund", schema);

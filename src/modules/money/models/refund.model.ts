@@ -30,4 +30,6 @@ const schema = new Schema<RefundDoc>(
     },
 );
 
+schema.index({ createdAt: -1 });
+
 export const RefundModel = model<RefundDoc>("MoneyRefund", schema);

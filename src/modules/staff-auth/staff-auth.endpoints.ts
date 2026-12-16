@@ -17,6 +17,11 @@ import {
     suspendCustomerSchema,
 } from "@modules/user-auth/user-moderation.schemas.js";
 import { overviewQuerySchema, overviewResponseSchema } from "@modules/overview/overview.schemas.js";
+import {
+    legalStaffSchema,
+    publishLegalSchema,
+    saveLegalDraftSchema,
+} from "@modules/settings/legal.service.js";
 import { settingsResponseSchema } from "@modules/settings/settings.schemas.js";
 import {
     bookConsultationSchema,
@@ -751,6 +756,45 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
             data: settingsResponseSchema,
         },
         errors: [400, 401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/settings/legal",
+        tag: "Platform settings",
+        summary: "Legal pages: the published version and the open draft of each",
+        access: need("settings"),
+        success: { status: 200, description: "All five legal pages", data: legalStaffSchema },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "patch",
+        path: "/settings/legal/{page}/draft",
+        tag: "Platform settings",
+        summary: "Save the draft of a legal page (compare-and-set on its revision)",
+        access: need("settings"),
+        idempotency: {
+            kind: "required",
+            domainGuard: "Compare-and-set on the draft revision (0 = first draft).",
+        },
+        audit: { kind: "events", events: ["settings.legal_draft_saved"] },
+        body: saveLegalDraftSchema,
+        success: { status: 200, description: "All five legal pages", data: legalStaffSchema },
+        errors: [400, 401, 403, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/settings/legal/{page}/publish",
+        tag: "Platform settings",
+        summary: "Publish the draft as a new immutable version",
+        access: need("settings"),
+        idempotency: {
+            kind: "required",
+            domainGuard: "The draft revision must match; publishing clears the draft.",
+        },
+        audit: { kind: "events", events: ["settings.legal_published"] },
+        body: publishLegalSchema,
+        success: { status: 200, description: "All five legal pages", data: legalStaffSchema },
+        errors: [400, 401, 403, 409, 503],
     },
     {
         method: "get",

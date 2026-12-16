@@ -46,5 +46,7 @@ const schema = new Schema<MilestoneDoc>(
     },
 );
 schema.index({ projectId: 1, number: 1 }, { unique: true });
+// The daily auto-release run looks for submitted milestones by age (P9 H-05).
+schema.index({ state: 1, submittedAt: 1 });
 
 export const MilestoneModel = model<MilestoneDoc>("DeliveryMilestone", schema);

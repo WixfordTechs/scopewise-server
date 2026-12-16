@@ -5113,6 +5113,8 @@
                               "ai.golden_case_added",
                               "ai.golden_case_archived",
                               "settings.consent_updated",
+                              "settings.legal_draft_saved",
+                              "settings.legal_published",
                               "crm.lead_created",
                               "crm.lead_matched",
                               "crm.stage_changed",
@@ -6503,7 +6505,10 @@
                                 "status": {
                                   "type": "string",
                                   "enum": [
-                                    "pending"
+                                    "pending",
+                                    "live",
+                                    "readonly",
+                                    "closed"
                                   ]
                                 },
                                 "milestone": {
@@ -6529,7 +6534,10 @@
                                 "status": {
                                   "type": "string",
                                   "enum": [
-                                    "pending"
+                                    "pending",
+                                    "live",
+                                    "readonly",
+                                    "closed"
                                   ]
                                 },
                                 "milestone": {
@@ -6555,7 +6563,10 @@
                                 "status": {
                                   "type": "string",
                                   "enum": [
-                                    "pending"
+                                    "pending",
+                                    "live",
+                                    "readonly",
+                                    "closed"
                                   ]
                                 },
                                 "milestone": {
@@ -6581,7 +6592,10 @@
                                 "status": {
                                   "type": "string",
                                   "enum": [
-                                    "pending"
+                                    "pending",
+                                    "live",
+                                    "readonly",
+                                    "closed"
                                   ]
                                 },
                                 "milestone": {
@@ -6607,7 +6621,10 @@
                                 "status": {
                                   "type": "string",
                                   "enum": [
-                                    "pending"
+                                    "pending",
+                                    "live",
+                                    "readonly",
+                                    "closed"
                                   ]
                                 },
                                 "milestone": {
@@ -6633,7 +6650,10 @@
                                 "status": {
                                   "type": "string",
                                   "enum": [
-                                    "pending"
+                                    "pending",
+                                    "live",
+                                    "readonly",
+                                    "closed"
                                   ]
                                 },
                                 "milestone": {
@@ -6695,6 +6715,671 @@
           },
           "403": {
             "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/settings/legal": {
+      "get": {
+        "tags": [
+          "Platform settings"
+        ],
+        "summary": "Legal pages: the published version and the open draft of each",
+        "description": "Requires the `settings` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "All five legal pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "pages": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "page": {
+                                "type": "string",
+                                "enum": [
+                                  "privacy",
+                                  "terms",
+                                  "ranking",
+                                  "fees",
+                                  "nda"
+                                ]
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "publishedVersion": {
+                                "type": "integer"
+                              },
+                              "publishedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "revision": {
+                                "type": "integer"
+                              },
+                              "draft": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "en": {
+                                    "type": "string"
+                                  },
+                                  "bn": {
+                                    "type": "string"
+                                  },
+                                  "savedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "revision": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "en",
+                                  "bn",
+                                  "savedAt",
+                                  "revision"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "published": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "en": {
+                                    "type": "string"
+                                  },
+                                  "bn": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "en",
+                                  "bn"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "page",
+                              "title",
+                              "publishedVersion",
+                              "publishedAt",
+                              "revision",
+                              "draft",
+                              "published"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "pages"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/settings/legal/{page}/draft": {
+      "patch": {
+        "tags": [
+          "Platform settings"
+        ],
+        "summary": "Save the draft of a legal page (compare-and-set on its revision)",
+        "description": "Requires the `settings` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "page",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "en": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 60000
+                  },
+                  "bn": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 60000
+                  }
+                },
+                "required": [
+                  "revision",
+                  "en",
+                  "bn"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "All five legal pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "pages": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "page": {
+                                "type": "string",
+                                "enum": [
+                                  "privacy",
+                                  "terms",
+                                  "ranking",
+                                  "fees",
+                                  "nda"
+                                ]
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "publishedVersion": {
+                                "type": "integer"
+                              },
+                              "publishedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "revision": {
+                                "type": "integer"
+                              },
+                              "draft": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "en": {
+                                    "type": "string"
+                                  },
+                                  "bn": {
+                                    "type": "string"
+                                  },
+                                  "savedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "revision": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "en",
+                                  "bn",
+                                  "savedAt",
+                                  "revision"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "published": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "en": {
+                                    "type": "string"
+                                  },
+                                  "bn": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "en",
+                                  "bn"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "page",
+                              "title",
+                              "publishedVersion",
+                              "publishedAt",
+                              "revision",
+                              "draft",
+                              "published"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "pages"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/settings/legal/{page}/publish": {
+      "post": {
+        "tags": [
+          "Platform settings"
+        ],
+        "summary": "Publish the draft as a new immutable version",
+        "description": "Requires the `settings` permission (roles: admin). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "page",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "default": ""
+                  }
+                },
+                "required": [
+                  "revision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "All five legal pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "pages": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "page": {
+                                "type": "string",
+                                "enum": [
+                                  "privacy",
+                                  "terms",
+                                  "ranking",
+                                  "fees",
+                                  "nda"
+                                ]
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "publishedVersion": {
+                                "type": "integer"
+                              },
+                              "publishedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "revision": {
+                                "type": "integer"
+                              },
+                              "draft": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "en": {
+                                    "type": "string"
+                                  },
+                                  "bn": {
+                                    "type": "string"
+                                  },
+                                  "savedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "revision": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "en",
+                                  "bn",
+                                  "savedAt",
+                                  "revision"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "published": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "en": {
+                                    "type": "string"
+                                  },
+                                  "bn": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "en",
+                                  "bn"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "page",
+                              "title",
+                              "publishedVersion",
+                              "publishedAt",
+                              "revision",
+                              "draft",
+                              "published"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "pages"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
             "content": {
               "application/json": {
                 "schema": {
@@ -43035,6 +43720,135 @@
           },
           "401": {
             "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/legal/{page}": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "The published version of a legal page (404 until an admin publishes it)",
+        "description": "No session needed; BFF key required.",
+        "security": [
+          {
+            "userBffKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "page",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The published text in English and Bangla",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "page": {
+                          "type": "string",
+                          "enum": [
+                            "privacy",
+                            "terms",
+                            "ranking",
+                            "fees",
+                            "nda"
+                          ]
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "publishedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "en": {
+                          "type": "string"
+                        },
+                        "bn": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "page",
+                        "title",
+                        "version",
+                        "publishedAt",
+                        "en",
+                        "bn"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {

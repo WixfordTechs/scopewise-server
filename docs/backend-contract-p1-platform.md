@@ -124,3 +124,10 @@ BDT only, integer minor units. No payment partner is chosen (X-FIN-01), so nothi
 - **Staff routes**: view `revenue` (`GET /staff/funds|revenue|payments`), fee versions `fees` (`GET /staff/fees`, `POST /staff/fees/schedule`), money actions `payouts` (admin): remind, release-run, sweep, refund confirm, payout send/reject/ask/paid. Statement entry and discrepancy resolve are `revenue` (finance). All idempotent and audited.
 - **Payments** view is read-only with `providerConfigured: false`; subscriptions, events and invoices are empty until a provider is chosen.
 - **Dev only**: `pnpm seed:fees-demo` schedules placeholder fee versions; refuses in production.
+
+## 12. Settings content and cutover (P9, N-OPS-01)
+
+- `GET /staff/settings` now reports each section as `live`, `readonly`, `closed` or `pending`: legal = live; privacy, templates and service levels = read-only; FX and tenants = closed (BDT only; no tenant model). Notification text stays in code; the template section lists the registered event types.
+- Legal pages (`settings` permission, admin): `GET /staff/settings/legal`; `PATCH /staff/settings/legal/{page}/draft` (compare-and-set on `revision`, 0 for the first draft); `POST /staff/settings/legal/{page}/publish` (the revision must match; publishing clears the draft and appends an immutable version). Pages: privacy, terms, ranking, fees, nda. Audited as `settings.legal_draft_saved` / `settings.legal_published`.
+- Public read: `GET /api/v1/auth/legal/{page}` (user BFF key) returns the latest published version in English and Bangla, or 404 until one exists. A draft is never served.
+- No legal text is seeded by engineering.

@@ -40,5 +40,6 @@ const schema = new Schema<PayoutDoc>(
     { collection: "money_payouts", versionKey: false },
 );
 schema.index({ status: 1, requestedAt: -1 });
+schema.index({ requestedAt: -1 });
 
 export const PayoutModel = model<PayoutDoc>("MoneyPayout", schema);

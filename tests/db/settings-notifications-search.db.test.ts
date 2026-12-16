@@ -74,7 +74,7 @@ const call = (path: string, token?: string) =>
         .set({ ...bff(), ...(token ? { authorization: `Bearer ${token}` } : {}) });
 
 describe("GET /api/v1/staff/settings", () => {
-    it("returns pending sections naming their decisions to the settings holder", async () => {
+    it("returns each section's status and the decision that owns it to the settings holder", async () => {
         const member = await seedStaff("settings.admin@example.com", "admin");
         const token = await signIn(member.email);
 
@@ -83,17 +83,18 @@ describe("GET /api/v1/staff/settings", () => {
         expect(res.status).toBe(200);
         expect(res.body.data.viewer).toMatchObject({ id: member._id.toString(), role: "admin" });
         expect(res.body.data.sections.legal).toMatchObject({
-            status: "pending",
+            status: "live",
             decision: "X-POL-01",
         });
-        expect(res.body.data.sections.fx).toMatchObject({
-            status: "pending",
-            decision: "N-FIN-03",
+        expect(res.body.data.sections.fx).toMatchObject({ status: "closed", decision: "N-FIN-03" });
+        expect(res.body.data.sections.templates.status).toBe("readonly");
+        expect(res.body.data.sections.templates.reason).toContain("dispute.decided");
+        expect(res.body.data.sections.privacy).toMatchObject({
+            status: "readonly",
+            decision: "DS-11",
         });
-        expect(res.body.data.sections.templates.decision).toContain("NOT-08");
-        expect(res.body.data.sections.privacy.decision).toBe("DS-11");
-        expect(res.body.data.sections.service.status).toBe("pending");
-        expect(res.body.data.sections.tenants.status).toBe("pending");
+        expect(res.body.data.sections.service.status).toBe("readonly");
+        expect(res.body.data.sections.tenants.status).toBe("closed");
     });
 
     it("forbids roles without the settings permission", async () => {

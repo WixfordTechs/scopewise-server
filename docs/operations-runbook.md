@@ -443,6 +443,47 @@ stays X-NOT-01 OPEN.
 Also pending (do not improvise): external error tracking and alert
 delivery (X-OPS-01 → M16-T12), hosting-topology draining (X-OPS-01).
 
+## 8a. Money operations (P8) and cutover checklist (P9)
+
+**Daily run.** The `money-daily` job ticks hourly and, once a day after 06:00 Asia/Dhaka, auto-releases milestones
+submitted 14 or more days ago (never disputed ones), sends the day-7 and day-13 client reminders, and runs the
+reconciliation. It marks the day done only after the work finished, and every step is idempotent, so a failed run is
+retried on the next tick and a double run changes nothing. To run the release now, an admin uses **Funds → Run release**.
+
+**Reconciliation.** Finance records the partner's statement balance in **Funds → Client-money account**. The daily run
+compares it with the ledger's cash at the partner. Three outcomes: _no statement_ (never shown as matched), _matched_,
+_discrepancy_ (audited, alerted to everyone with `revenue`, open until resolved by hand with a note). If the panel says
+"The ledger does not balance", stop all payouts and escalate to an engineer: that is a bug, not a bookkeeping difference.
+
+**Payouts.** Approving a payout needs all four checks green. There is no override. A failed transfer is reversed with
+`failPayout` (an internal command used by the future provider webhook), which returns the amount to the agency's
+balance with a reversing posting. Never edit or delete ledger rows: the model refuses it.
+
+**No fee scheduled.** Releases are refused (HTTP 412) until a `transaction` fee version exists. In development
+`pnpm seed:fees-demo` schedules placeholder versions; never run it against production (it refuses).
+
+**Legal pages.** Nothing is public until an admin publishes it under Settings → Legal pages; a published version is
+immutable and the earlier text is kept. The public read is `GET /api/v1/auth/legal/{page}` and answers 404 until then.
+
+**Cutover checklist (before real users).**
+
+1. `USE_MOCK_DATA=false` on admin (production refuses mock at startup) and `NEXT_PUBLIC_DISPLAY_CURRENCY=BDT`.
+2. `TRUST_PROXY` set to the real proxy count (see `hosting-and-proxies.md`); `CORS_ORIGINS` set to the web and admin origins.
+3. SMTP, Cloudinary and AI provider configured; regions recorded (N-LEG-02 is still open).
+4. Consent wording set (the demo seed is development only), legal pages drafted by the legal adviser and published.
+5. A transaction fee version scheduled with the owner's real value; the minimum withdrawal confirmed.
+6. First statement balance recorded so reconciliation is not "no statement".
+7. Backups and a restore drill (section 8) — still not done.
+
+**Incident playbook (money).**
+
+- _Reconciliation discrepancy_: do not resolve until the cause is written down; check the last statement date, then
+  unconfirmed refunds (`processing`) and payouts (`sent`) — those are in transit and explain most differences.
+- _Double-looking payout_: look up the payout and its two ledger keys (`payout:{id}:sent`, `:paid`); keys are unique, so a
+  true double posting cannot exist. A second request is a second payout and needs its own approval.
+- _Client says money left but no fund_: no money enters from the console; funding is recorded only by the payment
+  partner's webhook, which is not built. Escalate to the owner; do not create a fund by hand in the database.
+
 ## 9. M2-T12 / M2-T13 status and evidence
 
 Status reflects only what code and tests in this repository demonstrate.

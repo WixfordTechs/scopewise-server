@@ -56,6 +56,8 @@ export const audit_event_metadata = {
     "ai.golden_case_added": ["number"],
     "ai.golden_case_archived": ["number"],
     "settings.consent_updated": ["version", "fromVersion"],
+    "settings.legal_draft_saved": ["page", "revision"],
+    "settings.legal_published": ["page", "version"],
     "crm.lead_created": ["kind", "source"],
     "crm.lead_matched": ["kind", "source"],
     "crm.stage_changed": ["from", "to"],

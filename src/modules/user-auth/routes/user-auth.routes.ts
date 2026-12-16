@@ -17,11 +17,12 @@ import { authenticateUser } from "@modules/user-auth/middleware/user-authenticat
 import { requireUserBff } from "@modules/user-auth/middleware/user-bff.middleware.js";
 import { requireUserRole } from "@modules/user-auth/policy/customer-policy.js";
 import { validateBody } from "@middleware/validate.middleware.js";
-import { ConflictError, UnauthorizedError } from "@shared/errors/app.error.js";
+import { ConflictError, NotFoundError, UnauthorizedError } from "@shared/errors/app.error.js";
 import { idempotentCommand } from "@shared/idempotency/idempotent-command.js";
 import { scopePackService } from "@modules/scope/services/scope-pack.service.js";
 import { AgencyRateCardController } from "@modules/rates/controllers/agency-rate-card.controller.js";
 import { captureLeadSchema, type CaptureLeadInput } from "@modules/crm/crm.schemas.js";
+import { legalPageParamSchema, legalService } from "@modules/settings/legal.service.js";
 import { consentService } from "@modules/crm/services/consent.service.js";
 import { crmService } from "@modules/crm/services/crm.service.js";
 import { withTransaction } from "@shared/database/transaction.js";
@@ -267,6 +268,15 @@ export const createUserAuthRouter = (): Router => {
         "/leads/consent",
         asyncHandler(async (_req, res) => {
             ApiResponse.ok(res, await consentService.get());
+        }),
+    );
+    // S-01: only a published version is ever served; an unpublished page is a plain 404.
+    router.get(
+        "/legal/:page",
+        asyncHandler(async (req, res) => {
+            const parsed = legalPageParamSchema.safeParse(req.params.page);
+            if (!parsed.success) throw new NotFoundError("This page does not exist.");
+            ApiResponse.ok(res, await legalService.published(parsed.data));
         }),
     );
     router.post(

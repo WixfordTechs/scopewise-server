@@ -41,6 +41,7 @@ const notificationFeedSchema = z
     })
     .strict();
 import { captureLeadSchema } from "@modules/crm/crm.schemas.js";
+import { legalPublicSchema } from "@modules/settings/legal.service.js";
 import { consentSchema } from "@modules/crm/services/consent.service.js";
 import {
     agencyRateCardSchema,
@@ -166,6 +167,18 @@ export const user_endpoints: readonly UserEndpoint[] = [
         access: open,
         success: { status: 200, description: "The wording and its version", data: consentSchema },
         errors: [401, 503],
+    },
+    {
+        method: "get",
+        path: "/legal/{page}",
+        summary: "The published version of a legal page (404 until an admin publishes it)",
+        access: open,
+        success: {
+            status: 200,
+            description: "The published text in English and Bangla",
+            data: legalPublicSchema,
+        },
+        errors: [400, 404, 503],
     },
     {
         method: "post",
