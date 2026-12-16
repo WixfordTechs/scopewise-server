@@ -157,6 +157,6 @@ Differences from the proposal wording: "hired" is recorded by the project's `age
 
 - `GET /staff/estimation/rules` (`library`): the draft, the published version, the history, the limits. Version 1 is the built-in launch values and has no row.
 - `PATCH /staff/estimation/rules` (`settings`, admin only): the changed rules and the draft `version` (0 creates it). Whole numbers inside each rule's limits; a medium line at or above the high line is refused. A stale version is a 409.
-- `POST /staff/estimation/rules/publish` (`settings`): creates the next immutable version. The admin who last saved the draft cannot publish it (409); a draft equal to the published rules is refused (409).
+- `POST /staff/estimation/rules/publish` (`settings`): creates the next immutable version. The admin who last saved the draft cannot publish it (409), unless they are the only active admin and the draft is at least 24 hours old (P12); that publish is audited with `selfPublished: true`; a draft equal to the published rules is refused (409).
 - The engine reads the newest published version. Each estimate preview and each stored snapshot records `rulesVersion` in its coefficients, so an issued estimate never changes when a rule does.
 - The ten rules map to coefficients: six confidence deductions, the high and medium lines, `contingency` (risk base = 1 + value/100) and `pctl` (the upper-range sigma multiple; 85 keeps the launch 1.04, any other value uses the normal quantile).

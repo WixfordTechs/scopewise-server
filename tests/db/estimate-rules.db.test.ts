@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { StaffModel } from "@modules/staff-auth/models/staff.model.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AuditEventModel } from "@shared/audit/audit.model.js";
 import { default_estimate_rules } from "@modules/estimate/estimate-rules.constants.js";
@@ -33,6 +34,7 @@ beforeEach(async () => {
     await Promise.all([
         EstimateRulesDraftModel.deleteMany({}).exec(),
         EstimateRulesVersionModel.deleteMany({}).exec(),
+        StaffModel.deleteMany({}).exec(),
     ]);
 });
 
@@ -135,5 +137,52 @@ describe("estimation rules (N-EST-03)", () => {
         await estimateRulesService.publish(bob, {});
         const { coefficients } = await estimateRulesService.current();
         expect(coefficients.sigma_upper).toBeCloseTo(1.645, 2);
+    });
+
+    it("lets a sole active admin publish their own draft only after a day, and records it", async () => {
+        await StaffModel.create({
+            email: "sole@example.com",
+            name: "Sole Admin",
+            role: "admin",
+            status: "active",
+            passwordHash: "x",
+        });
+        await estimateRulesService.save(alice, { version: 0, rules: { contingency: 25 } });
+        await expect(estimateRulesService.publish(alice, {})).rejects.toMatchObject({
+            httpStatus: 409,
+        });
+
+        await EstimateRulesDraftModel.updateOne(
+            {},
+            { $set: { updatedAt: new Date(Date.now() - 25 * 3_600_000) } },
+        );
+        const published = await estimateRulesService.publish(alice, {});
+        expect(published.version).toBe(2);
+        const audit = await AuditEventModel.findOne({ event: "estimate_rules.published" }).lean();
+        expect(audit?.metadata).toMatchObject({ selfPublished: true });
+    });
+
+    it("keeps the two-person rule once there are two active admins, even after a day", async () => {
+        for (const email of ["a@example.com", "b@example.com"]) {
+            await StaffModel.create({
+                email,
+                name: email,
+                role: "admin",
+                status: "active",
+                passwordHash: "x",
+            });
+        }
+        await estimateRulesService.save(alice, { version: 0, rules: { contingency: 25 } });
+        await EstimateRulesDraftModel.updateOne(
+            {},
+            { $set: { updatedAt: new Date(Date.now() - 48 * 3_600_000) } },
+        );
+        await expect(estimateRulesService.publish(alice, {})).rejects.toMatchObject({
+            httpStatus: 409,
+        });
+        const byOther = await estimateRulesService.publish(bob, {});
+        expect(byOther.version).toBe(2);
+        const audit = await AuditEventModel.findOne({ event: "estimate_rules.published" }).lean();
+        expect(audit?.metadata).toMatchObject({ selfPublished: false });
     });
 });

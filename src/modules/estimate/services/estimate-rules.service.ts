@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { Types } from "mongoose";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
+import { StaffModel } from "@modules/staff-auth/models/staff.model.js";
 import { ConflictError, ValidationError } from "@shared/errors/app.error.js";
 import type { EstimateCoefficients } from "@modules/estimate/estimate.constants.js";
 import {
@@ -30,6 +31,9 @@ import {
  * launch coefficients. The engine reads `current()` and every snapshot stores the version it was priced with, so
  * changing a rule never changes an estimate that was already issued.
  */
+
+/** A sole admin waits this long after the last save before publishing their own draft (P12). */
+export const estimate_rules_self_publish_wait_ms = 24 * 3_600_000;
 
 const checksumOf = (rules: EstimateRules): string =>
     createHash("sha256")
@@ -182,10 +186,27 @@ export class EstimateRulesService {
                 { field: "draft", message: "Save the rules before publishing them." },
             ]);
         }
+        // N-EST-03 / P12: a different admin publishes. The one exception is a sole active admin, who may publish
+        // their own draft once it is a day old; that is recorded as a self-publish.
+        let selfPublished = false;
         if (draft.updatedBy.toString() === actorId) {
-            throw new ConflictError(
-                "A second admin must publish these rules: the person who saved the draft cannot publish it.",
-            );
+            const admins = await StaffModel.countDocuments({
+                role: "admin",
+                status: "active",
+            }).exec();
+            if (admins > 1) {
+                throw new ConflictError(
+                    "A second admin must publish these rules: the person who saved the draft cannot publish it.",
+                );
+            }
+            const readyAt = draft.updatedAt.getTime() + estimate_rules_self_publish_wait_ms;
+            if (Date.now() < readyAt) {
+                const hours = Math.ceil((readyAt - Date.now()) / 3_600_000);
+                throw new ConflictError(
+                    `You are the only admin, so you can publish your own draft 24 hours after saving it. About ${hours} hour${hours === 1 ? "" : "s"} to go.`,
+                );
+            }
+            selfPublished = true;
         }
         const rules = plain(draft.rules);
         const problems = ruleProblems(rules);
@@ -223,7 +244,7 @@ export class EstimateRulesService {
             actorId,
             targetType: "estimate_rules",
             targetId: created._id.toString(),
-            metadata: { version: created.version, checksum },
+            metadata: { version: created.version, checksum, selfPublished },
         });
         return toEntry(created);
     }
