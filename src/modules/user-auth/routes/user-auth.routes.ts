@@ -23,6 +23,8 @@ import {
     attachVerificationDocumentSchema,
 } from "@modules/verification/verification.schemas.js";
 import { BriefController } from "@modules/brief/controllers/brief.controller.js";
+import { ScopeController } from "@modules/scope/controllers/scope.controller.js";
+import { saveAnswersSchema } from "@modules/scope/scope.schemas.js";
 import {
     createBriefSchema,
     submitBriefSchema,
@@ -291,6 +293,20 @@ export const createUserAuthRouter = (): Router => {
         asyncHandler(BriefController.submit),
     );
     router.delete("/briefs/:briefId", ...clientProfileGuards, asyncHandler(BriefController.remove));
+
+    // M9-T09: answers and the scope derived from them, on the customer's own brief.
+    router.get(
+        "/briefs/:briefId/questions",
+        ...clientProfileGuards,
+        asyncHandler(ScopeController.questions),
+    );
+    router.get("/briefs/:briefId/scope", ...clientProfileGuards, asyncHandler(ScopeController.get));
+    router.patch(
+        "/briefs/:briefId/answers",
+        ...clientProfileGuards,
+        validateBody(saveAnswersSchema),
+        asyncHandler(ScopeController.saveAnswers),
+    );
 
     router.post("/logout", authenticateUser(), asyncHandler(UserAuthController.logout));
     router.post("/logout-all", authenticateUser(), asyncHandler(UserAuthController.logoutAll));

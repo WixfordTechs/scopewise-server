@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { saveAnswersSchema, scopeViewSchema } from "@modules/scope/scope.schemas.js";
 import {
     briefSchema,
     createBriefSchema,
@@ -547,5 +548,46 @@ export const user_endpoints: readonly UserEndpoint[] = [
             data: z.object({ id: z.string() }),
         },
         errors: [400, 401, 403, 404, 412, 503],
+    },
+    {
+        method: "get",
+        path: "/briefs/{briefId}/questions",
+        summary: "The discovery questions that apply to your answers so far",
+        access: session,
+        success: {
+            status: 200,
+            description: "Visible questions with their options",
+            data: z.object({
+                questions: z.array(
+                    z.object({
+                        id: z.string(),
+                        title: z.string(),
+                        options: z.array(z.string()),
+                    }),
+                ),
+            }),
+        },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/briefs/{briefId}/scope",
+        summary: "The scope derived from your answers, plus the questions still worth asking",
+        access: session,
+        success: {
+            status: 200,
+            description: "Answers, derived scope and next questions",
+            data: scopeViewSchema,
+        },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "patch",
+        path: "/briefs/{briefId}/answers",
+        summary: "Save answers and derive the scope in the same write (compare-and-set on version)",
+        access: session,
+        body: saveAnswersSchema,
+        success: { status: 200, description: "The derived scope", data: scopeViewSchema },
+        errors: [400, 401, 403, 404, 409, 412, 503],
     },
 ];

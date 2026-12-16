@@ -59,6 +59,8 @@ export const audit_event_metadata = {
     "brief.submitted": ["briefId", "version"],
     "brief.deleted": ["briefId"],
     "brief.anonymised": ["briefs"],
+    // M9-T09: what the customer answered and what the server derived from it — counts and ids, never the answers.
+    "scope.derived": ["briefId", "version", "items", "openQuestions"],
     "user.signed_up": ["role", "method"],
     "user.email_verified": ["sessionId"],
     "user.login_succeeded": ["sessionId", "remember", "method"],

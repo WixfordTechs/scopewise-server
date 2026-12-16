@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import {
     ConflictError,
@@ -13,6 +13,7 @@ import {
     type BriefLanguage,
 } from "@modules/brief/brief.constants.js";
 import { BriefModel, type BriefDoc } from "@modules/brief/models/brief.model.js";
+import { BriefScopeModel } from "@modules/scope/models/brief-scope.model.js";
 import type { CreateBriefInput, UpdateBriefInput } from "@modules/brief/brief.schemas.js";
 
 /**
@@ -209,6 +210,9 @@ export class BriefService {
             );
         }
 
+        // DS-11: the derived scope row belongs to the brief, so deleting the draft deletes it too.
+        await BriefScopeModel.deleteOne({ briefId: deleted._id }).exec();
+
         await this.audit.record({
             event: "brief.deleted",
             actorId: userId,
@@ -227,7 +231,7 @@ export class BriefService {
     public async eraseStep(
         userId: string,
         now: Date,
-        options: { session?: import("mongoose").ClientSession } = {},
+        options: { session?: ClientSession } = {},
     ): Promise<number> {
         const result = await BriefModel.updateMany(
             { userId: new Types.ObjectId(userId) },
@@ -246,10 +250,16 @@ export class BriefService {
      * their `purgeAfter` is null — so this sweep cannot remove the record of agreed work.
      */
     public async purgeAbandoned(now = new Date()): Promise<number> {
+        const doomed = await BriefModel.find({ status: "draft", purgeAfter: { $lte: now } })
+            .select({ _id: 1 })
+            .exec();
+        if (doomed.length === 0) return 0;
+
         const result = await BriefModel.deleteMany({
-            status: "draft",
-            purgeAfter: { $lte: now },
+            _id: { $in: doomed.map((row) => row._id) },
         }).exec();
+        // The scope row is part of the draft; an orphan scope would be a scope nobody can open.
+        await BriefScopeModel.deleteMany({ briefId: { $in: doomed.map((row) => row._id) } }).exec();
         return result.deletedCount;
     }
 }

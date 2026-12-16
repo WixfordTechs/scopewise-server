@@ -26,6 +26,7 @@ import "@modules/library/models/library-version.model.js";
 import "@modules/rates/models/rate-card-draft.model.js";
 import "@modules/rates/models/rate-card-version.model.js";
 import "@modules/brief/models/brief.model.js";
+import "@modules/scope/models/brief-scope.model.js";
 import "@shared/audit/audit.model.js";
 import "@shared/idempotency/idempotency.model.js";
 import "@shared/jobs/job-lease.model.js";
