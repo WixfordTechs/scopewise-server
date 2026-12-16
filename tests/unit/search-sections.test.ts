@@ -77,9 +77,14 @@ describe("search section registry", () => {
     });
 
     it("matches the approved SA-16 matrix for today's sections", () => {
-        expect(visibleSections("admin").map((s) => s.kind)).toEqual(["staff", "user"]);
-        // Analyst holds review/vet/library only: no identity section at all.
-        expect(visibleSections("analyst")).toEqual([]);
+        expect(visibleSections("admin").map((s) => s.kind)).toEqual([
+            "staff",
+            "user",
+            "review",
+            "app",
+        ]);
+        // Analyst holds review/vet/library only: the two queues, and no identity section.
+        expect(visibleSections("analyst").map((s) => s.kind)).toEqual(["review", "app"]);
         expect(visibleSections("finance")).toEqual([]);
         expect(visibleSections("support")).toEqual([]);
     });

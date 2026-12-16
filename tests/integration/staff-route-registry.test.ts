@@ -1,17 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { staff_router_mounts } from "@routes/staff-routers.js";
 import { staff_endpoints, type StaffEndpoint } from "@modules/staff-auth/staff-auth.endpoints.js";
-import { createStaffAuthRouter } from "@modules/staff-auth/routes/staff-auth.routes.js";
-import { createStaffManagementRouter } from "@modules/staff-auth/routes/staff-management.routes.js";
-import { createOverviewRouter } from "@modules/overview/routes/overview.routes.js";
-import { createSettingsRouter } from "@modules/settings/routes/settings.routes.js";
-import { createNotificationsRouter } from "@modules/notifications/routes/notifications.routes.js";
-import { createSearchRouter } from "@modules/search/routes/search.routes.js";
-import { createReviewRouter } from "@modules/review/routes/review.routes.js";
-import { createVerificationRouter } from "@modules/verification/routes/verification.routes.js";
-import { createLibraryRouter } from "@modules/library/routes/library.routes.js";
-import { createRateCardRouter } from "@modules/rates/routes/rate-card.routes.js";
-import { createEstimateRouter } from "@modules/estimate/routes/estimate.routes.js";
-import { createStaffUserRouter } from "@modules/staff-auth/routes/staff-user.routes.js";
 
 /**
  * Registry ↔ mounted routes, without a database.
@@ -37,20 +26,7 @@ const collect = (router: { stack: unknown[] }, base: string): string[] =>
     );
 
 const mountedRoutes = (): string[] =>
-    [
-        ...collect(createStaffAuthRouter(), "/auth"),
-        ...collect(createStaffManagementRouter(), ""),
-        ...collect(createOverviewRouter(), ""),
-        ...collect(createSettingsRouter(), ""),
-        ...collect(createNotificationsRouter(), ""),
-        ...collect(createSearchRouter(), ""),
-        ...collect(createReviewRouter(), ""),
-        ...collect(createVerificationRouter(), ""),
-        ...collect(createLibraryRouter(), ""),
-        ...collect(createRateCardRouter(), ""),
-        ...collect(createEstimateRouter(), ""),
-        ...collect(createStaffUserRouter(), "/users"),
-    ].sort();
+    staff_router_mounts.flatMap(({ mount, create }) => collect(create(), mount)).sort();
 
 const documentedRoutes = (): string[] =>
     staff_endpoints

@@ -6,6 +6,11 @@ import type {
 import { StaffModel, type StaffDoc } from "@modules/staff-auth/models/staff.model.js";
 import { UserModel, type UserDoc } from "@modules/user-auth/models/user.model.js";
 import { search_results_limit, type SearchEntry } from "@modules/search/search.schemas.js";
+import { ReviewModel } from "@modules/review/models/review.model.js";
+import { reviewPatternCondition } from "@modules/review/repositories/review.repository.js";
+import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
+import { VerificationApplicationModel } from "@modules/verification/models/verification-application.model.js";
+import { vettingStatusLabel } from "@modules/verification/verification.constants.js";
 
 /**
  * Admin global search — section registry (M4-T05).
@@ -29,9 +34,9 @@ import { search_results_limit, type SearchEntry } from "@modules/search/search.s
 export const all_staff = "all_staff" as const;
 export type SectionAudience = typeof all_staff | readonly StaffPermission[];
 
-export type AvailableKind = "staff" | "user";
-/** Kinds that will exist once their domain milestone lands (M5/M8/M9/M10/M13). */
-export type PlannedKind = "lead" | "review" | "app" | "mproj" | "cr";
+export type AvailableKind = "staff" | "user" | "review" | "app";
+/** Kinds that will exist once their domain milestone lands (M9/M10/M13). */
+export type PlannedKind = "lead" | "mproj" | "cr";
 export type SearchKind = AvailableKind | PlannedKind;
 
 export interface SearchSection {
@@ -93,23 +98,65 @@ export const search_sections: readonly SearchSection[] = [
         },
     },
     {
+        kind: "review",
+        href: "/queue",
+        // Same permission that opens the Review Queue (SA-16): search never widens access.
+        audience: ["review"],
+        available: true,
+        search: async (pattern, limit) => {
+            // `reviewPatternCondition` is the queue's own filter, so search and queue agree on what matches.
+            const docs = await ReviewModel.find(reviewPatternCondition(pattern))
+                .sort({ createdAt: -1, _id: -1 })
+                .limit(limit)
+                .exec();
+
+            return docs.map((doc) => ({
+                kind: "review",
+                id: doc._id.toString(),
+                title: `${doc.reference} · ${doc.projectSnapshot.title}`,
+                subtitle: `Review request · ${doc.status}`,
+                href: `/queue?drawer=review&id=${doc._id.toString()}`,
+            }));
+        },
+    },
+    {
+        kind: "app",
+        href: "/vetting",
+        // Same permission that opens the vetting queue (SA-16).
+        audience: ["vet"],
+        available: true,
+        search: async (pattern, limit) => {
+            // The agency's name lives on its profile, so resolve names to agencies first (capped).
+            const profiles = await AgencyProfileModel.find({ agencyName: pattern })
+                .select({ userId: 1, agencyName: 1 })
+                .limit(limit)
+                .exec();
+            if (profiles.length === 0) return [];
+
+            const names = new Map(profiles.map((p) => [p.userId.toString(), p.agencyName]));
+            const docs = await VerificationApplicationModel.find({
+                agencyUserId: { $in: profiles.map((p) => p.userId) },
+            })
+                .sort({ createdAt: -1, _id: -1 })
+                .limit(limit)
+                .exec();
+
+            return docs.map((doc) => ({
+                kind: "app",
+                id: doc._id.toString(),
+                title: names.get(doc.agencyUserId.toString()) ?? "Agency",
+                subtitle: `Agency application · ${vettingStatusLabel(doc.status)}`,
+                href: `/vetting?drawer=app&id=${doc._id.toString()}`,
+            }));
+        },
+    },
+    {
         kind: "lead",
         href: "/crm",
         audience: ["crm"],
         available: false,
     },
-    {
-        kind: "review",
-        href: "/queue",
-        audience: ["review"],
-        available: false,
-    },
-    {
-        kind: "app",
-        href: "/vetting",
-        audience: ["vet"],
-        available: false,
-    },
+
     {
         kind: "mproj",
         href: "/moderation",

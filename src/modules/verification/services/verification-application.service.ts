@@ -1,4 +1,8 @@
 import { Types, type ClientSession } from "mongoose";
+import {
+    staffNotificationProducer,
+    type StaffNotificationProducer,
+} from "@modules/notifications/staff-notification.producer.js";
 import { withTransaction } from "@shared/database/transaction.js";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import {
@@ -32,6 +36,7 @@ import {
     verification_reference_limit,
     type VettingDecision,
     type VettingStatus,
+    vettingStatusLabel,
 } from "@modules/verification/verification.constants.js";
 import type {
     AddVerificationReferenceInput,
@@ -66,7 +71,10 @@ import type {
  * names approved in N-VET-01 Q7.
  */
 export class VerificationApplicationService {
-    constructor(private readonly audit: AuditService = auditService) {}
+    constructor(
+        private readonly audit: AuditService = auditService,
+        private readonly notices: StaffNotificationProducer = staffNotificationProducer,
+    ) {}
 
     /** The application the agency is currently bound by: the open one, else the most recent decision. */
     public async currentFor(agencyUserId: string): Promise<VerificationApplicationDoc | null> {
@@ -710,6 +718,15 @@ export class VerificationApplicationService {
                 },
                 { session },
             );
+            // N-NOT-02: the vetting team hears about it in the same transaction as the submission.
+            await this.notices.applicationReceived(
+                {
+                    applicationId: doc._id.toString(),
+                    version: doc.version,
+                    resubmitted: from === "more",
+                },
+                session,
+            );
             await this.syncMirror(doc, session);
             return doc;
         });
@@ -832,14 +849,6 @@ const toId = (value: string, label: string): Types.ObjectId => {
     return new Types.ObjectId(value);
 };
 
-const statusLabels: Readonly<Record<VettingStatus, string>> = {
-    new: "Applied",
-    review: "In review",
-    more: "More information needed",
-    rejected: "Not approved",
-    verified: "Verified",
-};
-
 const documentStatusLabels: Readonly<Record<string, string>> = {
     pending: "Awaiting review",
     accepted: "Accepted",
@@ -857,7 +866,7 @@ export const toApplicationView = (
 ): VerificationApplicationView => ({
     id: doc._id.toString(),
     status: doc.status,
-    statusLabel: statusLabels[doc.status],
+    statusLabel: vettingStatusLabel(doc.status),
     tier: doc.tier,
     version: doc.version,
     checks: verification_checks.map((key) => {

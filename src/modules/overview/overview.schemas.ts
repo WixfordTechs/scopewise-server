@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { reviewSummarySchema } from "@modules/review/review.schemas.js";
 import { staff_roles } from "@modules/staff-auth/constants/staff-auth.constants.js";
 
 /** Periods the Admin overview UI offers. Kept in one place for validation and docs. */
@@ -25,8 +26,8 @@ export const overviewQuerySchema = z
 
 /**
  * A KPI that is either computed now or explicitly owned by a later milestone.
- * The skeleton returns only `pending`; the `available` branch is the stable
- * shape the owning milestone fills in.
+ * A value is `available` only when it is counted from a real collection; every other KPI stays
+ * `pending` and names the milestone that owns it, so no demonstration number can pass as data.
  */
 export const overviewMetricSchema = z.discriminatedUnion("status", [
     z.object({ status: z.literal("available"), value: z.number() }),
@@ -65,12 +66,25 @@ export const overviewMetricsSchema = z.object({
     estimateAccuracy: overviewMetricSchema,
 });
 
+/**
+ * The analyst's "oldest reviews" list. It reuses the Review Queue's own summary shape, so the
+ * dashboard can never show a row the queue would not (no brief, no scope text — summaries only).
+ */
+export const overviewOldestReviewsSchema = z.discriminatedUnion("status", [
+    z.object({ status: z.literal("available"), items: z.array(reviewSummarySchema) }),
+    z.object({
+        status: z.literal("pending"),
+        milestone: z.string(),
+        reason: z.string(),
+    }),
+]);
+
 export const overviewSectionsSchema = z.object({
     keyMetric: overviewSectionSchema,
     clientFunnel: overviewSectionSchema,
     agencyFunnel: overviewSectionSchema,
     targets: overviewSectionSchema,
-    oldestReviews: overviewSectionSchema,
+    oldestReviews: overviewOldestReviewsSchema,
 });
 
 export const overviewResponseSchema = z.object({

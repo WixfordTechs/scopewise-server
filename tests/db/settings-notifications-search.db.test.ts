@@ -9,6 +9,9 @@ import { StaffModel } from "@modules/staff-auth/models/staff.model.js";
 import { staffRepository } from "@modules/staff-auth/repositories/staff.repository.js";
 import { StaffNotificationModel } from "@modules/notifications/models/staff-notification.model.js";
 import { UserModel } from "@modules/user-auth/models/user.model.js";
+import { ReviewModel } from "@modules/review/models/review.model.js";
+import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
+import { VerificationApplicationModel } from "@modules/verification/models/verification-application.model.js";
 import { hashPassword } from "@shared/security/password.service.js";
 import type { StaffRole } from "@modules/staff-auth/constants/staff-auth.constants.js";
 import { connectIsolatedDb } from "./helpers.js";
@@ -30,6 +33,9 @@ beforeAll(async () => {
         StaffLoginAttemptModel.init(),
         StaffNotificationModel.init(),
         UserModel.init(),
+        ReviewModel.init(),
+        AgencyProfileModel.init(),
+        VerificationApplicationModel.init(),
     ]);
     const { AppFactory } = await import("@app");
     app = AppFactory.create({ rateLimit: false });
@@ -107,7 +113,7 @@ describe("GET /api/v1/staff/settings", () => {
 });
 
 describe("GET /api/v1/staff/notifications", () => {
-    it("returns an empty, unavailable feed while the store has no records for the caller", async () => {
+    it("returns an empty, available feed while the caller has no notifications", async () => {
         const member = await seedStaff("notif.empty@example.com", "support");
         const token = await signIn(member.email);
 
@@ -117,8 +123,8 @@ describe("GET /api/v1/staff/notifications", () => {
         expect(res.body.data.viewer.id).toBe(member._id.toString());
         expect(res.body.data.items).toEqual([]);
         expect(res.body.data.unreadCount).toBe(0);
-        // The collection exists in this test DB (init), so the feed is available-but-empty.
         expect(res.body.data.available).toBe(true);
+        expect(res.body.data.meta).toMatchObject({ hasNext: false, limit: 20 });
     });
 
     it("never returns another staff member's notifications", async () => {
@@ -199,6 +205,79 @@ describe("GET /api/v1/staff/search", () => {
         const entries = res.body.data.entries as { kind: string }[];
         // Analyst holds neither staff/settings nor audit: no section at all.
         expect(entries).toEqual([]);
+    });
+
+    it("finds review requests and agency applications for the roles that may open those queues", async () => {
+        const review = await ReviewModel.create({
+            reference: "R-9101",
+            status: "open",
+            version: 1,
+            type: "scope",
+            confidence: 62,
+            language: "en",
+            brief: "Confidential brief text that search must never read.",
+            clientSnapshot: { name: "Quokka Client", company: "Quokka Co" },
+            projectSnapshot: { title: "Quokka Marketplace" },
+            items: [],
+            openQuestions: [],
+            answeredQuestions: [],
+            note: "",
+            estimate: { buildHours: 60, lowMinor: 210_000, highMinor: 320_000, currency: "BDT" },
+            createdBy: new Types.ObjectId(),
+        });
+        const agencyUserId = new Types.ObjectId();
+        await AgencyProfileModel.create({
+            userId: agencyUserId,
+            agencyName: "Quokka Studio",
+            slug: "quokka-studio",
+            city: "Dhaka",
+        });
+        const application = await VerificationApplicationModel.create({
+            agencyUserId,
+            status: "review",
+            tier: "listed",
+            checks: {},
+            checkMeta: {},
+            documents: [],
+            references: [],
+            version: 1,
+        });
+
+        const analyst = await seedStaff("search.quokka.analyst@example.com", "analyst");
+        const token = await signIn(analyst.email);
+        const res = await call("/search?q=quokka", token);
+
+        expect(res.status).toBe(200);
+        const entries = res.body.data.entries as {
+            kind: string;
+            id: string;
+            title: string;
+            subtitle: string;
+            href: string;
+        }[];
+        expect(entries.find((e) => e.kind === "review")).toMatchObject({
+            id: review._id.toString(),
+            title: "R-9101 · Quokka Marketplace",
+            href: `/queue?drawer=review&id=${review._id.toString()}`,
+        });
+        expect(entries.find((e) => e.kind === "app")).toMatchObject({
+            id: application._id.toString(),
+            title: "Quokka Studio",
+            subtitle: "Agency application · In review",
+            href: `/vetting?drawer=app&id=${application._id.toString()}`,
+        });
+        expect(JSON.stringify(entries)).not.toContain("Confidential brief");
+        // These kinds are searchable now, so they are no longer reported as pending.
+        expect(res.body.data.pendingKinds).not.toContain("review");
+        expect(res.body.data.pendingKinds).not.toContain("app");
+
+        // Search never widens access: finance and support cannot open either queue.
+        for (const role of ["finance", "support"] as const) {
+            const member = await seedStaff(`search.quokka.${role}@example.com`, role);
+            const memberToken = await signIn(member.email);
+            const hidden = await call("/search?q=quokka", memberToken);
+            expect([role, hidden.body.data.entries]).toEqual([role, []]);
+        }
     });
 
     it("rejects short and unknown queries with the standard envelope", async () => {

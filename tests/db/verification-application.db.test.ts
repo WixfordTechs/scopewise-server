@@ -13,6 +13,8 @@ import { AgencyPortfolioItemModel } from "@modules/profile/models/portfolio-item
 import { VerificationApplicationModel } from "@modules/verification/models/verification-application.model.js";
 import { verificationApplicationService } from "@modules/verification/services/verification-application.service.js";
 import { reapply_after_days } from "@modules/verification/verification.constants.js";
+import { StaffModel } from "@modules/staff-auth/models/staff.model.js";
+import { StaffNotificationModel } from "@modules/notifications/models/staff-notification.model.js";
 import { hashPassword } from "@shared/security/password.service.js";
 import { connectIsolatedDb } from "./helpers.js";
 
@@ -46,6 +48,8 @@ beforeAll(async () => {
         AgencyMemberModel.init(),
         AgencyPortfolioItemModel.init(),
         VerificationApplicationModel.init(),
+        StaffModel.init(),
+        StaffNotificationModel.init(),
     ]);
     const { AppFactory } = await import("@app");
     app = AppFactory.create({ rateLimit: false });
@@ -179,6 +183,59 @@ describe("verification state machine (M8-T03)", () => {
             (event) => event.metadata?.toStatus,
         );
         expect(fields.length).toBeGreaterThan(0);
+    });
+
+    it("tells every active staff member who holds `vet`, and nobody else, when an application is ready (N-NOT-02)", async () => {
+        const vetting = await Promise.all(
+            (["admin", "analyst"] as const).map((role) =>
+                StaffModel.create({
+                    email: `vet.notice.${role}@example.com`,
+                    role,
+                    status: "active",
+                }),
+            ),
+        );
+        const outsiders = await Promise.all(
+            (["finance", "support"] as const).map((role) =>
+                StaffModel.create({
+                    email: `vet.notice.${role}@example.com`,
+                    role,
+                    status: "active",
+                }),
+            ),
+        );
+        const suspended = await StaffModel.create({
+            email: "vet.notice.suspended@example.com",
+            role: "analyst",
+            status: "suspended",
+        });
+        const agency = await readyAgency();
+
+        // Attaching the evidence opens the application but is not "that is everything": no notice yet.
+        const countFor = (id: Types.ObjectId) =>
+            StaffNotificationModel.countDocuments({ recipientId: id }).exec();
+        expect(await Promise.all(vetting.map((s) => countFor(s._id)))).toEqual([0, 0]);
+
+        await request(app)
+            .post(`${prefix}/profile/verification/apply`)
+            .set(auth(agency.token))
+            .send({})
+            .expect(200);
+
+        expect(await Promise.all(vetting.map((s) => countFor(s._id)))).toEqual([1, 1]);
+        expect(await Promise.all(outsiders.map((s) => countFor(s._id)))).toEqual([0, 0]);
+        expect(await countFor(suspended._id)).toBe(0);
+
+        const notice = await StaffNotificationModel.findOne({ recipientId: vetting[1]?._id });
+        const application = await verificationApplicationService.currentFor(
+            agency.user._id.toString(),
+        );
+        expect(notice).toMatchObject({
+            title: "New agency application to vet",
+            href: `/vetting?drawer=app&id=${application?._id.toString()}`,
+        });
+        // The agency's name is not copied into a bell row that other roles may see.
+        expect(`${notice?.title} ${notice?.subtitle}`).not.toContain("Studio");
     });
 
     it("keeps one open application per agency (Q2) and refuses another file it does not own", async () => {

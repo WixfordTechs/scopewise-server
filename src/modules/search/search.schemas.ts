@@ -4,15 +4,15 @@ import { z } from "zod";
  * Admin global-search contract (M4-T05 skeleton).
  *
  * Only entity types whose collections already exist are searchable: staff
- * members and customer accounts. Leads, review requests, agency
- * applications, marketplace projects and change requests have no collection
- * yet (M5/M8/M9/M10 are blocked), so they are never searched and never
- * invented here.
+ * members, customer accounts, review requests (M5) and agency applications (M8).
+ * Leads, marketplace projects and change requests have no collection yet
+ * (M9/M10/M13), so they are never searched and never invented here.
  *
  * Visibility is decided before any result is built, by the section registry in
- * `search.sections.ts`: today the staff section needs the `staff` or `settings`
- * permission and the customer section needs `audit` (the only approved
- * customer-data read surface, AUDIT-08). A caller without a section's permission
+ * `search.sections.ts`: the staff section needs `staff` or `settings`, the customer
+ * section needs `audit` (the only approved customer-data read surface, AUDIT-08),
+ * review requests need `review` and agency applications need `vet` — the same
+ * permission that opens the screen the result links to. A caller without a section's permission
  * gets no section at all — not even a count — so unauthorized metadata cannot leak
  * through search. The registry makes `audience` mandatory per section, so a new
  * entity type cannot be exposed by omission.
@@ -28,7 +28,7 @@ export const searchQuerySchema = z
     .strict();
 
 export const searchEntrySchema = z.object({
-    kind: z.enum(["staff", "user"]),
+    kind: z.enum(["staff", "user", "review", "app"]),
     id: z.string(),
     title: z.string(),
     subtitle: z.string(),

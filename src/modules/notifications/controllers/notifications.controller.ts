@@ -4,11 +4,26 @@ import { ApiResponse } from "@shared/http/api-response.js";
 import { notificationFeedQuerySchema } from "@modules/notifications/notifications.schemas.js";
 import { notificationsService } from "@modules/notifications/notifications.service.js";
 
+const requireStaff = (req: Request): NonNullable<Request["staff"]> => {
+    if (!req.staff) throw new UnauthorizedError("Authentication required");
+    return req.staff;
+};
+
 export class NotificationsController {
     public static getFeed = async (req: Request, res: Response): Promise<void> => {
-        if (!req.staff) throw new UnauthorizedError("Authentication required");
-        const { limit } = notificationFeedQuerySchema.parse(req.query);
-        const feed = await notificationsService.getFeed(req.staff, limit);
-        ApiResponse.ok(res, feed);
+        const query = notificationFeedQuerySchema.parse(req.query);
+        ApiResponse.ok(res, await notificationsService.getFeed(requireStaff(req), query));
+    };
+
+    public static markRead = async (req: Request, res: Response): Promise<void> => {
+        const receipt = await notificationsService.markRead(
+            requireStaff(req),
+            String(req.params.notificationId ?? ""),
+        );
+        ApiResponse.ok(res, receipt);
+    };
+
+    public static markAllRead = async (req: Request, res: Response): Promise<void> => {
+        ApiResponse.ok(res, await notificationsService.markAllRead(requireStaff(req)));
     };
 }

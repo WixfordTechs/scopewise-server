@@ -14,6 +14,17 @@
 export const vetting_statuses = ["new", "review", "more", "rejected", "verified"] as const;
 export type VettingStatus = (typeof vetting_statuses)[number];
 
+/** The one wording of each status, shared by the agency view, the staff queue and global search. */
+export const vetting_status_labels: Readonly<Record<VettingStatus, string>> = {
+    new: "Applied",
+    review: "In review",
+    more: "More information needed",
+    rejected: "Not approved",
+    verified: "Verified",
+};
+
+export const vettingStatusLabel = (status: VettingStatus): string => vetting_status_labels[status];
+
 /** X-AUTH-03 (3): the four staff decisions. */
 export const vetting_decisions = ["approve", "reject", "more", "suspend"] as const;
 export type VettingDecision = (typeof vetting_decisions)[number];

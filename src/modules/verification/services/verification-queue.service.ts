@@ -18,6 +18,7 @@ import {
     type EligibilityKey,
     type EligibilityMode,
     type VettingStatus,
+    vettingStatusLabel,
 } from "@modules/verification/verification.constants.js";
 import {
     toApplicationView,
@@ -109,7 +110,7 @@ export class VerificationQueueService {
                 return {
                     id: row._id.toString(),
                     status: row.status,
-                    statusLabel: statusLabelOf(row.status),
+                    statusLabel: vettingStatusLabel(row.status),
                     tier: row.tier,
                     version: row.version,
                     agencyName: profile?.agencyName ?? null,
@@ -315,16 +316,6 @@ const toNoteView = (note: {
     text: note.text,
     createdAt: note.createdAt.toISOString(),
 });
-
-const statusLabels: Readonly<Record<VettingStatus, string>> = {
-    new: "Applied",
-    review: "In review",
-    more: "More information needed",
-    rejected: "Not approved",
-    verified: "Verified",
-};
-
-const statusLabelOf = (status: VettingStatus): string => statusLabels[status];
 
 const checkView = (
     row: { checks: Record<VerificationCheckKey, number>; checkMeta?: Record<string, unknown> },

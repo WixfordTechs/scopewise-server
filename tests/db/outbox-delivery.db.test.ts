@@ -522,7 +522,7 @@ describe("staff notifications service (M2-T07)", () => {
             readAt: new Date(),
         });
 
-        const feed = await notificationsService.getFeed(staff(recipient.toString()), 2);
+        const feed = await notificationsService.getFeed(staff(recipient.toString()), { limit: 2 });
         expect(feed.items).toHaveLength(2);
         expect(feed.unreadCount).toBe(3);
     });
@@ -564,7 +564,7 @@ describe("staff notifications service (M2-T07)", () => {
             tone: "green" as const,
             href: "/queue",
         });
-        const feed = await notificationsService.getFeed(staff(mine.toString()), 10);
+        const feed = await notificationsService.getFeed(staff(mine.toString()), { limit: 10 });
         expect(feed.items.map((i) => i.title)).toEqual(["Mine visible"]);
     });
 });

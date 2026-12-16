@@ -8,6 +8,10 @@ import {
     VersionConflictError,
 } from "@shared/errors/app.error.js";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
+import {
+    staffNotificationProducer,
+    type StaffNotificationProducer,
+} from "@modules/notifications/staff-notification.producer.js";
 import { withTransaction } from "@shared/database/transaction.js";
 import { cursorMeta, decodeCursor, encodeCursor } from "@shared/http/pagination.js";
 import { hasPermission } from "@modules/staff-auth/constants/staff-auth.constants.js";
@@ -88,6 +92,7 @@ export class ReviewService {
     constructor(
         private readonly repository: ReviewRepository = reviewRepository,
         private readonly audit: AuditService = auditService,
+        private readonly notices: StaffNotificationProducer = staffNotificationProducer,
     ) {}
 
     /** Queue page. `assignee=me` is resolved from the session, never from client input (RQ-16). */
@@ -249,6 +254,18 @@ export class ReviewService {
                 },
                 { session: txn },
             );
+            if (doc.ownerId) {
+                await this.notices.reviewAssigned(
+                    {
+                        reviewId: doc._id.toString(),
+                        reference: doc.reference,
+                        version: doc.version,
+                        assigneeId: doc.ownerId.toString(),
+                        actorId: staff.id,
+                    },
+                    txn,
+                );
+            }
 
             return doc;
         };
@@ -384,6 +401,19 @@ export class ReviewService {
                     },
                     { session },
                 );
+                // N-NOT-02: the new owner hears about it in the same transaction as the change.
+                if (doc.ownerId) {
+                    await this.notices.reviewAssigned(
+                        {
+                            reviewId: doc._id.toString(),
+                            reference: doc.reference,
+                            version: doc.version,
+                            assigneeId: doc.ownerId.toString(),
+                            actorId: staff.id,
+                        },
+                        session,
+                    );
+                }
             }
 
             return doc;

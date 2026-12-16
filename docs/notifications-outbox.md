@@ -1,9 +1,9 @@
 # Notification delivery & transactional outbox (M2-T07 / M2-T08)
 
 Status: **implemented infrastructure + approved lifecycle mail.
-M2-T07 is NOT done** — channel/retention/preference policy (X-NOT-01),
-staff read-state mutation, push activation and any new customer notice
-remain pending owner decisions. This document says exactly what runs
+M2-T07 is NOT done** — retention policy, push activation and any new
+customer notice remain pending owner decisions (staff read state and the
+four staff producers were approved and built on 2026-12-16, §3). This document says exactly what runs
 today and what must not be improvised.
 
 ## 1. Architecture
@@ -139,31 +139,50 @@ rejects a partial group and rejects `SMTP_PORT=465` with
 Hard-bounce/provider-webhook handling stays deferred until a provider and
 webhook requirements are approved (§4).
 
-## 3. Staff in-app feed
+## 3. Staff in-app feed (X-NOT-01, N-NOT-02)
 
-`GET /api/v1/staff/notifications` (session-scoped, `recipientId` =
-caller — cross-staff leakage impossible by construction):
+The only staff channel is the in-app bell (X-NOT-01). Every route is session-scoped: `recipientId`
+is the caller, so one staff member can neither read nor change another's rows. A row that is not
+the caller's answers `404`, exactly like one that does not exist.
 
-- `unreadCount` is a true count query over the whole inbox (fixed from
-  page-derived count).
-- `NotificationsService.createNotification()` is idempotent per
-  `sourceEventId` (unique sparse index) for future outbox producers.
-- **No mark-read / mark-all-read endpoint exists.** Read-state mutation
-  has no approval record (staff preferences expose only
-  `sessionIdleMinutes`; there is no notification-preference model), so
-  it is deliberately not implemented. Add it only with an owner decision.
+| Route                                        | Behaviour                                                                                                                  |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/staff/notifications`            | Newest first, opaque cursor (`createdAt`, `_id`, N-DATA-02), `meta.hasNext`; `unreadCount` is a true count over the inbox. |
+| `PATCH /api/v1/staff/notifications/:id/read` | Marks one row read. The first write wins; a repeat changes nothing. Returns the new `unreadCount`.                         |
+| `POST /api/v1/staff/notifications/read-all`  | Marks only the caller's unread rows read; returns how many moved (`0` on a repeat).                                        |
 
-No staff notification **trigger** is registered: generating staff
-notifications for business events needs X-NOT-01 (which events, which
-recipients, copy, retention). The creation seam exists so an approved
-trigger lands as one producer + one handler.
+Read state is not a privileged change (it touches only the caller's own bell), so the two writes
+declare `audit: none` with that reason in the endpoint registry. `available`/`milestone`/`reason`
+stay in the response for contract stability (additive-only rules) and are now always
+`true`/`null`/`null`.
+
+### Producers (N-NOT-02, approved 2026-12-16)
+
+A producer runs **inside the business transaction** (`StaffNotificationProducer`, one method per
+event, each taking the caller's `session`), so a notification exists if and only if the change
+committed. Text is built from ids, references and role names only — never a customer's name, free
+text or contact detail, because a bell row can be read by staff who may not hold the permission to
+see that record.
+
+| Event                                           | Recipient                                 | Written by                       |
+| ----------------------------------------------- | ----------------------------------------- | -------------------------------- |
+| Review assigned to someone other than the actor | the new owner                             | `ReviewService` (create, assign) |
+| Agency application submitted or resubmitted     | every active staff member who holds `vet` | `VerificationApplicationService` |
+| Staff role changed                              | that staff member                         | `StaffManagementService`         |
+| Staff suspended / reactivated                   | that staff member                         | `StaffManagementService`         |
+
+`sourceEventId` is set only where the key is deterministic (review id + version, application id +
+version + recipient); it makes a duplicate impossible rather than relying on the transaction alone.
+Retention is not decided, so nothing expires a row.
+
+`NotificationsService.createNotification()` remains the outbox-side, outside-a-transaction seam:
+redelivery of one `sourceEventId` returns the existing row.
 
 ## 4. Explicitly NOT implemented (pending decisions)
 
 | Behavior                                                       | Owning decision                | Why blocked                                                                                                                |
 | -------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| Mark-read / mark-all-read staff endpoints                      | owner approval (new)           | No approved read-state semantics; `readAt` field exists but mutation policy does not                                       |
-| Staff notification triggers (any business event)               | X-NOT-01                       | Audience/recipients/copy/retention undecided                                                                               |
+| Staff notification triggers beyond the four in §3              | N-NOT-02 (extend the list)     | Each new event needs an owner-approved recipient and copy; the producer class is the one place to add it                   |
 | Push delivery (FCM)                                            | X-NOT-01 / channel approval    | `PushService`/`DeviceToken` exist but no channel/audience approval; handlers stay **disabled**, nothing is sent            |
 | Customer in-app notifications                                  | X-NOT-01                       | Explicitly out of scope without approval                                                                                   |
 | New customer security emails (e.g. password-changed notices)   | owner approval                 | UA-21-style OTP approval does not extend to unrelated triggers                                                             |
@@ -212,9 +231,9 @@ nextAttemptAt=now` (no automated replay UI exists — do not invent one
   connected to approved lifecycle mail; worker hardening (ownership-
   checked marks, stuck-attempt counting, no-handler release, metrics);
   staff feed unread-count fix + idempotent creation seam; DB integration
-  tests. Remaining for DONE: X-NOT-01 channel/preference/retention
-  policy, staff trigger policy, staff read-state approval, push channel
-  approval, bounce/provider decisions. Do not mark T07 DONE on this work.
+  tests; staff read state and the four N-NOT-02 producers (2026-12-16).
+  Remaining for DONE: retention policy, push channel approval,
+  bounce/provider decisions. Do not mark T07 DONE on this work.
 - **M2-T08 — IN PROGRESS.** Done and tested (provider-independent):
   honest submission semantics including **full-recipient-rejection =
   failure** (no false `delivered`), distinct unconfigured/failed/rejected

@@ -7,19 +7,8 @@ import { StaffSessionModel } from "@modules/staff-auth/models/staff-session.mode
 import { StaffTokenModel } from "@modules/staff-auth/models/staff-token.model.js";
 import { StaffModel } from "@modules/staff-auth/models/staff.model.js";
 import { staffRepository } from "@modules/staff-auth/repositories/staff.repository.js";
-import { createStaffAuthRouter } from "@modules/staff-auth/routes/staff-auth.routes.js";
-import { createStaffManagementRouter } from "@modules/staff-auth/routes/staff-management.routes.js";
-import { createOverviewRouter } from "@modules/overview/routes/overview.routes.js";
-import { createSettingsRouter } from "@modules/settings/routes/settings.routes.js";
-import { createNotificationsRouter } from "@modules/notifications/routes/notifications.routes.js";
-import { createSearchRouter } from "@modules/search/routes/search.routes.js";
-import { createReviewRouter } from "@modules/review/routes/review.routes.js";
-import { createVerificationRouter } from "@modules/verification/routes/verification.routes.js";
-import { createLibraryRouter } from "@modules/library/routes/library.routes.js";
-import { createRateCardRouter } from "@modules/rates/routes/rate-card.routes.js";
-import { createEstimateRouter } from "@modules/estimate/routes/estimate.routes.js";
-import { createStaffUserRouter } from "@modules/staff-auth/routes/staff-user.routes.js";
 import { hashPassword } from "@shared/security/password.service.js";
+import { staff_router_mounts } from "@routes/staff-routers.js";
 import { staff_endpoints, type StaffEndpoint } from "@modules/staff-auth/staff-auth.endpoints.js";
 import {
     role_permissions,
@@ -103,20 +92,9 @@ describe("endpoint inventory", () => {
                       )
                     : [],
             );
-        const mounted = [
-            ...collect(createStaffAuthRouter(), "/auth"),
-            ...collect(createStaffManagementRouter(), ""),
-            ...collect(createOverviewRouter(), ""),
-            ...collect(createSettingsRouter(), ""),
-            ...collect(createNotificationsRouter(), ""),
-            ...collect(createSearchRouter(), ""),
-            ...collect(createReviewRouter(), ""),
-            ...collect(createVerificationRouter(), ""),
-            ...collect(createLibraryRouter(), ""),
-            ...collect(createRateCardRouter(), ""),
-            ...collect(createEstimateRouter(), ""),
-            ...collect(createStaffUserRouter(), "/users"),
-        ].sort();
+        const mounted = staff_router_mounts
+            .flatMap(({ mount, create }) => collect(create(), mount))
+            .sort();
         const documented = staff_endpoints
             .map((e) => `${e.method.toUpperCase()} ${e.path.replace(/\{(\w+)\}/g, ":$1")}`)
             .sort();

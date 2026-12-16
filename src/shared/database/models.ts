@@ -21,6 +21,7 @@ import "@modules/profile/models/agency-member.model.js";
 import "@modules/verification/models/verification-application.model.js";
 import "@modules/verification/models/verification-note.model.js";
 import "@modules/verification/models/verification-rule.model.js";
+import "@modules/calendar/models/calendar-settings.model.js";
 import "@modules/library/models/library-feature.model.js";
 import "@modules/library/models/library-version.model.js";
 import "@modules/rates/models/rate-card-draft.model.js";

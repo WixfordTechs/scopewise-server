@@ -5,10 +5,9 @@ import { overviewQuerySchema } from "@modules/overview/overview.schemas.js";
 import { overviewService } from "@modules/overview/overview.service.js";
 
 export class OverviewController {
-    public static get = (req: Request, res: Response): Promise<void> => {
+    public static get = async (req: Request, res: Response): Promise<void> => {
         const { period } = overviewQuerySchema.parse(req.query);
         if (!req.staff) throw new UnauthorizedError("Authentication required");
-        ApiResponse.ok(res, overviewService.get(req.staff, period));
-        return Promise.resolve();
+        ApiResponse.ok(res, await overviewService.get(req.staff, period));
     };
 }

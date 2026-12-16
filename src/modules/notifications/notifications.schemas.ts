@@ -1,16 +1,27 @@
 import { z } from "zod";
-import { cursor_pagination_schema } from "@shared/http/pagination.js";
+import { cursor_pagination_schema, paginationMetaSchema } from "@shared/http/pagination.js";
 
 /**
- * Staff notification feed contract (M4-T04).
+ * Staff notification contract (M4-T04, X-NOT-01, N-NOT-02).
  *
- * The recipient is always the signed-in staff member: there is no recipient
- * parameter, so one staff member can never read another's feed. The store
- * arrives with M2-T07 (X-NOT-01 is open); until then the feed is empty and
- * says so, instead of inventing delivery, retention or read-state policy.
+ * The recipient is always the signed-in staff member: there is no recipient parameter, so one
+ * staff member can never read or change another's bell. Channel is in-app only; read state is
+ * per user (`read`, `read-all`).
  */
 
 export const notificationFeedQuerySchema = cursor_pagination_schema;
+
+export const notification_icons = [
+    "clock",
+    "queue",
+    "flag",
+    "swap",
+    "mega",
+    "shield",
+    "card",
+    "log",
+] as const;
+export const notification_tones = ["red", "blue", "amber", "green", "violet"] as const;
 
 export const notificationItemSchema = z.object({
     id: z.string(),
@@ -18,8 +29,8 @@ export const notificationItemSchema = z.object({
     subtitle: z.string(),
     at: z.iso.datetime(),
     read: z.boolean(),
-    icon: z.enum(["clock", "queue", "flag", "swap", "mega", "shield", "card", "log"]),
-    tone: z.enum(["red", "blue", "amber", "green", "violet"]),
+    icon: z.enum(notification_icons),
+    tone: z.enum(notification_tones),
     href: z.string(),
 });
 
@@ -29,13 +40,31 @@ export const notificationFeedSchema = z.object({
         name: z.string().nullable(),
         role: z.string(),
     }),
-    /** True only once the M2-T07 store exists and is being read. */
+    /**
+     * Kept for contract stability (additive-only rules, N-DATA-01d). The store has existed since
+     * M2-T07, so this is always `true` and `milestone`/`reason` are always `null`.
+     */
     available: z.boolean(),
     milestone: z.string().nullable(),
     reason: z.string().nullable(),
     items: z.array(notificationItemSchema),
-    unreadCount: z.number(),
+    /** A true count over the caller's unread rows, never derived from the page. */
+    unreadCount: z.number().int().min(0),
+    meta: paginationMetaSchema,
+});
+
+export const notificationReadReceiptSchema = z.object({
+    id: z.string(),
+    read: z.literal(true),
+    unreadCount: z.number().int().min(0),
+});
+
+export const notificationReadAllReceiptSchema = z.object({
+    /** Rows this call moved from unread to read; 0 on a repeat. */
+    updated: z.number().int().min(0),
+    unreadCount: z.literal(0),
 });
 
 export type NotificationFeedResponse = z.infer<typeof notificationFeedSchema>;
 export type NotificationItemResponse = z.infer<typeof notificationItemSchema>;
+export type NotificationFeedQuery = z.infer<typeof notificationFeedQuerySchema>;

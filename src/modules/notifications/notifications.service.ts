@@ -1,77 +1,85 @@
-import mongoose, { Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import type { AuthenticatedStaff } from "@modules/staff-auth/types/staff-auth.types.js";
-import type { NotificationFeedResponse } from "@modules/notifications/notifications.schemas.js";
-import { StaffNotificationModel } from "@modules/notifications/models/staff-notification.model.js";
-
-const store_unavailable_reason =
-    "The notification store does not exist yet (X-NOT-01 is open). No notification is generated, delivered or marked read here.";
+import { BadRequestError, NotFoundError } from "@shared/errors/app.error.js";
+import { cursorMeta, decodeCursor, encodeCursor } from "@shared/http/pagination.js";
+import type {
+    NotificationFeedQuery,
+    NotificationFeedResponse,
+} from "@modules/notifications/notifications.schemas.js";
+import {
+    StaffNotificationModel,
+    type StaffNotificationDoc,
+} from "@modules/notifications/models/staff-notification.model.js";
 
 export interface StaffNotificationCreateInput {
     readonly recipientId: string;
     readonly title: string;
     readonly subtitle?: string;
-    readonly icon: "clock" | "queue" | "flag" | "swap" | "mega" | "shield" | "card" | "log";
-    readonly tone: "red" | "blue" | "amber" | "green" | "violet";
+    readonly icon: StaffNotificationDoc["icon"];
+    readonly tone: StaffNotificationDoc["tone"];
     readonly href: string;
-    /** Outbox eventId/dedupeKey; a duplicate insert is a no-op (returns the existing row). */
+    /**
+     * Stable key of the business event that produced this row. A duplicate is refused by the unique
+     * index, so it must only be set where the key is genuinely deterministic.
+     */
     readonly sourceEventId?: string;
 }
 
+const toObjectId = (value: string, what: string): Types.ObjectId => {
+    if (!Types.ObjectId.isValid(value)) throw new NotFoundError(`${what} not found`);
+    return new Types.ObjectId(value);
+};
+
 /**
- * Staff notification feed (M4-T04) + outbox-side creation (M2-T07).
+ * Staff in-app notifications (M4-T04, X-NOT-01, N-NOT-02).
  *
- * The query is scoped to the caller (`recipientId` = session staff id), so
- * cross-staff leakage is impossible by construction. `unreadCount` is a
- * true count query, never derived from the limited page. Creation is
- * idempotent per `sourceEventId` so at-least-once outbox redelivery cannot
- * duplicate a notification. Read-state mutation endpoints remain
- * unimplemented: no approved decision covers mark-read yet (see
- * notifications docs) — this service deliberately exposes none.
+ * Reads and read-state writes are scoped to the caller (`recipientId` = session staff id), so
+ * cross-staff access is impossible by construction. `unreadCount` is a real count query. Marking a
+ * row read is idempotent (the first write wins, later calls change nothing) and a row that is not
+ * the caller's looks exactly like a row that does not exist.
+ *
+ * Creation is a separate, in-transaction concern: producers call `createMany` with the session of
+ * the business write, so the notification exists if and only if the change committed.
  */
 export class NotificationsService {
     public async getFeed(
         staff: AuthenticatedStaff,
-        limit: number,
+        query: NotificationFeedQuery,
     ): Promise<NotificationFeedResponse> {
-        const viewer = {
-            id: staff.id,
-            name: staff.name ?? null,
-            role: staff.role,
-        };
+        const recipientId = new Types.ObjectId(staff.id);
+        const after = query.cursor
+            ? decodeCursor(query.cursor, ["createdAt", "id"] as const)
+            : undefined;
 
-        const collections = await mongoose.connection.db
-            ?.listCollections({ name: "staff_notifications" }, { nameOnly: true })
-            .toArray();
-        const storeExists = (collections?.length ?? 0) > 0;
-
-        if (!storeExists) {
-            return {
-                viewer,
-                available: false,
-                milestone: "M2-T07",
-                reason: store_unavailable_reason,
-                items: [],
-                unreadCount: 0,
-            };
+        const filter: Record<string, unknown> = { recipientId };
+        if (after) {
+            const createdAt = new Date(after.createdAt);
+            // A cursor is machine-made; a bad date or id is the same client bug as a bad shape.
+            if (Number.isNaN(createdAt.getTime()) || !Types.ObjectId.isValid(String(after.id))) {
+                throw new BadRequestError("Invalid cursor");
+            }
+            const id = new Types.ObjectId(String(after.id));
+            filter.$or = [{ createdAt: { $lt: createdAt } }, { createdAt, _id: { $lt: id } }];
         }
 
-        const [docs, unreadCount] = await Promise.all([
-            StaffNotificationModel.find({ recipientId: staff.id })
+        const [rows, unreadCount] = await Promise.all([
+            // One extra row: its presence is `hasNext`, so no second count is needed for paging.
+            StaffNotificationModel.find(filter)
                 .sort({ createdAt: -1, _id: -1 })
-                .limit(limit)
+                .limit(query.limit + 1)
                 .exec(),
-            StaffNotificationModel.countDocuments({
-                recipientId: staff.id,
-                readAt: { $exists: false },
-            }).exec(),
+            this.unreadCount(recipientId),
         ]);
 
+        const page = rows.slice(0, query.limit);
+        const last = page.at(-1);
+
         return {
-            viewer,
+            viewer: { id: staff.id, name: staff.name ?? null, role: staff.role },
             available: true,
             milestone: null,
             reason: null,
-            items: docs.map((doc) => ({
+            items: page.map((doc) => ({
                 id: doc._id.toString(),
                 title: doc.title,
                 subtitle: doc.subtitle,
@@ -82,14 +90,80 @@ export class NotificationsService {
                 href: doc.href,
             })),
             unreadCount,
+            meta: cursorMeta(query, {
+                items: page,
+                hasNext: rows.length > query.limit,
+                cursor: last
+                    ? encodeCursor({
+                          createdAt: last.createdAt.toISOString(),
+                          id: last._id.toString(),
+                      })
+                    : null,
+            }),
         };
     }
 
+    /** Marks one of the caller's own notifications read. Repeating it is harmless. */
+    public async markRead(
+        staff: AuthenticatedStaff,
+        notificationId: string,
+    ): Promise<{ id: string; read: true; unreadCount: number }> {
+        const recipientId = new Types.ObjectId(staff.id);
+        const _id = toObjectId(notificationId, "Notification");
+
+        const row = await StaffNotificationModel.findOne({ _id, recipientId })
+            .select({ _id: 1, readAt: 1 })
+            .exec();
+        if (!row) throw new NotFoundError("Notification not found");
+
+        if (row.readAt === undefined) {
+            // Guarded on `readAt` so two tabs racing keep the earliest timestamp.
+            await StaffNotificationModel.updateOne(
+                { _id, recipientId, readAt: { $exists: false } },
+                { $set: { readAt: new Date() } },
+            ).exec();
+        }
+
+        return { id: _id.toString(), read: true, unreadCount: await this.unreadCount(recipientId) };
+    }
+
+    /** Marks everything the caller has unread as read; returns how many rows moved. */
+    public async markAllRead(
+        staff: AuthenticatedStaff,
+    ): Promise<{ updated: number; unreadCount: 0 }> {
+        const result = await StaffNotificationModel.updateMany(
+            { recipientId: new Types.ObjectId(staff.id), readAt: { $exists: false } },
+            { $set: { readAt: new Date() } },
+        ).exec();
+        return { updated: result.modifiedCount, unreadCount: 0 };
+    }
+
     /**
-     * Creates one recipient-scoped notification. Safe to call on outbox
-     * redelivery: when `sourceEventId` is set, a duplicate-key outcome
-     * returns the already-created row instead of a second record.
-     * Never accepts credentials/secrets — callers pass display fields only.
+     * Creates notifications inside the caller's transaction. Display fields only — never a
+     * credential, secret or free text written by a customer (N-NOT-02).
+     */
+    public async createMany(
+        inputs: readonly StaffNotificationCreateInput[],
+        session: ClientSession,
+    ): Promise<void> {
+        if (inputs.length === 0) return;
+        await StaffNotificationModel.create(
+            inputs.map((input) => ({
+                recipientId: new Types.ObjectId(input.recipientId),
+                title: input.title,
+                subtitle: input.subtitle ?? "",
+                icon: input.icon,
+                tone: input.tone,
+                href: input.href,
+                ...(input.sourceEventId ? { sourceEventId: input.sourceEventId } : {}),
+            })),
+            { session, ordered: true },
+        );
+    }
+
+    /**
+     * Outside-a-transaction creation for the outbox worker (M2-T07): at-least-once redelivery of the
+     * same `sourceEventId` returns the existing row instead of a second record.
      */
     public async createNotification(input: StaffNotificationCreateInput) {
         try {
@@ -119,6 +193,13 @@ export class NotificationsService {
             }
             throw err;
         }
+    }
+
+    private unreadCount(recipientId: Types.ObjectId): Promise<number> {
+        return StaffNotificationModel.countDocuments({
+            recipientId,
+            readAt: { $exists: false },
+        }).exec();
     }
 }
 

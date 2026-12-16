@@ -1,4 +1,8 @@
 import type { ClientSession } from "mongoose";
+import {
+    staffNotificationProducer,
+    type StaffNotificationProducer,
+} from "@modules/notifications/staff-notification.producer.js";
 import { withTransaction } from "@shared/database/transaction.js";
 import {
     staffTwoFactorChallengeRepository,
@@ -56,6 +60,7 @@ export class StaffManagementService {
         private readonly sessionService: StaffSessionService = staffSessionService,
         private readonly audit: AuditService = auditService,
         private readonly challenges: StaffTwoFactorChallengeRepository = staffTwoFactorChallengeRepository,
+        private readonly notices: StaffNotificationProducer = staffNotificationProducer,
     ) {}
 
     public async list(): Promise<StaffMemberView[]> {
@@ -108,6 +113,10 @@ export class StaffManagementService {
                 },
                 { session },
             );
+            await this.notices.roleChanged(
+                { staffId: target._id.toString(), toRole: role },
+                session,
+            );
             return updated ?? target;
         });
     }
@@ -151,6 +160,7 @@ export class StaffManagementService {
                 },
                 { session },
             );
+            await this.notices.accountSuspended({ staffId: target._id.toString() }, session);
             return updated ?? target;
         });
     }
@@ -184,6 +194,7 @@ export class StaffManagementService {
                 },
                 { session },
             );
+            await this.notices.accountReactivated({ staffId: target._id.toString() }, session);
             return updated ?? target;
         });
     }

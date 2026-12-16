@@ -41,8 +41,11 @@ const isDuplicateKeyOn = (error: unknown, field: string): boolean => {
 };
 
 /** Search condition over the approved fields. The brief and the note are never searched. */
-export const reviewSearchCondition = (query: string): Record<string, unknown> => {
-    const pattern = new RegExp(escapeForRegex(query), "i");
+export const reviewSearchCondition = (query: string): Record<string, unknown> =>
+    reviewPatternCondition(new RegExp(escapeForRegex(query), "i"));
+
+/** The same condition for a pattern that was already escaped (global search builds its own). */
+export const reviewPatternCondition = (pattern: RegExp): Record<string, unknown> => {
     return {
         $or: [
             { reference: pattern },

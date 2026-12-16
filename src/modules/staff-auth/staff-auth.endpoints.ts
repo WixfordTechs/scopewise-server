@@ -18,9 +18,12 @@ import {
 } from "@modules/user-auth/user-moderation.schemas.js";
 import { overviewQuerySchema, overviewResponseSchema } from "@modules/overview/overview.schemas.js";
 import { settingsResponseSchema } from "@modules/settings/settings.schemas.js";
+import { calendarSnapshotSchema, saveCalendarSchema } from "@modules/calendar/calendar.schemas.js";
 import {
     notificationFeedQuerySchema,
     notificationFeedSchema,
+    notificationReadAllReceiptSchema,
+    notificationReadReceiptSchema,
 } from "@modules/notifications/notifications.schemas.js";
 import {
     approveReviewSchema,
@@ -672,6 +675,36 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
     },
     {
         method: "get",
+        path: "/settings/calendar",
+        tag: "Platform settings",
+        summary: "Business calendar used by the SLA clock (working days, hours, holidays)",
+        access: need("settings"),
+        success: {
+            status: 200,
+            description:
+                "The stored calendar, or the approved default (version 0, isDefault true) when nothing was saved",
+            data: calendarSnapshotSchema,
+        },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "patch",
+        path: "/settings/calendar",
+        tag: "Platform settings",
+        summary: "Save the business calendar (versioned compare-and-set, idempotent command)",
+        access: need("settings"),
+        idempotency: {
+            kind: "required",
+            domainGuard:
+                "Compare-and-set on the calendar's version (0 = first save, unique key): a replay finds the version it wrote or a conflict, never a silent overwrite.",
+        },
+        audit: { kind: "events", events: ["settings.calendar_updated"] },
+        body: saveCalendarSchema,
+        success: { status: 200, description: "The saved calendar", data: calendarSnapshotSchema },
+        errors: [400, 401, 403, 409, 412, 503],
+    },
+    {
+        method: "get",
         path: "/notifications",
         tag: "Notifications",
         summary: "Caller's own staff notification feed",
@@ -680,10 +713,50 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         success: {
             status: 200,
             description:
-                "Notifications addressed to the signed-in staff member only; empty and unavailable until the M2-T07 store exists",
+                "Notifications addressed to the signed-in staff member only, newest first, with an opaque cursor and a true unread count",
             data: notificationFeedSchema,
         },
         errors: [400, 401, 503],
+    },
+    {
+        method: "post",
+        path: "/notifications/read-all",
+        tag: "Notifications",
+        summary: "Mark all of the caller's own notifications read",
+        access: session,
+        idempotency: repeatable(
+            "Idempotent state set: only unread rows of the caller change, so a repeat updates nothing and returns updated 0.",
+        ),
+        audit: {
+            kind: "none",
+            reason: "Per-user read state of the caller's own bell (X-NOT-01): not a privileged change and no other person's data is touched.",
+        },
+        success: {
+            status: 200,
+            description: "How many rows moved from unread to read",
+            data: notificationReadAllReceiptSchema,
+        },
+        errors: [401, 503],
+    },
+    {
+        method: "patch",
+        path: "/notifications/{notificationId}/read",
+        tag: "Notifications",
+        summary: "Mark one of the caller's own notifications read",
+        access: session,
+        idempotency: repeatable(
+            "Idempotent state set: the first write wins and a repeat changes nothing.",
+        ),
+        audit: {
+            kind: "none",
+            reason: "Per-user read state of the caller's own bell (X-NOT-01): not a privileged change and no other person's data is touched.",
+        },
+        success: {
+            status: 200,
+            description: "The notification is read; the caller's unread count after the change",
+            data: notificationReadReceiptSchema,
+        },
+        errors: [400, 401, 404, 503],
     },
     {
         method: "get",

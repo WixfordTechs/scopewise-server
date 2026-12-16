@@ -74,6 +74,8 @@ export const audit_event_metadata = {
     "scope.derived": ["briefId", "version", "items", "openQuestions"],
     // M9-T10: a Scope Pack version was locked — which version, what it holds and which one it supersedes.
     "scope_pack.locked": ["briefId", "number", "items", "features", "openQuestions", "supersedes"],
+    // M4-T10 / N-CAL-01: the business calendar decides when an SLA clock runs, so every save is audited.
+    "settings.calendar_updated": ["changedFields", "fromVersion", "version"],
     "user.signed_up": ["role", "method"],
     "user.email_verified": ["sessionId"],
     "user.login_succeeded": ["sessionId", "remember", "method"],
@@ -110,5 +112,12 @@ export const categoryOf = (event: AuditEvent): AuditCategory =>
 export const eventsInCategory = (category: AuditCategory): AuditEvent[] =>
     audit_events.filter((event) => categoryOf(event) === category);
 
-export const audit_target_types = ["staff", "user", "review", "library", "rate_card"] as const;
+export const audit_target_types = [
+    "staff",
+    "user",
+    "review",
+    "library",
+    "rate_card",
+    "settings",
+] as const;
 export type AuditTargetType = (typeof audit_target_types)[number];

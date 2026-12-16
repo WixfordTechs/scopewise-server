@@ -20,8 +20,9 @@ const pending = (milestone: string, decision: string, reason: string): SettingsS
  * - Templates wait on NOT-08/X-NOT-01 (notification templates/channels).
  * - FX waits on N-FIN-03 (display/settlement currency and FX source); the
  *   money representation itself is approved (X-FIN-04) but no rate policy is.
- * - Tenants/calendars wait on M4-T10 and have no tenant model; staff access
- *   stays staff-wide under SA-19.
+ * - Tenants have no model; staff access stays staff-wide under SA-19. The one
+ *   platform business calendar (M4-T10, N-CAL-01) is real and is served by
+ *   `GET/PATCH /staff/settings/calendar`, not by this pending map.
  * - Service levels wait on the SLA policy (RQ-13/N-AI-01), which is open.
  */
 export class SettingsService {
@@ -47,7 +48,7 @@ export class SettingsService {
                 templates: pending(
                     "M2-T07",
                     "NOT-08, X-NOT-01",
-                    "Notification templates and channels are not approved; the notification store does not exist yet.",
+                    "Notification templates are not approved. The in-app bell is live (X-NOT-01) but its text is built by code, not edited here.",
                 ),
                 fx: pending(
                     "M14",
@@ -55,9 +56,9 @@ export class SettingsService {
                     "Currency display and FX source are not approved; no exchange rate is stored or editable.",
                 ),
                 tenants: pending(
-                    "M4-T10",
-                    "M4-T10",
-                    "Tenant calendars and weekends have no approved model; staff access remains staff-wide (SA-19).",
+                    "M4-T06",
+                    "SA-19",
+                    "Per-tenant calendars have no approved model and staff access remains staff-wide. The platform business calendar itself is live at /settings/calendar (N-CAL-01).",
                 ),
                 service: pending(
                     "M9",
