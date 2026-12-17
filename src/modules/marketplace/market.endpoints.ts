@@ -9,6 +9,8 @@ import {
 import { walletQuerySchema, withdrawSchema } from "@modules/money/services/wallet.service.js";
 import {
     addTaskSchema,
+    backlogFileSchema,
+    exportQuerySchema,
     taskListSchema,
     updateTaskSchema,
 } from "@modules/delivery/delivery.schemas.js";
@@ -332,6 +334,15 @@ export const market_endpoints: readonly MarketEndpoint[] = [
             "The project's backlog, its kickoff checklist and the schedule, for its client or hired agency",
         success: { status: 200, description: "Tasks and schedule", data: taskListSchema },
         errors: [401, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/market/projects/{id}/tasks/export",
+        summary:
+            "The project's backlog as CSV in a tool's column layout, or as JSON, for its client or hired agency",
+        query: exportQuerySchema,
+        success: { status: 200, description: "The file", data: backlogFileSchema },
+        errors: [400, 401, 404, 503],
     },
     {
         method: "post",

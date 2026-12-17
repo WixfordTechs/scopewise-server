@@ -5,6 +5,11 @@ import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { TaskModel, type TaskDoc } from "@modules/delivery/models/task.model.js";
 import {
+    backlogExport,
+    type ExportFormat,
+    type ExportShape,
+} from "@modules/delivery/services/backlog-export.js";
+import {
     kickoff_checklist,
     project_tasks_max,
     type TaskStatus,
@@ -210,6 +215,24 @@ export class TaskService {
             },
             { session },
         );
+    }
+
+    /** The backlog as a file either party can take away (R4-08): CSV in a tool's column layout, or JSON. */
+    public async export(
+        userId: string,
+        projectId: string,
+        format: ExportFormat,
+        shape: ExportShape,
+    ) {
+        const project = await this.projectFor(userId, projectId);
+        const [tasks, milestones] = await Promise.all([
+            TaskModel.find({ projectId: project._id })
+                .sort({ kind: -1, createdAt: 1 })
+                .lean()
+                .exec(),
+            MilestoneModel.find({ projectId: project._id }).sort({ number: 1 }).lean().exec(),
+        ]);
+        return backlogExport({ project: project.title, tasks, milestones, format, shape });
     }
 
     private async load(id: string, session: ClientSession): Promise<TaskDoc> {

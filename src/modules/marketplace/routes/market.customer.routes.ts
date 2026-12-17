@@ -16,7 +16,11 @@ import {
     market_dispute_schema,
     market_review_schema,
 } from "@modules/marketplace/market.endpoints.js";
-import { addTaskSchema, updateTaskSchema } from "@modules/delivery/delivery.schemas.js";
+import {
+    addTaskSchema,
+    exportQuerySchema,
+    updateTaskSchema,
+} from "@modules/delivery/delivery.schemas.js";
 import { taskService } from "@modules/delivery/services/task.service.js";
 import {
     browseQuerySchema,
@@ -465,6 +469,17 @@ export const registerMarketRoutes = (router: Router): void => {
         asyncHandler(async (req, res) =>
             ApiResponse.ok(res, await taskService.list(me(req), id(req))),
         ),
+    );
+    router.get(
+        "/market/projects/:id/tasks/export",
+        ...base,
+        asyncHandler(async (req, res) => {
+            const query = exportQuerySchema.parse(req.query);
+            ApiResponse.ok(
+                res,
+                await taskService.export(me(req), id(req), query.format, query.shape),
+            );
+        }),
     );
     router.post(
         "/market/projects/:id/tasks",

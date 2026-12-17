@@ -234,6 +234,40 @@ describe("the kickoff checklist and the backlog", () => {
         );
     });
 
+    it("exports the backlog as a file for either party, and for nobody else", async () => {
+        const { client, agency, projectId } = await hired();
+        await post(agency.token, `/market/projects/${projectId}/tasks`, {
+            title: "Write the booking API",
+            assignee: "agency",
+            dueWeek: 3,
+        });
+        const csv = await get(
+            client.token,
+            `/market/projects/${projectId}/tasks/export?shape=jira`,
+        );
+        expect(csv.status).toBe(200);
+        expect(csv.body.data.filename).toMatch(/jira\.csv$/);
+        expect(csv.body.data.content.split("\r\n")[0]).toBe(
+            "Summary,Issue Type,Status,Assignee,Due week",
+        );
+        // The kickoff checklist the lock wrote is in the file as well.
+        expect(csv.body.data.content).toContain("Kickoff call");
+        expect(csv.body.data.content).toContain("Write the booking API");
+
+        const json = await get(
+            agency.token,
+            `/market/projects/${projectId}/tasks/export?format=json`,
+        );
+        expect(json.status).toBe(200);
+        expect(json.body.data.contentType).toBe("application/json");
+        expect(JSON.parse(json.body.data.content).tasks).toHaveLength(6);
+
+        const stranger = await person("agency", "Watcher Studio");
+        expect(
+            (await get(stranger.token, `/market/projects/${projectId}/tasks/export`)).status,
+        ).toBe(404);
+    });
+
     it("reads the schedule as the milestones and the dated tasks, earliest week first", async () => {
         const { client, agency, projectId } = await hired();
         await post(agency.token, `/market/projects/${projectId}/tasks`, {

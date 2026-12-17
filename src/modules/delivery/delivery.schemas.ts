@@ -9,6 +9,7 @@ import {
     task_kinds,
     task_statuses,
 } from "@modules/delivery/delivery.constants.js";
+import { export_formats, export_shapes } from "@modules/delivery/services/backlog-export.js";
 
 const iso = z.iso.datetime();
 
@@ -59,6 +60,22 @@ export const updateTaskSchema = z
     })
     .strict()
     .refine((value) => Object.keys(value).length > 0, { message: "Nothing to change." });
+
+export const exportQuerySchema = z
+    .object({
+        format: z.enum(export_formats).default("csv"),
+        shape: z.enum(export_shapes).default("plain"),
+    })
+    .strict();
+
+export const backlogFileSchema = z
+    .object({
+        filename: z.string(),
+        contentType: z.string(),
+        /** The file itself, so the web can save it without a second request. */
+        content: z.string(),
+    })
+    .strict();
 
 export const taskListSchema = z
     .object({
