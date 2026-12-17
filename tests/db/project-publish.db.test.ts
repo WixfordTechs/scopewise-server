@@ -1,5 +1,5 @@
 import type { Express } from "express";
-import type { Types } from "mongoose";
+import { Types } from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withTransaction } from "@shared/database/transaction.js";
@@ -17,6 +17,8 @@ import { VerificationApplicationModel } from "@modules/verification/models/verif
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { BidModel } from "@modules/marketplace/models/bid.model.js";
 import { BriefModel } from "@modules/brief/models/brief.model.js";
+import { EstimateSnapshotModel } from "@modules/estimate/models/estimate-snapshot.model.js";
+import { ReviewModel } from "@modules/review/models/review.model.js";
 import { ScopePackModel } from "@modules/scope/models/scope-pack.model.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { FundModel } from "@modules/money/models/fund.model.js";
@@ -238,6 +240,32 @@ describe("publishing a project made from a brief", () => {
     it("still publishes a project typed by hand without a brief", async () => {
         const client = await person("client", "Client Co");
         const id = await draftFrom(client, { scope: ["Login"] });
+        expect((await post(client.token, `/market/projects/${id}/publish`)).status).toBe(200);
+    });
+
+    it("waits for an analyst when the estimate needed one, then publishes once approved", async () => {
+        const client = await person("client", "Client Co");
+        const brief = await briefOf(client);
+        await lockPack(brief._id);
+        const snapshotId = new Types.ObjectId();
+        await EstimateSnapshotModel.collection.insertOne({
+            _id: snapshotId,
+            briefId: brief._id,
+            number: 1,
+            status: "current",
+            confidence: { score: 60, level: "med", gate: "analyst", reason: "test" },
+        });
+        const id = await draftFrom(client, { briefId: brief.id, scope: ["Booking"] });
+        const held = await post(client.token, `/market/projects/${id}/publish`);
+        expect(held.status).toBe(412);
+        expect(JSON.stringify(held.body)).toContain("analyst");
+
+        await ReviewModel.collection.insertOne({
+            reference: "R-1234",
+            status: "approved",
+            snapshotRef: snapshotId,
+            briefRef: brief._id,
+        });
         expect((await post(client.token, `/market/projects/${id}/publish`)).status).toBe(200);
     });
 });

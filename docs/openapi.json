@@ -5089,6 +5089,7 @@
                               "staff.suspended",
                               "staff.reactivated",
                               "review.created",
+                              "review.requested",
                               "review.scope.updated",
                               "review.assigned",
                               "review.approved",
