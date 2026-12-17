@@ -59959,6 +59959,9 @@
                               "listed": {
                                 "type": "boolean"
                               },
+                              "connected": {
+                                "type": "boolean"
+                              },
                               "labels": {
                                 "type": "array",
                                 "items": {
@@ -60035,6 +60038,7 @@
                               "fit",
                               "factors",
                               "listed",
+                              "connected",
                               "labels",
                               "tier",
                               "teamSize",

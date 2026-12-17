@@ -195,6 +195,8 @@ const compareBid = bidView.extend({
             .strict(),
     ),
     listed: z.boolean(),
+    /** True once the client approved a connection (or hired): contact details may be shared. */
+    connected: z.boolean(),
     labels: z.array(z.enum(["BEST MATCH", "SPONSORED", "AFFILIATED"])),
     tier: z.enum(["listed", "verified", "proven"]).nullable(),
     teamSize: z.number().int().nullable(),

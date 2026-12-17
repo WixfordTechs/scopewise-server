@@ -167,6 +167,14 @@ describe("connection approval", () => {
         expect(blocked.status).toBe(400);
 
         expect((await post(client.token, `/market/bids/${one.bidId}/connect`)).status).toBe(200);
+        const compared = await get(client.token, `/market/projects/${projectId}/compare`);
+        const flags = Object.fromEntries(
+            compared.body.data.bids.map((b: { agency: string; connected: boolean }) => [
+                b.agency,
+                b.connected,
+            ]),
+        );
+        expect(flags).toEqual({ "Studio One": true, "Studio Two": false });
 
         const allowed = await post(one.agency.token, `/market/projects/${projectId}/messages`, {
             text: phone,

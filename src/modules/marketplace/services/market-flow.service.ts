@@ -820,14 +820,20 @@ export class MarketFlowService {
         const cut = rows.length > compare_limit;
         const page = rows.slice(0, compare_limit);
         const now = new Date();
-        const [config, facts, views] = await Promise.all([
+        const [config, facts, views, introduced] = await Promise.all([
             this.ranking.config(session),
             this.ranking.facts(
                 page.map((r) => r.agencyId),
                 session,
             ),
             this.bidViews(page, session),
+            IntroductionModel.find({ projectId: project._id })
+                .select({ agencyId: 1 })
+                .session(session ?? null)
+                .lean()
+                .exec(),
         ]);
+        const connected = new Set(introduced.map((i) => i.agencyId.toString()));
 
         const scored = page.map((row, index) => {
             const known = facts.get(row.agencyId.toString())!;
@@ -880,6 +886,7 @@ export class MarketFlowService {
                 fit: s.result.fit,
                 factors: s.result.factors.map((f) => ({ ...f })),
                 listed: s.listed,
+                connected: connected.has(s.row.agencyId.toString()),
                 labels: this.ranking.labels(s.known, best?.row._id.equals(s.row._id) === true),
                 tier: s.known.tier,
                 teamSize: s.known.teamSize,
