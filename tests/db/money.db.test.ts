@@ -349,13 +349,14 @@ describe("funds and releases (P8 F-03…F-05)", () => {
         const disputed = await funded(10_000_000, 20);
         await MilestoneModel.updateOne({ _id: disputed.milestone._id }, { disputed: true });
 
-        expect(await runMoneyDaily(new Date(Date.now() - 12 * 3_600_000 + 0))).toBeDefined();
+        // The job runs only after 06:00 in Dhaka (UTC+6). Pick a moment that is always past it, whatever the clock
+        // says now, so the test does not depend on the time of day it runs.
         const early = new Date("2026-12-16T22:30:00Z"); // 04:30 in Dhaka
         expect(await runMoneyDaily(early)).toBeNull();
-
-        const result = await runMoneyDaily(new Date());
-        // The first call above already ran today if it was past 06:00 in Dhaka; either way the state is what matters.
-        void result;
+        const dhakaHour = (new Date().getUTCHours() + 6) % 24;
+        const runAt = new Date(Date.now() + (dhakaHour < 6 ? (6.5 - dhakaHour) * 3_600_000 : 0));
+        expect(await runMoneyDaily(runAt)).not.toBeNull();
+        expect(await runMoneyDaily(runAt)).toBeNull();
         expect((await FundModel.findById(old.fundId))?.status).toBe("released");
         expect((await FundModel.findById(old.fundId))?.release?.how).toBe("auto");
         expect((await FundModel.findById(disputed.fundId))?.status).toBe("held");
