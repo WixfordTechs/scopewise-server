@@ -6,6 +6,7 @@ import { loadNames } from "@modules/delivery/services/names.js";
 import { BidModel } from "@modules/marketplace/models/bid.model.js";
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { queueNotice } from "@modules/marketplace/services/marketplace-notice.js";
+import { IntroductionModel } from "@modules/marketplace/models/introduction.model.js";
 import { flagOnRefusal } from "@modules/marketplace/services/contact-guard.js";
 import { assertNoContact } from "@modules/marketplace/services/market-flow.service.js";
 import { MessageModel } from "@modules/messaging/models/message.model.js";
@@ -41,7 +42,7 @@ interface Access {
     readonly clientId: Types.ObjectId;
     readonly agencyId: Types.ObjectId;
     readonly side: "client" | "agency";
-    /** After the hire contact details may be shared; before it they may not (X-MSG-01). */
+    /** After a connection is approved or the agency is hired, contact details may be shared (X-MSG-01, D8). */
     readonly hired: boolean;
     readonly open: boolean;
 }
@@ -84,7 +85,12 @@ export class MessagingService {
             clientId: project.clientId,
             agencyId: agency,
             side: isClient ? "client" : "agency",
-            hired: project.agencyId?.equals(agency) ?? false,
+            hired:
+                (project.agencyId?.equals(agency) ?? false) ||
+                (await IntroductionModel.exists({
+                    projectId: project._id,
+                    agencyId: agency,
+                }).session(sx)) !== null,
             open: project.status === "published" || project.status === "closed",
         };
     }
@@ -154,17 +160,28 @@ export class MessagingService {
             .exec();
         const page = rows.slice(0, query.limit);
         const last = page[page.length - 1];
-        const [projects, names] = await Promise.all([
+        const [projects, introduced, names] = await Promise.all([
             ProjectModel.find({ _id: { $in: page.map((t) => t.projectId) } })
                 .select({ title: 1 })
                 .lean()
                 .exec(),
+            page.length === 0
+                ? Promise.resolve([])
+                : IntroductionModel.find({
+                      $or: page.map((t) => ({ projectId: t.projectId, agencyId: t.agencyId })),
+                  })
+                      .select({ projectId: 1, agencyId: 1 })
+                      .lean()
+                      .exec(),
             loadNames(
                 page.map((t) => t.clientId),
                 page.map((t) => t.agencyId),
             ),
         ]);
         const title = new Map(projects.map((p) => [p._id.toString(), p.title]));
+        const known = new Set(
+            introduced.map((i) => `${i.projectId.toString()}:${i.agencyId.toString()}`),
+        );
         return {
             threads: page.map((t) => {
                 const asClient = t.clientId.equals(me);
@@ -172,8 +189,12 @@ export class MessagingService {
                     projectId: t.projectId.toString(),
                     project: title.get(t.projectId.toString()) ?? "Project",
                     agencyId: t.agencyId.toString(),
-                    // An agency does not learn the client's name before it is hired (N-PROF-01).
-                    counterpart: asClient ? names.agency(t.agencyId) : "The client",
+                    // An agency learns the client's name only once a connection is approved or it is hired (N-PROF-01).
+                    counterpart: asClient
+                        ? names.agency(t.agencyId)
+                        : known.has(`${t.projectId.toString()}:${t.agencyId.toString()}`)
+                          ? names.user(t.clientId)
+                          : "The client",
                     lastText: t.lastText,
                     lastAt: t.lastAt.toISOString(),
                     unread: asClient ? t.unreadClient : t.unreadAgency,

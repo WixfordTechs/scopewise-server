@@ -156,6 +156,16 @@ export const registerMarketRoutes = (router: Router): void => {
         ),
     );
     router.post(
+        "/market/bids/:id/connect",
+        ...client,
+        command(
+            "bid.connect",
+            "One introduction per project and agency (unique); a replay changes nothing.",
+            ({ req, session }) => marketFlowService.connect(me(req), id(req), session),
+            "Connection approved",
+        ),
+    );
+    router.post(
         "/market/bids/:id/hire",
         ...client,
         command(

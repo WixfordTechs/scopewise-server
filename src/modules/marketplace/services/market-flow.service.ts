@@ -12,6 +12,7 @@ import {
     type ProjectNeeds,
     type RankingService,
 } from "@modules/marketplace/services/ranking.service.js";
+import { IntroductionModel } from "@modules/marketplace/models/introduction.model.js";
 import { LegalPageModel } from "@modules/settings/models/legal-page.model.js";
 import { NdaAcceptanceModel } from "@modules/marketplace/models/nda-acceptance.model.js";
 import { publishGate, type PublishGate } from "@modules/marketplace/publish-gate.js";
@@ -803,6 +804,90 @@ export class MarketFlowService {
     }
 
     /** J-05: one transaction sets the winner, rejects the live others, records the agency on the project. */
+    /**
+     * Records the introduction once. A replay, or a hire after a connection, finds the first record and changes
+     * nothing, so the introduction keeps the offer the client saw when they first approved.
+     */
+    private async introduce(
+        bid: {
+            _id: Types.ObjectId;
+            projectId: Types.ObjectId;
+            agencyId: Types.ObjectId;
+            amountMinor: number;
+            weeks: number;
+            version: number;
+        },
+        clientId: string,
+        via: "connection" | "hire",
+        session: ClientSession,
+    ): Promise<boolean> {
+        const result = await IntroductionModel.updateOne(
+            { projectId: bid.projectId, agencyId: bid.agencyId },
+            {
+                $setOnInsert: {
+                    clientId: oid(clientId),
+                    bidId: bid._id,
+                    via,
+                    offer: {
+                        amountMinor: bid.amountMinor,
+                        weeks: bid.weeks,
+                        version: bid.version,
+                    },
+                    fee: "not_charged",
+                    introducedAt: new Date(),
+                },
+            },
+            { upsert: true, session },
+        ).exec();
+        return result.upsertedCount === 1;
+    }
+
+    /**
+     * The client approves a connection with a shortlisted agency (N-PROF-01, D8): contact details may be shared in
+     * that conversation from now on, and the introduction is recorded. Hiring is a separate, later step.
+     */
+    public async connect(clientId: string, bidId: string, session: ClientSession): Promise<void> {
+        const bid = await this.clientBid(clientId, bidId, session);
+        if (bid.status !== "shortlisted") {
+            throw new ConflictError("Shortlist the bid before approving a connection.");
+        }
+        if (isExpired(bid.validUntil, new Date())) {
+            throw new ConflictError("This bid has expired. Ask the agency to revise it first.");
+        }
+        const project = await ProjectModel.findOne({
+            _id: bid.projectId,
+            clientId: oid(clientId),
+            status: "published",
+            agencyId: null,
+        })
+            .session(session)
+            .lean()
+            .exec();
+        if (!project) throw new ConflictError("This project is no longer open.");
+        const first = await this.introduce(bid, clientId, "connection", session);
+        if (!first) return;
+        await this.audit.record(
+            {
+                event: "market.connection_approved",
+                actorId: clientId,
+                targetType: "bid",
+                targetId: bid._id,
+                metadata: { amountMinor: bid.amountMinor, weeks: bid.weeks },
+            },
+            { session },
+        );
+        await queueNotice(
+            {
+                userId: bid.agencyId.toString(),
+                kind: "market.connected",
+                title: "A client approved a connection",
+                subtitle: "You can now share contact details in the conversation.",
+                key: `bid:${bid._id.toString()}:connected`,
+            },
+            session,
+        );
+    }
+
     public async hire(clientId: string, bidId: string, session: ClientSession): Promise<void> {
         const bid = await this.clientBid(clientId, bidId, session);
         if (!["submitted", "shortlisted"].includes(bid.status)) {
@@ -819,6 +904,7 @@ export class MarketFlowService {
         if (claimed.matchedCount === 0)
             throw new ConflictError("This project already has an agency.");
         await BidModel.updateOne({ _id: bid._id }, { $set: { status: "won" } }, { session }).exec();
+        await this.introduce(bid, clientId, "hire", session);
         const others = await BidModel.find({
             projectId: bid.projectId,
             _id: { $ne: bid._id },

@@ -802,7 +802,8 @@ describe("messages between a client and a bidding agency", () => {
         });
         const agencyInbox = await get(agency.token, "/market/inbox?limit=1");
         expect(agencyInbox.body.data.threads).toHaveLength(1);
-        expect(agencyInbox.body.data.threads[0].counterpart).toBe("The client");
+        // Hired now, so the client's name is shown (it stays "The client" until a connection or hire).
+        expect(agencyInbox.body.data.threads[0].counterpart).toBe("Client Co");
         expect(agencyInbox.body.data.next).toBeNull();
         expect((await get(stranger.token, "/market/inbox")).body.data.threads).toEqual([]);
         expect(await MessageModel.countDocuments({ projectId })).toBe(8);

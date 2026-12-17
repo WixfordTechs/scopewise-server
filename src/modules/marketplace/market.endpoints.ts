@@ -163,6 +163,15 @@ export const market_endpoints: readonly MarketEndpoint[] = [
     },
     {
         method: "post",
+        path: "/market/bids/{id}/connect",
+        role: "client",
+        summary:
+            "Approve a connection with a shortlisted agency; contact details may then be shared",
+        success: done,
+        errors: err,
+    },
+    {
+        method: "post",
         path: "/market/bids/{id}/hire",
         role: "client",
         summary: "Hire the agency behind a bid",
