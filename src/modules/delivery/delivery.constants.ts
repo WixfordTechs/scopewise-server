@@ -52,3 +52,21 @@ export const split_max = 95;
 
 export const review_statuses = ["pending", "published", "hidden", "removed"] as const;
 export type ReviewStatus = (typeof review_statuses)[number];
+
+/** R4-04: a project's own backlog. The kickoff checklist is the five tasks written when the agreement locks. */
+export const task_statuses = ["todo", "doing", "done"] as const;
+export type TaskStatus = (typeof task_statuses)[number];
+export const task_kinds = ["task", "kickoff"] as const;
+export type TaskKind = (typeof task_kinds)[number];
+
+/** The five things the two sides settle before work starts (R4-04, draft §6). */
+export const kickoff_checklist = [
+    "Kickoff call",
+    "Access and accounts",
+    "Tooling",
+    "First backlog review",
+    "Communication rhythm",
+] as const;
+
+/** How many tasks one project may hold; a guard against a runaway import, not a product rule. */
+export const project_tasks_max = 500;

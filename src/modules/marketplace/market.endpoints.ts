@@ -8,6 +8,11 @@ import {
 } from "@modules/messaging/services/messaging.service.js";
 import { walletQuerySchema, withdrawSchema } from "@modules/money/services/wallet.service.js";
 import {
+    addTaskSchema,
+    taskListSchema,
+    updateTaskSchema,
+} from "@modules/delivery/delivery.schemas.js";
+import {
     agreementViewSchema,
     bidListSchema,
     inboxViewSchema,
@@ -319,6 +324,40 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         summary: "The project's change requests, for its client or hired agency",
         success: { status: 200, description: "Change requests", data: changeListSchema },
         errors: [401, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/market/projects/{id}/tasks",
+        summary:
+            "The project's backlog, its kickoff checklist and the schedule, for its client or hired agency",
+        success: { status: 200, description: "Tasks and schedule", data: taskListSchema },
+        errors: [401, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/market/projects/{id}/tasks",
+        role: "agency",
+        summary: "Add a backlog task to a project you were hired for",
+        body: addTaskSchema,
+        success: { status: 200, description: "The task's id", data: idResultSchema },
+        errors: err,
+    },
+    {
+        method: "patch",
+        path: "/market/tasks/{id}",
+        summary:
+            "Change a task: the agency keeps the backlog, and a client may tick only a task assigned to it",
+        body: updateTaskSchema,
+        success: done,
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/market/tasks/{id}/remove",
+        role: "agency",
+        summary: "Remove a backlog task (a kickoff line stays with the project)",
+        success: done,
+        errors: [400, 401, 403, 404, 409, 503],
     },
     {
         method: "get",

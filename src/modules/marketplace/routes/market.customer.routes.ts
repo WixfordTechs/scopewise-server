@@ -16,6 +16,8 @@ import {
     market_dispute_schema,
     market_review_schema,
 } from "@modules/marketplace/market.endpoints.js";
+import { addTaskSchema, updateTaskSchema } from "@modules/delivery/delivery.schemas.js";
+import { taskService } from "@modules/delivery/services/task.service.js";
 import {
     browseQuerySchema,
     changesNoteSchema,
@@ -453,6 +455,48 @@ export const registerMarketRoutes = (router: Router): void => {
                 (req.body as { text: string }).text,
                 session,
             ),
+        ),
+    );
+
+    // ---- backlog: the agency keeps it, both sides read it (R4-04) ----
+    router.get(
+        "/market/projects/:id/tasks",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await taskService.list(me(req), id(req))),
+        ),
+    );
+    router.post(
+        "/market/projects/:id/tasks",
+        ...agency,
+        validateBody(addTaskSchema),
+        command(
+            "task.add",
+            "A task is a new record; the key replays the stored answer.",
+            ({ req, session }) =>
+                idOf(taskService.add(me(req), id(req), req.body as never, session)),
+            "Task added",
+        ),
+    );
+    router.patch(
+        "/market/tasks/:id",
+        ...base,
+        validateBody(updateTaskSchema),
+        command(
+            "task.update",
+            "The agency may change anything; a client only ticks its own task, by a guarded update.",
+            ({ req, session }) => taskService.update(me(req), id(req), req.body as never, session),
+            "Task saved",
+        ),
+    );
+    router.post(
+        "/market/tasks/:id/remove",
+        ...agency,
+        command(
+            "task.remove",
+            "A kickoff line never goes; a task is removed once.",
+            ({ req, session }) => taskService.remove(me(req), id(req), session),
+            "Task removed",
         ),
     );
 

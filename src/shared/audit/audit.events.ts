@@ -102,6 +102,8 @@ export const audit_event_metadata = {
     "delivery.agreement_locked": ["version", "checksum", "by"],
     // R4-05 / D6: either party may cancel a hired project; what happened to each milestone is the fact recorded.
     "delivery.project_cancelled": ["by", "milestones", "disputes"],
+    // R4-04: the kickoff checklist is written once per project, when the agreement locks.
+    "delivery.kickoff_written": ["tasks"],
     "dispute.asked": ["who"],
     "dispute.decided": ["kind", "agencyPercent", "reason"],
     "marketplace.review_published": [],

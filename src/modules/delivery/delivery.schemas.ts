@@ -6,6 +6,8 @@ import {
     parties,
     split_max,
     split_min,
+    task_kinds,
+    task_statuses,
 } from "@modules/delivery/delivery.constants.js";
 
 const iso = z.iso.datetime();
@@ -36,6 +38,56 @@ export const decideSchema = z
 export const reviewHideSchema = z
     .object({
         reason: z.string().trim().min(5, "Give a reason of at least 5 characters.").max(500),
+    })
+    .strict();
+
+/** A backlog task (R4-04): the agency's own line of work, with the week it is expected and who does it. */
+export const addTaskSchema = z
+    .object({
+        title: z.string().trim().min(3, "Give the task a title of at least 3 characters.").max(200),
+        assignee: z.enum(parties).nullable().default(null),
+        dueWeek: z.number().int().min(1).max(260).nullable().default(null),
+        milestoneId: z.string().trim().min(1).max(64).nullable().default(null),
+    })
+    .strict();
+export const updateTaskSchema = z
+    .object({
+        title: z.string().trim().min(3).max(200).optional(),
+        assignee: z.enum(parties).nullable().optional(),
+        dueWeek: z.number().int().min(1).max(260).nullable().optional(),
+        status: z.enum(task_statuses).optional(),
+    })
+    .strict()
+    .refine((value) => Object.keys(value).length > 0, { message: "Nothing to change." });
+
+export const taskListSchema = z
+    .object({
+        tasks: z.array(
+            z
+                .object({
+                    id: z.string(),
+                    title: z.string(),
+                    status: z.enum(task_statuses),
+                    assignee: z.enum(parties).nullable(),
+                    dueWeek: z.number().int().nullable(),
+                    kind: z.enum(task_kinds),
+                    milestoneId: z.string().nullable(),
+                    doneAt: iso.nullable(),
+                })
+                .strict(),
+        ),
+        /** Milestones and dated tasks together, earliest week first: the schedule the two sides work to. */
+        schedule: z.array(
+            z
+                .object({
+                    kind: z.enum(["milestone", "task"]),
+                    id: z.string(),
+                    label: z.string(),
+                    state: z.string(),
+                    dueWeek: z.number().int().nullable(),
+                })
+                .strict(),
+        ),
     })
     .strict();
 

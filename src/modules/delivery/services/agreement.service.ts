@@ -14,6 +14,7 @@ import {
 } from "@modules/delivery/services/agreement-document.js";
 import { recordActivity } from "@modules/delivery/services/activity.js";
 import { loadNames } from "@modules/delivery/services/names.js";
+import { taskService } from "@modules/delivery/services/task.service.js";
 import type { AgreementStage, Party } from "@modules/delivery/delivery.constants.js";
 
 const oid = (value: string, what = "That project"): Types.ObjectId => {
@@ -274,6 +275,8 @@ export class AgreementService {
             kind: "agreement_locked",
             text: `Agreement version ${doc.version} was locked.`,
         });
+        // The two sides settle five things before work starts, so the lock writes the kickoff checklist (R4-04).
+        await taskService.writeKickoff(project._id.toString(), session);
         const other = party === "client" ? project.agencyId : project.clientId;
         if (other) {
             await queueNotice(
