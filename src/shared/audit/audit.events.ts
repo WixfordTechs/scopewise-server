@@ -102,6 +102,14 @@ export const audit_event_metadata = {
     "delivery.agreement_locked": ["version", "checksum", "by"],
     // R4-05 / D6: either party may cancel a hired project; what happened to each milestone is the fact recorded.
     "delivery.project_cancelled": ["by", "milestones", "disputes"],
+    // R4-06: an agency's quote to its own client. The link token itself is never recorded, only that it was issued.
+    "quote.created": ["version", "totalMinor"],
+    "quote.revised": ["version", "wasSent"],
+    "quote.sent": ["version", "totalMinor", "expiresAt"],
+    "quote.answered": ["choice", "version"],
+    "quote.accepted": [],
+    "quote.started": [],
+    "quote.link_revoked": [],
     // R4-04: the kickoff checklist is written once per project, when the agreement locks.
     "delivery.kickoff_written": ["tasks"],
     "dispute.asked": ["who"],
@@ -215,6 +223,7 @@ export const audit_target_types = [
     "change_request",
     "dispute",
     "agreement",
+    "quote",
     "client_review",
     "fund",
     "payout",

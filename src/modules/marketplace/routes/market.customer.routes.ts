@@ -23,6 +23,14 @@ import {
 } from "@modules/delivery/delivery.schemas.js";
 import { taskService } from "@modules/delivery/services/task.service.js";
 import {
+    quoteAnswerSchema,
+    quoteInputSchema,
+    quoteUpdateSchema,
+} from "@modules/quotes/quotes.schemas.js";
+import { quoteService } from "@modules/quotes/quotes.service.js";
+import { withTransaction } from "@shared/database/transaction.js";
+import { createRateLimiter } from "@shared/rate-limit/rate-limiter.js";
+import {
     browseQuerySchema,
     changesNoteSchema,
     compareQuerySchema,
@@ -59,6 +67,13 @@ const me = (req: Request): string => {
 const id = (req: Request): string => String(req.params.id ?? "");
 /** D7: the accepting address, as the BFF forwarded it (never a client-supplied body field). */
 const clientIp = (req: Request): string => req.customerClient?.ip ?? req.ip ?? "unknown";
+/** A private link is guessed at by nobody: the guest routes are rate limited by address. */
+const guestLimiter = createRateLimiter({
+    name: "quote-link",
+    windowMs: 60_000,
+    limit: 30,
+    skipSuccessfulRequests: true,
+});
 /** The page query, validated here: Express 5 will not let middleware replace `req.query`. */
 const page = (req: Request): { limit: number; cursor?: string } => pageQuerySchema.parse(req.query);
 
@@ -513,6 +528,110 @@ export const registerMarketRoutes = (router: Router): void => {
             ({ req, session }) => taskService.remove(me(req), id(req), session),
             "Task removed",
         ),
+    );
+
+    // ---- quotes to the agency's own clients (R4-06) ----
+    router.get(
+        "/market/quotes",
+        ...agency,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await quoteService.list(me(req), page(req))),
+        ),
+    );
+    router.post(
+        "/market/quotes",
+        ...agency,
+        validateBody(quoteInputSchema),
+        command(
+            "quote.create",
+            "A draft is a new record; the key replays the stored answer.",
+            ({ req, session }) => idOf(quoteService.create(me(req), req.body as never, session)),
+            "Quote created",
+        ),
+    );
+    router.get(
+        "/market/quotes/:id",
+        ...agency,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await quoteService.view(me(req), id(req))),
+        ),
+    );
+    router.patch(
+        "/market/quotes/:id",
+        ...agency,
+        validateBody(quoteUpdateSchema),
+        command(
+            "quote.update",
+            "A sent quote takes a new version; an agreed one is refused.",
+            ({ req, session }) => quoteService.update(me(req), id(req), req.body as never, session),
+            "Quote saved",
+        ),
+    );
+    router.post(
+        "/market/quotes/:id/send",
+        ...agency,
+        command(
+            "quote.send",
+            "Only a draft is sent, once, and the gate is asked first.",
+            ({ req, session }) => quoteService.send(me(req), id(req), session),
+            "Quote sent",
+        ),
+    );
+    router.post(
+        "/market/quotes/:id/accept",
+        ...agency,
+        command(
+            "quote.accept",
+            "Only an answered quote becomes the agreement.",
+            ({ req, session }) => quoteService.accept(me(req), id(req), session),
+            "Quote accepted",
+        ),
+    );
+    router.post(
+        "/market/quotes/:id/start",
+        ...agency,
+        command(
+            "quote.start",
+            "Only an agreed quote starts.",
+            ({ req, session }) => quoteService.start(me(req), id(req), session),
+            "Quote started",
+        ),
+    );
+    router.post(
+        "/market/quotes/:id/link/revoke",
+        ...agency,
+        command(
+            "quote.link_revoke",
+            "A link is revoked once.",
+            ({ req, session }) => quoteService.revokeLink(me(req), id(req), session),
+            "Link revoked",
+        ),
+    );
+
+    // ---- the private client link: no account, only the token (R4-07) ----
+    router.get(
+        "/market/quotes/link/:token",
+        guestLimiter,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await quoteService.byToken(String(req.params.token ?? ""))),
+        ),
+    );
+    router.post(
+        "/market/quotes/link/:token/answer",
+        guestLimiter,
+        validateBody(quoteAnswerSchema),
+        asyncHandler(async (req, res) => {
+            const body = req.body as { choice: "confirm" | "change"; text: string };
+            await withTransaction((session) =>
+                quoteService.answer(
+                    String(req.params.token ?? ""),
+                    body.choice,
+                    body.text,
+                    session,
+                ),
+            );
+            ApiResponse.ok(res, { answered: true });
+        }),
     );
 
     // ---- agency: money and sponsorship ----

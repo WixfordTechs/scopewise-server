@@ -12,8 +12,11 @@ export interface SubscriptionDecision {
 
 export interface SubscriptionGate {
     canBid(agencyId: string): Promise<SubscriptionDecision>;
+    /** R4-06: sending a quote to the agency's own client asks the same entitlement question as bidding. */
+    canQuote(agencyId: string): Promise<SubscriptionDecision>;
 }
 
 export const subscriptionGate: SubscriptionGate = {
     canBid: () => Promise.resolve({ allowed: true }),
+    canQuote: () => Promise.resolve({ allowed: true }),
 };
