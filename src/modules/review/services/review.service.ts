@@ -1,3 +1,4 @@
+import { nextReviewReference } from "@modules/review/review-reference.js";
 import { Types, type ClientSession } from "mongoose";
 import {
     ForbiddenError,
@@ -679,17 +680,6 @@ export class ReviewService {
 }
 
 type SaveItemInput = SaveReviewInput["items"] extends readonly (infer T)[] | undefined ? T : never;
-
-/**
- * Human-readable review reference (`R-2041`).
- *
- * Server-generated only: the client never supplies it. Uniqueness is enforced by the index and a
- * bounded retry in the repository, so a collision costs a new number, not a failed request.
- */
-const nextReviewReference = (): string => {
-    const digits = Math.floor(Math.random() * 9000) + 1000; // R-1000 … R-9999
-    return `R-${digits}`;
-};
 
 /**
  * True when the fields that feed an estimate differ between two scope snapshots.

@@ -6,6 +6,10 @@ import {
     NotFoundError,
     PreconditionFailedError,
 } from "@shared/errors/app.error.js";
+import {
+    reviewIntakeService,
+    type ReviewIntakeService,
+} from "@modules/review/services/review-intake.service.js";
 import { libraryService, type LibraryService } from "@modules/library/services/library.service.js";
 import {
     rateCardService,
@@ -46,6 +50,8 @@ export class EstimateSnapshotService {
         private readonly library: Pick<LibraryService, "publishedFeatures"> = libraryService,
         private readonly rates: Pick<RateCardService, "publishedCard"> = rateCardService,
         private readonly audit: AuditService = auditService,
+        /** Resolved when used, not at load: the review intake reaches back here through the CRM (an import cycle). */
+        private readonly intake?: Pick<ReviewIntakeService, "route">,
     ) {}
 
     public async current(userId: string, briefId: string) {
@@ -268,6 +274,30 @@ export class EstimateSnapshotService {
                 },
                 { session },
             );
+
+            if (result.confidence.gate !== "range") {
+                await (this.intake ?? reviewIntakeService).route(
+                    {
+                        briefId: brief._id,
+                        snapshotId: row._id,
+                        pack,
+                        hours: new Map(
+                            published.features.map((feature) => [
+                                feature.key,
+                                {
+                                    o: feature.hours.optimistic,
+                                    m: feature.hours.mostLikely,
+                                    p: feature.hours.pessimistic,
+                                },
+                            ]),
+                        ),
+                        gate: result.confidence.gate,
+                        confidence: result.confidence.score,
+                        fullExpectedHours: result.full.expectedHours,
+                    },
+                    session,
+                );
+            }
 
             return this.toView(row, now);
         };

@@ -19,6 +19,7 @@ export const audit_event_metadata = {
     "staff.suspended": ["changedFields", "fromStatus", "toStatus", "revokedSessions"],
     "staff.reactivated": ["changedFields", "fromStatus", "toStatus"],
     "review.created": ["type", "version", "status"],
+    "review.requested": ["type", "confidence", "briefId"],
     "review.scope.updated": ["changedFields", "version", "status"],
     "review.assigned": ["fromOwnerId", "toOwnerId", "version"],
     // N-EST-01: a stale price may still be approved, so the decision has to say so.

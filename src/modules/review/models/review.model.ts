@@ -100,7 +100,11 @@ export interface ReviewDoc {
     closedBy?: Types.ObjectId;
     /** Why it went back to the client (RQ-07: a return requires a note). */
     returnNote?: string;
-    createdBy: Types.ObjectId;
+    /** The staff member who made it; absent when the estimate routed it here by itself (R7-03). */
+    createdBy?: Types.ObjectId;
+    /** Set when the review was routed from a customer's estimate: which brief and which estimate snapshot. */
+    briefRef?: Types.ObjectId;
+    snapshotRef?: Types.ObjectId;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -165,7 +169,9 @@ const reviewSchema = new Schema<ReviewDoc>(
         closedAt: { type: Date },
         closedBy: { type: Schema.Types.ObjectId },
         returnNote: { type: String, trim: true, maxlength: 2000 },
-        createdBy: { type: Schema.Types.ObjectId, required: true },
+        createdBy: { type: Schema.Types.ObjectId },
+        briefRef: { type: Schema.Types.ObjectId },
+        snapshotRef: { type: Schema.Types.ObjectId },
     },
     {
         collection: "reviews",
@@ -176,6 +182,12 @@ const reviewSchema = new Schema<ReviewDoc>(
 
 // The human reference is unique; the API id stays the ObjectId string (N-DATA-01a).
 reviewSchema.index({ reference: 1 }, { unique: true });
+// One routed review per estimate snapshot: routing the same snapshot twice finds the first.
+reviewSchema.index(
+    { snapshotRef: 1 },
+    { unique: true, partialFilterExpression: { snapshotRef: { $exists: true } } },
+);
+reviewSchema.index({ briefRef: 1, createdAt: -1 }, { sparse: true });
 
 // Queue list: `status` filter, `createdAt` order with the `_id` tie-breaker (RQ-14, N-DATA-02).
 reviewSchema.index({ status: 1, createdAt: 1, _id: 1 });
