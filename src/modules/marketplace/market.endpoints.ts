@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
     inboxQuerySchema,
+    threadPrefsSchema,
     messagesQuerySchema,
     readThreadSchema,
     sendMessageSchema,
@@ -401,6 +402,14 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         path: "/market/projects/{id}/messages/read",
         summary: "Mark a conversation read",
         body: readThreadSchema,
+        success: done,
+        errors: [400, 401, 404, 503],
+    },
+    {
+        method: "patch",
+        path: "/market/projects/{id}/threads/prefs",
+        summary: "Star, archive or add a private note to a conversation (only you can see them)",
+        body: threadPrefsSchema,
         success: done,
         errors: [400, 401, 404, 503],
     },

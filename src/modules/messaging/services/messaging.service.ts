@@ -20,6 +20,19 @@ export const inboxQuerySchema = z
     .object({
         limit: z.coerce.number().int().min(1).max(50).default(30),
         cursor: z.string().trim().min(1).max(512).optional(),
+        /** Which conversations: the live ones (default), the starred ones, or the archived ones. */
+        folder: z.enum(["inbox", "starred", "archived"]).default("inbox"),
+        /** Searches the project title and the last message. Text only, never a pattern. */
+        q: z.string().trim().min(1).max(80).optional(),
+    })
+    .strict();
+export const threadPrefsSchema = z
+    .object({
+        agencyId: z.string().optional(),
+        starred: z.boolean().optional(),
+        archived: z.boolean().optional(),
+        /** A private note, kept per side. An empty string clears it. */
+        note: z.string().trim().max(1000).optional(),
     })
     .strict();
 export const readThreadSchema = z.object({ agencyId: z.string().optional() }).strict();
@@ -30,6 +43,8 @@ export const messagesQuerySchema = z
         cursor: z.string().trim().min(1).max(512).optional(),
     })
     .strict();
+
+const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const oid = (value: string): Types.ObjectId => {
     if (!Types.ObjectId.isValid(value))
@@ -137,11 +152,57 @@ export class MessagingService {
     }
 
     /** Every conversation the caller is in, most recent first, a page at a time. */
-    public async inbox(userId: string, query: { limit: number; cursor?: string | undefined }) {
+    public async inbox(
+        userId: string,
+        query: {
+            limit: number;
+            cursor?: string | undefined;
+            folder: "inbox" | "starred" | "archived";
+            q?: string | undefined;
+        },
+    ) {
         const me = oid(userId);
         const conditions: Record<string, unknown>[] = [
             { $or: [{ clientId: me }, { agencyId: me }] },
         ];
+        // Each side keeps its own flags; "mine" is whichever side the caller is on in that thread.
+        const mineClient = { clientId: me };
+        if (query.folder === "starred") {
+            conditions.push({
+                $or: [
+                    { ...mineClient, starredClient: true, archivedClient: false },
+                    { agencyId: me, starredAgency: true, archivedAgency: false },
+                ],
+            });
+        } else if (query.folder === "archived") {
+            conditions.push({
+                $or: [
+                    { ...mineClient, archivedClient: true },
+                    { agencyId: me, archivedAgency: true },
+                ],
+            });
+        } else {
+            conditions.push({
+                $or: [
+                    { ...mineClient, archivedClient: false },
+                    { agencyId: me, archivedAgency: false },
+                ],
+            });
+        }
+        if (query.q) {
+            const text = { $regex: escapeRegex(query.q), $options: "i" };
+            const titled = await ProjectModel.find({
+                $or: [{ clientId: me }, { agencyId: me }],
+                title: text,
+            })
+                .select({ _id: 1 })
+                .limit(200)
+                .lean()
+                .exec();
+            conditions.push({
+                $or: [{ lastText: text }, { projectId: { $in: titled.map((p) => p._id) } }],
+            });
+        }
         if (query.cursor) {
             const cursor = decodeCursor(query.cursor, ["at", "id"] as const);
             conditions.push(
@@ -198,6 +259,9 @@ export class MessagingService {
                     lastText: t.lastText,
                     lastAt: t.lastAt.toISOString(),
                     unread: asClient ? t.unreadClient : t.unreadAgency,
+                    starred: asClient ? t.starredClient : t.starredAgency,
+                    archived: asClient ? t.archivedClient : t.archivedAgency,
+                    note: (asClient ? t.noteClient : t.noteAgency) ?? "",
                 };
             }),
             next:
@@ -285,7 +349,12 @@ export class MessagingService {
             { projectId: a.projectId, agencyId: a.agencyId },
             {
                 $setOnInsert: { clientId: a.clientId },
-                $set: { lastText: input.text.slice(0, 200), lastAt: message!.createdAt },
+                $set: {
+                    lastText: input.text.slice(0, 200),
+                    lastAt: message!.createdAt,
+                    // A new message brings an archived conversation back for the person receiving it.
+                    [a.side === "client" ? "archivedAgency" : "archivedClient"]: false,
+                },
                 $inc: { [otherUnread]: 1 },
             },
             { upsert: true, returnDocument: "before", session },
@@ -319,6 +388,35 @@ export class MessagingService {
             { $set: { [a.side === "client" ? "unreadClient" : "unreadAgency"]: 0 } },
             { session },
         ).exec();
+    }
+
+    /** The caller's own star, archive flag and private note on one conversation. Nothing here is visible to the other side. */
+    public async setPrefs(
+        userId: string,
+        projectId: string,
+        input: {
+            agencyId?: string | undefined;
+            starred?: boolean | undefined;
+            archived?: boolean | undefined;
+            note?: string | undefined;
+        },
+        session: ClientSession,
+    ): Promise<void> {
+        const a = await this.access(userId, projectId, input.agencyId, session);
+        const side = a.side === "client" ? "Client" : "Agency";
+        const set: Record<string, unknown> = {};
+        if (input.starred !== undefined) set[`starred${side}`] = input.starred;
+        if (input.archived !== undefined) set[`archived${side}`] = input.archived;
+        if (input.note !== undefined) set[`note${side}`] = input.note;
+        if (Object.keys(set).length === 0) return;
+        const result = await MessageThreadModel.updateOne(
+            { projectId: a.projectId, agencyId: a.agencyId },
+            { $set: set },
+            { session },
+        ).exec();
+        if (result.matchedCount === 0) {
+            throw new ConflictError("Start the conversation before starring or archiving it.");
+        }
     }
 
     /** Unread messages across every conversation the caller is in, for the bell. */

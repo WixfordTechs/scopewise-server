@@ -378,6 +378,10 @@ export const inboxViewSchema = z
                     lastText: z.string(),
                     lastAt: iso,
                     unread: z.number().int(),
+                    starred: z.boolean(),
+                    archived: z.boolean(),
+                    /** Your own private note on this conversation. */
+                    note: z.string(),
                 })
                 .strict(),
         ),

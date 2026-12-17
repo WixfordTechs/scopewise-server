@@ -10,6 +10,13 @@ export interface MessageThreadDoc {
     lastAt: Date;
     unreadClient: number;
     unreadAgency: number;
+    /** Each side's own organising: a star, an archive flag and a private note nobody else can read. */
+    starredClient: boolean;
+    starredAgency: boolean;
+    archivedClient: boolean;
+    archivedAgency: boolean;
+    noteClient: string;
+    noteAgency: string;
 }
 
 const schema = new Schema<MessageThreadDoc>(
@@ -21,6 +28,12 @@ const schema = new Schema<MessageThreadDoc>(
         lastAt: { type: Date, required: true },
         unreadClient: { type: Number, default: 0, min: 0 },
         unreadAgency: { type: Number, default: 0, min: 0 },
+        starredClient: { type: Boolean, default: false },
+        starredAgency: { type: Boolean, default: false },
+        archivedClient: { type: Boolean, default: false },
+        archivedAgency: { type: Boolean, default: false },
+        noteClient: { type: String, default: "", maxlength: 1000 },
+        noteAgency: { type: String, default: "", maxlength: 1000 },
     },
     { collection: "message_threads", versionKey: false, timestamps: false },
 );

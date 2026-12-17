@@ -31,6 +31,7 @@ import {
 } from "@modules/marketplace/market.schemas.js";
 import {
     inboxQuerySchema,
+    threadPrefsSchema,
     messagesQuerySchema,
     messagingService,
     readThreadSchema,
@@ -469,6 +470,14 @@ export const registerMarketRoutes = (router: Router): void => {
         validateBody(readThreadSchema),
         command("message.read", "Setting a counter to zero is repeatable.", ({ req, session }) =>
             messagingService.markRead(me(req), id(req), req.body as never, session),
+        ),
+    );
+    router.patch(
+        "/market/projects/:id/threads/prefs",
+        ...base,
+        validateBody(threadPrefsSchema),
+        command("message.prefs", "Setting a flag or a note is repeatable.", ({ req, session }) =>
+            messagingService.setPrefs(me(req), id(req), req.body as never, session),
         ),
     );
     router.get(
