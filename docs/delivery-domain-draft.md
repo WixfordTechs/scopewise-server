@@ -32,9 +32,23 @@ One agreement per project, **versioned**. Version 1 is created when the client a
 when a change request is approved (the scope changed). Each version holds the generated text (project, parties, scope,
 milestones, price, the platform's demo terms) and a checksum.
 
-Acceptance is a click by each party: `{ party, userId, version, acceptedAt, ip }`. The agreement is **locked** when both
-parties accepted the same current version. A new version clears nothing already recorded: it needs two new acceptances.
-**Locking is what allows funding** (payment is R6; until then the lock is visible and enforced when funding exists).
+Acceptance is a click by each party: `{ party, userId, version, acceptedAt, ip }`. A version is never edited: its text
+and checksum are fixed when it is written, and acceptances and the lock are the only things added afterwards.
+
+The **six stages** of DEL-01 are derived from what has been recorded on the current version, never stored:
+
+| stage          | what makes it true                                |
+| -------------- | ------------------------------------------------- |
+| `required`     | no version exists yet (hired, plan not accepted)  |
+| `draft`        | the version exists and neither side has opened it |
+| `reviewed`     | both sides have opened this version               |
+| `signed`       | one side accepted this version                    |
+| `acknowledged` | both sides accepted the same version              |
+| `locked`       | a party confirmed the lock after both acceptances |
+
+A new version clears nothing already recorded (the old version keeps its own acceptances and lock) but needs two new
+acceptances, so a project goes back to `draft` at the new version. **Locking is what allows funding** (payment is R6;
+until then the lock is visible and `isLocked` is what a funding step will read).
 
 ## 4. Milestone, deliverable and revisions (R4-03, D6)
 
@@ -66,9 +80,10 @@ agency staff in this phase (DEL-12 stays out).
 ## 7. Activity timeline (R4-09, proposed)
 
 An append-only `project_activity` list: `{ projectId, at, actor (client|agency|system), kind, text, refId }`. Written by
-the same transaction as the change it describes. Kinds: `hired`, `plan_proposed`, `plan_accepted`, `agreement_accepted`,
-`agreement_locked`, `milestone_submitted`, `milestone_approved`, `changes_requested`, `change_raised`, `change_decided`,
-`dispute_opened`, `project_closed`, `project_cancelled`. Text never contains private notes. Visible to both parties.
+the same transaction as the change it describes. Kinds: `hired`, `plan_proposed`, `plan_accepted`, `agreement_created`,
+`agreement_accepted`, `agreement_locked`, `milestone_submitted`, `milestone_approved`, `changes_requested`,
+`change_raised`, `change_decided`, `dispute_opened`, `project_closed`, `project_cancelled`. Text never contains private
+notes. Visible to both parties.
 
 ## 8. Quotes, guest links and export (R4-06 to R4-08, N-QUOTE-01, X-AUTH-04, N-INT-01)
 
