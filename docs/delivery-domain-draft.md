@@ -1,0 +1,87 @@
+# Delivery domain: draft for owner approval (R4-01)
+
+Status: **DRAFT written by the agent, 2026-12-17.** Nothing here is approved until the owner records it in
+`PRODUCT_DECISIONS.md`. Where an owner answer already exists it is cited (D5, D6, D7 from the 2026-12-17 answers). Everything
+else is marked **proposed**.
+
+## 1. What already exists (do not redo)
+
+- Hire: `bid.won`, `project.agencyId`, one `IntroductionRecord`.
+- Plan: the hired agency proposes 1–10 milestones summing to the won bid; the client accepts once (`planStatus`).
+- Milestone states: `planned → in_progress → submitted → approved | changes_requested` (+ `disputed` freeze, `result`).
+- Change requests (raise, approve or reject), disputes (open, staff question, decision), reviews, auto-release after 14
+  days with reminders on day 7 and 13 (D5), start of the next milestone, project `closed` with `closedReason`.
+
+## 2. Project state diagram (proposed)
+
+```
+draft ──publish──▶ published ──hire──▶ published (agencyId set)
+  │                   │                    │
+  │                   └─cancel (no agency)─┴─▶ closed (cancelled)
+  │                                         │
+  │                    all milestones approved ──▶ closed (completed)
+  │                    cancel with an agency (D6) ──▶ closed (cancelled)
+published ──moderation──▶ held ──release──▶ published     held/published ──▶ removed (final)
+```
+
+`closed` keeps its reason: `completed` or `cancelled`. Nothing leaves `closed` or `removed`.
+
+## 3. Agreement (R4-02, D7)
+
+One agreement per project, **versioned**. Version 1 is created when the client accepts the plan; a new version is created
+when a change request is approved (the scope changed). Each version holds the generated text (project, parties, scope,
+milestones, price, the platform's demo terms) and a checksum.
+
+Acceptance is a click by each party: `{ party, userId, version, acceptedAt, ip }`. The agreement is **locked** when both
+parties accepted the same current version. A new version clears nothing already recorded: it needs two new acceptances.
+**Locking is what allows funding** (payment is R6; until then the lock is visible and enforced when funding exists).
+
+## 4. Milestone, deliverable and revisions (R4-03, D6)
+
+- A submission carries a note and up to 5 links (`https` only). Files join in R5.
+- Each submission is kept as numbered **deliverable** `n` on the milestone, so history is never overwritten.
+- The client approves or asks for changes (note required). Asking for changes is a **revision**; each milestone allows **2
+  revisions** (D6). A third request is refused with a pointer to a change request ("a new request, priced").
+- 14 days of silence after a submission approves it automatically (D5); a dispute freezes that timer.
+- Due weeks: each milestone has `dueWeek` (from project start, set in the plan, editable by the agency until the milestone
+  starts). Shown on the schedule; **never enforced** (proposed).
+
+## 5. Completion and cancellation (R4-05, D6)
+
+- **Completion:** when the last milestone is approved the project closes as `completed` (exists). The review prompt follows.
+- **Cancellation with an agency, by either party:** finished (approved) milestones stay paid. A milestone that is running
+  (`in_progress`, `submitted`, `changes_requested`) with held money goes **to dispute**, opened automatically with the
+  cancelling party as the opener, so staff decide the split. Milestones not started are `cancelled` and nothing is held.
+  The project closes as `cancelled`. (Money movements are R6.)
+
+## 6. Tasks and kickoff (R4-04, proposed)
+
+A **task** belongs to a project (optionally to a milestone): title, status `todo | doing | done`, optional assignee
+(`client | agency`), optional due week, `kind` (`task | kickoff`). The kickoff checklist is five tasks of kind `kickoff`
+created when the agreement locks (kickoff call, access and accounts, tooling, first backlog review, communication rhythm).
+Both parties can read; the agency creates and edits; the client can tick tasks assigned to the client.
+The **schedule** (Gantt) is a read model over milestones' `dueWeek` and tasks' due weeks. No assignment to individual
+agency staff in this phase (DEL-12 stays out).
+
+## 7. Activity timeline (R4-09, proposed)
+
+An append-only `project_activity` list: `{ projectId, at, actor (client|agency|system), kind, text, refId }`. Written by
+the same transaction as the change it describes. Kinds: `hired`, `plan_proposed`, `plan_accepted`, `agreement_accepted`,
+`agreement_locked`, `milestone_submitted`, `milestone_approved`, `changes_requested`, `change_raised`, `change_decided`,
+`dispute_opened`, `project_closed`, `project_cancelled`. Text never contains private notes. Visible to both parties.
+
+## 8. Quotes, guest links and export (R4-06 to R4-08, N-QUOTE-01, X-AUTH-04, N-INT-01)
+
+- **Quote:** an agency's own estimate for its own client (client name, company, title, currency, brief, features, rates), with
+  versions and the status `draft → waiting → client_replied → agreement → active`. Editing after sending creates a new
+  version. The subscription gate interface exists and is off (D4).
+- **Private client link:** a random token (stored hashed), expiring (default 14 days), revocable, scoped to one quote.
+  The guest can read that quote and answer it (confirm scope, or ask for a change). No account, no other data.
+- **Export:** a project's backlog as CSV or JSON; the Jira/Linear/ClickUp/Asana shapes are CSV column layouts.
+
+## 9. Open questions for the owner
+
+1. Is **2 revisions** per milestone counted per submission round, or across the milestone's life? (Drafted: across its life.)
+2. Should due dates ever block anything (drafted: no)?
+3. Who may cancel: either party (drafted), or the client only?
+4. Does a cancelled project's agency still get a review prompt (drafted: yes, both parties)?
