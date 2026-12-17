@@ -2,6 +2,7 @@ import { Types, type ClientSession } from "mongoose";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import {
     BadRequestError,
+    ConflictError,
     ForbiddenError,
     NotFoundError,
     UnprocessableEntityError,
@@ -43,6 +44,8 @@ export interface FileUploadInput {
     /** The raw bytes; the route's body parser hands them over untouched. */
     readonly bytes: Buffer;
 }
+
+export type FileView = ReturnType<typeof view>;
 
 const view = (doc: AttachmentDoc, userId: string) => ({
     id: doc._id.toString(),
@@ -201,15 +204,35 @@ export class FileService {
      * was uploaded against the project a moment earlier, so the file's life follows the record's.
      */
     public async attach(
-        fileId: string,
-        resource: { type: AttachmentResource; id: Types.ObjectId },
+        input: {
+            fileId: string;
+            /** The uploader: only they may move their own file onto a record. */
+            ownerId: string;
+            /** The project the file was uploaded against; a file cannot cross to another project. */
+            projectId: Types.ObjectId;
+            resource: { type: AttachmentResource; id: Types.ObjectId };
+        },
         session: ClientSession,
-    ): Promise<void> {
+    ) {
+        const doc = await AttachmentModel.findOne({ _id: oid(input.fileId), deletedAt: null })
+            .session(session)
+            .exec();
+        if (!doc) throw new NotFoundError("That file does not exist.");
+        if (doc.ownerId.toString() !== input.ownerId) {
+            throw new ForbiddenError("That file was uploaded by the other side.");
+        }
+        if (
+            doc.resourceType !== "project" ||
+            doc.resourceId?.toString() !== input.projectId.toString()
+        ) {
+            throw new ConflictError("That file is already attached to something else.");
+        }
         await AttachmentModel.updateOne(
-            { _id: oid(fileId), deletedAt: null },
-            { $set: { resourceType: resource.type, resourceId: resource.id } },
+            { _id: doc._id, deletedAt: null },
+            { $set: { resourceType: input.resource.type, resourceId: input.resource.id } },
             { session },
         ).exec();
+        return view(doc, input.ownerId);
     }
 
     /** The uploader takes a file back. Someone else's file stays where it is. */

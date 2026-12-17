@@ -266,6 +266,135 @@ describe("files on a project", () => {
         expect((await post(agency.token, `/market/files/${fileId}/remove`)).status).toBe(404);
     });
 
+    it("carries a file on a message, and only the uploader's own file moves", async () => {
+        const { client, agency, projectId } = await hired();
+        const uploaded = await upload(
+            agency.token,
+            projectId,
+            "wireframes.pdf",
+            pdf(),
+            "application/pdf",
+        );
+        const fileId = uploaded.body.data.id as string;
+
+        // The client cannot put the agency's file on its own message.
+        expect(
+            (
+                await post(client.token, `/market/projects/${projectId}/messages`, {
+                    agencyId: agency.id,
+                    text: "That file is mine to send",
+                    fileId,
+                })
+            ).status,
+        ).toBe(403);
+        // The agency sends it with a note.
+        const sent = await post(agency.token, `/market/projects/${projectId}/messages`, {
+            text: "Here are the wireframes",
+            fileId,
+        });
+        expect(sent.status).toBe(200);
+
+        const thread = await get(
+            client.token,
+            `/market/projects/${projectId}/messages?agencyId=${agency.id}`,
+        );
+        expect(thread.body.data.messages[0]).toMatchObject({
+            text: "Here are the wireframes",
+            files: [
+                {
+                    filename: "wireframes.pdf",
+                    contentType: "application/pdf",
+                },
+            ],
+        });
+        expect(thread.body.data.messages[0].files[0].url).toContain("res.cloudinary.com");
+        // The file now belongs to the message, not to the project.
+        expect(
+            (await get(agency.token, `/market/projects/${projectId}/files`)).body.data.files,
+        ).toHaveLength(0);
+    });
+
+    it("lets either party add evidence to a dispute, and refuses the other side's file", async () => {
+        const { client, agency, projectId } = await hired();
+        const rows = await get(client.token, `/market/projects/${projectId}`);
+        void rows;
+        // A dispute needs a submitted, funded milestone; the money module is not part of this test, so the dispute
+        // is opened through the model the way the cancellation flow does, then evidence is added over HTTP.
+        const { DisputeModel } = await import("@modules/delivery/models/dispute.model.js");
+        const { MilestoneModel } = await import("@modules/delivery/models/milestone.model.js");
+        const milestone = await MilestoneModel.create([
+            {
+                projectId,
+                number: 1,
+                scope: "Booking flow",
+                amountMinor: 30_000_000,
+                state: "submitted",
+                submittedAt: new Date(),
+                fundId: "FND-1",
+                disputed: true,
+            },
+        ]).then((docs) => docs[0]!);
+        const dispute = await DisputeModel.create({
+            milestoneId: milestone._id,
+            projectId,
+            openedBy: "client",
+            openedById: client._id,
+            title: "Scope disagreement",
+            lockedScope: "Booking flow",
+            clientStatement: "The booking flow is not what we agreed.",
+            status: "open",
+        });
+
+        const agencyFile = await upload(
+            agency.token,
+            projectId,
+            "our-notes.pdf",
+            pdf(),
+            "application/pdf",
+        );
+        const clientFile = await upload(
+            client.token,
+            projectId,
+            "their-notes.pdf",
+            pdf(),
+            "application/pdf",
+        );
+
+        // The client cannot attach the agency's file: to the client it does not exist (J-12).
+        expect(
+            (
+                await post(client.token, `/market/disputes/${dispute._id.toString()}/evidence`, {
+                    fileId: agencyFile.body.data.id,
+                })
+            ).status,
+        ).toBe(404);
+        expect(
+            (
+                await post(client.token, `/market/disputes/${dispute._id.toString()}/evidence`, {
+                    fileId: clientFile.body.data.id,
+                })
+            ).status,
+        ).toBe(200);
+        expect(
+            (
+                await post(agency.token, `/market/disputes/${dispute._id.toString()}/evidence`, {
+                    fileId: agencyFile.body.data.id,
+                })
+            ).status,
+        ).toBe(200);
+        const after = await DisputeModel.findById(dispute._id).lean();
+        expect(after?.evidence.map((e) => [e.party, e.name])).toEqual([
+            ["client", "their-notes.pdf"],
+            ["agency", "our-notes.pdf"],
+        ]);
+        // The list the two sides read names the files, not their storage ids.
+        const listed = await get(client.token, `/market/projects/${projectId}/disputes`);
+        expect(listed.body.data.disputes[0].evidence).toEqual([
+            { party: "client", file: "their-notes.pdf" },
+            { party: "agency", file: "our-notes.pdf" },
+        ]);
+    });
+
     it("sweeps a file that was never attached, and keeps one that was (N-FILE-01)", async () => {
         const { client, projectId } = await hired();
         const kept = await upload(client.token, projectId, "kept.pdf", pdf(), "application/pdf");

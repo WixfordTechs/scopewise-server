@@ -17,6 +17,7 @@ import {
     quoteUpdateSchema,
     quoteViewSchema,
 } from "@modules/quotes/quotes.schemas.js";
+import { disputeEvidenceSchema } from "@modules/delivery/delivery.schemas.js";
 import {
     addTaskSchema,
     backlogFileSchema,
@@ -563,6 +564,15 @@ export const market_endpoints: readonly MarketEndpoint[] = [
     },
     {
         method: "post",
+        path: "/market/disputes/{id}/evidence",
+        summary:
+            "Add a file already uploaded against the project as evidence on a dispute (a decided dispute keeps what it has)",
+        body: disputeEvidenceSchema,
+        success: done,
+        errors: [400, 401, 404, 409, 503],
+    },
+    {
+        method: "post",
         path: "/market/disputes/{id}/answer",
         summary: "Answer the question staff asked you",
         body: answerSchema,
@@ -622,7 +632,8 @@ export const market_endpoints: readonly MarketEndpoint[] = [
     {
         method: "post",
         path: "/market/projects/{id}/messages",
-        summary: "Send a message (contact details are refused until a bid is approved)",
+        summary:
+            "Send a message, with an optional file uploaded against the project a moment earlier (contact details are refused until a bid is approved)",
         body: sendMessageSchema,
         success: { status: 200, description: "The message's id", data: idResultSchema },
         errors: [400, 401, 404, 409, 503],

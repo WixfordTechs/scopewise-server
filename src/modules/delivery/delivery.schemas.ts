@@ -61,6 +61,11 @@ export const updateTaskSchema = z
     .strict()
     .refine((value) => Object.keys(value).length > 0, { message: "Nothing to change." });
 
+/** A file already uploaded against the project, moved onto the dispute (R5-04). */
+export const disputeEvidenceSchema = z
+    .object({ fileId: z.string().trim().min(1).max(64) })
+    .strict();
+
 export const exportQuerySchema = z
     .object({
         format: z.enum(export_formats).default("csv"),

@@ -333,6 +333,12 @@ export const disputeListSchema = z
                     title: z.string(),
                     status: z.enum(["open", "info", "resolved"]),
                     openedByMe: z.boolean(),
+                    /** The files each side put in, by name (R5-04). */
+                    evidence: z.array(
+                        z
+                            .object({ party: z.enum(["client", "agency"]), file: z.string() })
+                            .strict(),
+                    ),
                     question: z.string().nullable(),
                     outcome: z
                         .object({
@@ -447,7 +453,26 @@ export const threadListSchema = z
 export const messageListSchema = z
     .object({
         messages: z.array(
-            z.object({ id: z.string(), mine: z.boolean(), text: z.string(), at: iso }).strict(),
+            z
+                .object({
+                    id: z.string(),
+                    mine: z.boolean(),
+                    text: z.string(),
+                    at: iso,
+                    /** Files carried by the message (R5-03); empty for a plain message. */
+                    files: z.array(
+                        z
+                            .object({
+                                id: z.string(),
+                                filename: z.string(),
+                                url: z.string(),
+                                contentType: z.string(),
+                                bytes: z.number().int(),
+                            })
+                            .strict(),
+                    ),
+                })
+                .strict(),
         ),
         next: z.string().nullable(),
         open: z.boolean(),

@@ -16,6 +16,7 @@ import {
     market_dispute_schema,
     market_review_schema,
 } from "@modules/marketplace/market.endpoints.js";
+import { disputeEvidenceSchema } from "@modules/delivery/delivery.schemas.js";
 import {
     addTaskSchema,
     exportQuerySchema,
@@ -479,6 +480,23 @@ export const registerMarketRoutes = (router: Router): void => {
         validateBody(market_dispute_schema),
         command("dispute.open", "A milestone freezes once.", ({ req, session }) =>
             idOf(deliveryFlowService.openDispute(me(req), id(req), req.body as never, session)),
+        ),
+    );
+    router.post(
+        "/market/disputes/:id/evidence",
+        ...base,
+        validateBody(disputeEvidenceSchema),
+        command(
+            "dispute.evidence",
+            "Evidence is appended once per file; a decided dispute refuses it.",
+            ({ req, session }) =>
+                deliveryFlowService.addDisputeEvidence(
+                    me(req),
+                    id(req),
+                    (req.body as { fileId: string }).fileId,
+                    session,
+                ),
+            "Evidence added",
         ),
     );
     router.post(

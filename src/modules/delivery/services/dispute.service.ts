@@ -16,6 +16,7 @@ import { MilestoneModel, type MilestoneDoc } from "@modules/delivery/models/mile
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { queueNotice } from "@modules/marketplace/services/marketplace-notice.js";
 import { loadNames } from "@modules/delivery/services/names.js";
+import { fileService } from "@modules/media/services/file.service.js";
 
 const oid = (value: string, what: string): Types.ObjectId => {
     if (!Types.ObjectId.isValid(value)) throw new InvalidIdError(`${what} is not a valid id.`);
@@ -380,6 +381,46 @@ export class DisputeService {
         return doc!._id.toString();
     }
 
+    /**
+     * A party puts a file into the dispute (R5-04). The file was uploaded against the project a moment earlier and
+     * now follows the dispute; its name is what the other side and staff see. A decided dispute keeps what it has.
+     */
+    public async addEvidence(
+        userId: string,
+        disputeId: string,
+        fileId: string,
+        session: ClientSession,
+    ): Promise<void> {
+        const dispute = await this.load(oid(disputeId, "Dispute"), session);
+        if (dispute.status === "resolved") {
+            throw new ConflictError("A decided dispute keeps its evidence.");
+        }
+        // The caller's side is whichever party id matches; an outsider is not a party at all.
+        const side = await this.partyOf(dispute.projectId, userId, session);
+        const file = await fileService.attach(
+            {
+                fileId,
+                ownerId: userId,
+                projectId: dispute.projectId,
+                resource: { type: "dispute", id: dispute._id },
+            },
+            session,
+        );
+        await DisputeModel.updateOne(
+            { _id: dispute._id },
+            {
+                $push: {
+                    evidence: {
+                        party: side,
+                        name: file.filename,
+                        mediaId: new Types.ObjectId(file.id),
+                    },
+                },
+            },
+            { session },
+        ).exec();
+    }
+
     /** Customer side: the asked party answers; the dispute returns to `open`. */
     public async answer(
         userId: string,
@@ -404,6 +445,21 @@ export class DisputeService {
         const doc = await DisputeModel.findById(_id).session(session).exec();
         if (!doc) throw new NotFoundError("That dispute does not exist.");
         return doc;
+    }
+
+    /** Which side of the project this user is; an outsider learns nothing (J-12). */
+    private async partyOf(
+        projectId: Types.ObjectId,
+        userId: string,
+        session: ClientSession,
+    ): Promise<Party> {
+        const project = await ProjectModel.findById(projectId).session(session).lean().exec();
+        const clientSide = project?.clientId.toString() === userId;
+        const agencySide = project?.agencyId?.toString() === userId;
+        if (!project || (!clientSide && !agencySide)) {
+            throw new NotFoundError("That dispute does not exist.");
+        }
+        return clientSide ? "client" : "agency";
     }
 
     private async partyId(projectId: Types.ObjectId, who: Party, session: ClientSession) {

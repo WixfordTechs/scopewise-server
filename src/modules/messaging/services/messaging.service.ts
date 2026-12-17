@@ -11,10 +11,16 @@ import { flagOnRefusal } from "@modules/marketplace/services/contact-guard.js";
 import { assertNoContact } from "@modules/marketplace/services/market-flow.service.js";
 import { MessageModel } from "@modules/messaging/models/message.model.js";
 import { MessageThreadModel } from "@modules/messaging/models/message-thread.model.js";
+import { fileService } from "@modules/media/services/file.service.js";
 
 export const messageTextSchema = z.string().trim().min(1, "Write a message.").max(2000);
 export const sendMessageSchema = z
-    .object({ agencyId: z.string().optional(), text: messageTextSchema })
+    .object({
+        agencyId: z.string().optional(),
+        text: messageTextSchema,
+        /** A file uploaded against this project a moment earlier; it moves onto the message (R5-03). */
+        fileId: z.string().trim().min(1).max(64).optional(),
+    })
     .strict();
 export const inboxQuerySchema = z
     .object({
@@ -305,6 +311,13 @@ export class MessagingService {
                 mine: m.senderId.toString() === userId,
                 text: m.text,
                 at: m.createdAt.toISOString(),
+                files: (m.files ?? []).map((file) => ({
+                    id: file.attachmentId.toString(),
+                    filename: file.filename,
+                    url: file.url,
+                    contentType: file.contentType,
+                    bytes: file.bytes,
+                })),
             })),
             next:
                 rows.length > query.limit && last
@@ -317,7 +330,7 @@ export class MessagingService {
     public async send(
         userId: string,
         projectId: string,
-        input: { agencyId?: string | undefined; text: string },
+        input: { agencyId?: string | undefined; text: string; fileId?: string | undefined },
         session: ClientSession,
     ): Promise<string> {
         const a = await this.access(userId, projectId, input.agencyId, session);
@@ -344,6 +357,34 @@ export class MessagingService {
             ],
             { session },
         );
+        // A file rides on the message: the bytes were uploaded against the project, and this moves them onto the
+        // message so the file's life follows the record's and both sides can see it in the thread (R5-03).
+        if (input.fileId !== undefined) {
+            const file = await fileService.attach(
+                {
+                    fileId: input.fileId,
+                    ownerId: userId,
+                    projectId: a.projectId,
+                    resource: { type: "message", id: message!._id },
+                },
+                session,
+            );
+            await MessageModel.updateOne(
+                { _id: message!._id },
+                {
+                    $push: {
+                        files: {
+                            attachmentId: new Types.ObjectId(file.id),
+                            filename: file.filename,
+                            url: file.url,
+                            contentType: file.contentType,
+                            bytes: file.bytes,
+                        },
+                    },
+                },
+                { session },
+            ).exec();
+        }
         const otherUnread = a.side === "client" ? "unreadAgency" : "unreadClient";
         const before = await MessageThreadModel.findOneAndUpdate(
             { projectId: a.projectId, agencyId: a.agencyId },

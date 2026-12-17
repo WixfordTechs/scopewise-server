@@ -582,6 +582,8 @@ export class DeliveryFlowService {
                 title: d.title,
                 status: d.status,
                 openedByMe: d.openedBy === party,
+                // Both sides see what the other put in, by name; the storage id stays internal (R5-04).
+                evidence: d.evidence.map((e) => ({ party: e.party, file: e.name })),
                 question: d.ask?.who === party && d.status === "info" ? d.ask.text : null,
                 outcome: d.outcome
                     ? {
@@ -613,6 +615,16 @@ export class DeliveryFlowService {
             refId: id,
         });
         return id;
+    }
+
+    /** A file already uploaded against the project becomes evidence on a dispute (R5-04). */
+    public async addDisputeEvidence(
+        userId: string,
+        id: string,
+        fileId: string,
+        session: ClientSession,
+    ): Promise<void> {
+        await this.hideForeign(() => disputeService.addEvidence(userId, id, fileId, session));
     }
 
     public async answerDispute(
