@@ -19,6 +19,8 @@ import { changeRequestService } from "@modules/delivery/services/change-request.
 import { DisputeModel } from "@modules/delivery/models/dispute.model.js";
 import { disputeService } from "@modules/delivery/services/dispute.service.js";
 import { reviewModerationService } from "@modules/delivery/services/review-moderation.service.js";
+import { ProjectActivityModel } from "@modules/delivery/models/project-activity.model.js";
+import { recordActivity } from "@modules/delivery/services/activity.js";
 import type { Party } from "@modules/delivery/delivery.constants.js";
 
 const oid = (value: string, what = "That record"): Types.ObjectId => {
@@ -88,6 +90,12 @@ export class DeliveryFlowService {
             { $set: { planStatus: "proposed" } },
             { session },
         ).exec();
+        await recordActivity(session, {
+            projectId: project._id,
+            actor: "agency",
+            kind: "plan_proposed",
+            text: `The agency proposed a plan with ${plan.length} milestone${plan.length === 1 ? "" : "s"}.`,
+        });
         await queueNotice(
             {
                 userId: project.clientId.toString(),
@@ -138,6 +146,12 @@ export class DeliveryFlowService {
             },
             { session },
         );
+        await recordActivity(session, {
+            projectId: project._id,
+            actor: "client",
+            kind: "plan_accepted",
+            text: "The client accepted the plan. The first milestone can start.",
+        });
         await queueNotice(
             {
                 userId: project.agencyId.toString(),
@@ -190,6 +204,13 @@ export class DeliveryFlowService {
         ).exec();
         if (res.matchedCount === 0)
             throw new ConflictError("Only the current milestone can be submitted.");
+        await recordActivity(session, {
+            projectId: project._id,
+            actor: "agency",
+            kind: "milestone_submitted",
+            text: `Milestone ${milestone.number} was submitted for review.`,
+            refId: milestone._id.toString(),
+        });
         await queueNotice(
             {
                 userId: project.clientId.toString(),
@@ -243,6 +264,13 @@ export class DeliveryFlowService {
         ).exec();
         if (res.matchedCount === 0)
             throw new ConflictError("Only a submitted milestone can be sent back.");
+        await recordActivity(session, {
+            projectId: project._id,
+            actor: "client",
+            kind: "changes_requested",
+            text: `The client asked for changes on milestone ${milestone.number}.`,
+            refId: milestone._id.toString(),
+        });
         await queueNotice(
             {
                 userId: project.agencyId?.toString() ?? "",
@@ -265,7 +293,18 @@ export class DeliveryFlowService {
     ): Promise<string> {
         const by = await this.partyOf(userId, projectId, session);
         assertNoContact({ request: input.request, mvp: input.mvp });
-        return changeRequestService.raise({ projectId, by, byId: userId, ...input }, session);
+        const id = await changeRequestService.raise(
+            { projectId, by, byId: userId, ...input },
+            session,
+        );
+        await recordActivity(session, {
+            projectId: oid(projectId),
+            actor: by,
+            kind: "change_raised",
+            text: `A change request was raised: ${input.request.slice(0, 120)}`,
+            refId: id,
+        });
+        return id;
     }
 
     public async decideChange(
@@ -275,6 +314,42 @@ export class DeliveryFlowService {
         session: ClientSession,
     ): Promise<void> {
         await this.hideForeign(() => changeRequestService.decide(userId, id, approve, session));
+        const request = await ChangeRequestModel.findById(oid(id)).session(session).lean().exec();
+        if (request) {
+            await recordActivity(session, {
+                projectId: request.projectId,
+                actor: request.raisedBy === "client" ? "agency" : "client",
+                kind: "change_decided",
+                text: `A change request was ${approve ? "approved" : "rejected"}.`,
+                refId: id,
+            });
+        }
+    }
+
+    /** The project's history, newest first, for either side (R4-09). */
+    public async activity(userId: string, projectId: string) {
+        const project = await ProjectModel.findById(oid(projectId)).lean().exec();
+        if (
+            !project ||
+            (project.clientId.toString() !== userId && project.agencyId?.toString() !== userId)
+        ) {
+            throw new NotFoundError("That project does not exist.");
+        }
+        const rows = await ProjectActivityModel.find({ projectId: project._id })
+            .sort({ at: -1, _id: -1 })
+            .limit(100)
+            .lean()
+            .exec();
+        return {
+            activity: rows.map((r) => ({
+                id: r._id.toString(),
+                at: r.at.toISOString(),
+                actor: r.actor,
+                kind: r.kind,
+                text: r.text,
+                refId: r.refId,
+            })),
+        };
     }
 
     /** The project's change requests, newest first, for either side. `mine` says you raised it. */
@@ -346,7 +421,15 @@ export class DeliveryFlowService {
         const milestone = await MilestoneModel.findById(oid(milestoneId)).session(session).exec();
         if (!milestone) throw new NotFoundError("That milestone does not exist.");
         const by = await this.partyOf(userId, milestone.projectId.toString(), session);
-        return disputeService.open({ milestoneId, by, byId: userId, ...input }, session);
+        const id = await disputeService.open({ milestoneId, by, byId: userId, ...input }, session);
+        await recordActivity(session, {
+            projectId: milestone.projectId,
+            actor: by,
+            kind: "dispute_opened",
+            text: `A dispute was opened on milestone ${milestone.number}.`,
+            refId: id,
+        });
+        return id;
     }
 
     public async answerDispute(

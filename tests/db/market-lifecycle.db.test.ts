@@ -262,3 +262,29 @@ describe("tenant boundaries and anonymity", () => {
         expect(JSON.stringify(theirs.body)).not.toContain(one.bidId);
     });
 });
+
+describe("project history", () => {
+    it("records the steps of a hire and its plan for both parties, newest first, and no one else", async () => {
+        const { client, projectId, bidFrom } = await setup();
+        const one = await bidFrom("Studio One");
+        await post(client.token, `/market/bids/${one.bidId}/hire`);
+        const plan = await post(one.agency.token, `/market/projects/${projectId}/plan`, {
+            milestones: [
+                { scope: "First half", amountMinor: 30_000_000 },
+                { scope: "Second half", amountMinor: 30_000_000 },
+            ],
+        });
+        expect(plan.status).toBe(200);
+        await post(client.token, `/market/projects/${projectId}/plan/accept`);
+
+        const asClient = await get(client.token, `/market/projects/${projectId}/activity`);
+        const kinds = asClient.body.data.activity.map((a: { kind: string }) => a.kind);
+        expect(kinds).toEqual(["plan_accepted", "plan_proposed", "hired"]);
+        const asAgency = await get(one.agency.token, `/market/projects/${projectId}/activity`);
+        expect(asAgency.body.data.activity).toHaveLength(3);
+        const stranger = await person("client", "Someone Else");
+        expect((await get(stranger.token, `/market/projects/${projectId}/activity`)).status).toBe(
+            404,
+        );
+    });
+});

@@ -332,6 +332,13 @@ export const registerMarketRoutes = (router: Router): void => {
         ),
     );
     router.get(
+        "/market/projects/:id/activity",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await deliveryFlowService.activity(me(req), id(req))),
+        ),
+    );
+    router.get(
         "/market/projects/:id/changes",
         ...base,
         asyncHandler(async (req, res) =>

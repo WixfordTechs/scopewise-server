@@ -1,5 +1,6 @@
 import type { ClientSession, Types } from "mongoose";
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
+import { recordActivity } from "@modules/delivery/services/activity.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 
 /**
@@ -20,10 +21,18 @@ export const startNextMilestone = async (
         session,
     );
     if (!open) {
-        await ProjectModel.updateOne(
+        const closed = await ProjectModel.updateOne(
             { _id: projectId, status: "published" },
             { $set: { status: "closed", closedReason: "completed" } },
             { session },
         ).exec();
+        if (closed.modifiedCount === 1) {
+            await recordActivity(session, {
+                projectId,
+                actor: "system",
+                kind: "project_closed",
+                text: "Every milestone is approved. The project is complete.",
+            });
+        }
     }
 };

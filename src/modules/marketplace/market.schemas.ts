@@ -218,6 +218,23 @@ export const bidListSchema = z
     .strict();
 export const idResultSchema = z.object({ id: z.string() }).strict();
 
+export const activityListSchema = z
+    .object({
+        activity: z.array(
+            z
+                .object({
+                    id: z.string(),
+                    at: iso,
+                    actor: z.enum(["client", "agency", "system"]),
+                    kind: z.string(),
+                    text: z.string(),
+                    refId: z.string().nullable(),
+                })
+                .strict(),
+        ),
+    })
+    .strict();
+
 export const changeListSchema = z
     .object({
         changes: z.array(

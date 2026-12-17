@@ -39,6 +39,7 @@ import "@modules/marketplace/models/nda-acceptance.model.js";
 import "@modules/marketplace/models/sponsorship-campaign.model.js";
 import "@modules/marketplace/models/contact-attempt.model.js";
 import "@modules/marketplace/models/ranking-config.model.js";
+import "@modules/delivery/models/project-activity.model.js";
 import "@modules/marketplace/models/introduction.model.js";
 import "@modules/delivery/models/milestone.model.js";
 import "@modules/delivery/models/change-request.model.js";

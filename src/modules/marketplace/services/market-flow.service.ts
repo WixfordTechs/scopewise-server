@@ -12,6 +12,7 @@ import {
     type ProjectNeeds,
     type RankingService,
 } from "@modules/marketplace/services/ranking.service.js";
+import { recordActivity } from "@modules/delivery/services/activity.js";
 import { IntroductionModel } from "@modules/marketplace/models/introduction.model.js";
 import { LegalPageModel } from "@modules/settings/models/legal-page.model.js";
 import { NdaAcceptanceModel } from "@modules/marketplace/models/nda-acceptance.model.js";
@@ -1012,6 +1013,13 @@ export class MarketFlowService {
             throw new ConflictError("This project already has an agency.");
         await BidModel.updateOne({ _id: bid._id }, { $set: { status: "won" } }, { session }).exec();
         await this.introduce(bid, clientId, "hire", session);
+        await recordActivity(session, {
+            projectId: bid.projectId,
+            actor: "client",
+            kind: "hired",
+            text: "The client hired the agency.",
+            refId: bid._id.toString(),
+        });
         const others = await BidModel.find({
             projectId: bid.projectId,
             _id: { $ne: bid._id },

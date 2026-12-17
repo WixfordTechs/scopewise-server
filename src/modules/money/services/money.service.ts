@@ -11,6 +11,7 @@ import {
     eligibilityService,
     type EligibilityService,
 } from "@modules/verification/services/eligibility.service.js";
+import { recordActivity } from "@modules/delivery/services/activity.js";
 import { startNextMilestone } from "@modules/delivery/services/project-progress.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
@@ -364,6 +365,16 @@ export class MoneyService {
             (plan.how === "dispute" && refundMinor === 0)
         ) {
             // The milestone ended approved, so the project moves on (P10 J-06).
+            await recordActivity(session, {
+                projectId: fund.projectId,
+                actor: plan.how === "client" ? "client" : "system",
+                kind: "milestone_approved",
+                text:
+                    plan.how === "auto"
+                        ? "A milestone was approved automatically after 14 days."
+                        : "A milestone was approved.",
+                refId: fund.milestoneId.toString(),
+            });
             await startNextMilestone(fund.projectId, session);
         }
         await this.audit.record(

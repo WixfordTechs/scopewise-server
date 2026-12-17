@@ -17,6 +17,7 @@ import {
     threadListSchema,
     unreadSchema,
     walletViewSchema,
+    activityListSchema,
     changeListSchema,
     disputeListSchema,
     changesNoteSchema,
@@ -292,6 +293,13 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         summary: "One project, as its client, hired agency or an eligible bidder sees it",
         success: { status: 200, description: "The project", data: projectViewSchema },
         errors: [401, 404, 412, 503],
+    },
+    {
+        method: "get",
+        path: "/market/projects/{id}/activity",
+        summary: "The project's history, newest first, for its client or hired agency",
+        success: { status: 200, description: "Activity", data: activityListSchema },
+        errors: [401, 404, 503],
     },
     {
         method: "get",
