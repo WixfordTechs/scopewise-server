@@ -17,6 +17,7 @@ import {
     market_review_schema,
 } from "@modules/marketplace/market.endpoints.js";
 import {
+    browseQuerySchema,
     changesNoteSchema,
     compareQuerySchema,
     createProjectSchema,
@@ -225,7 +226,10 @@ export const registerMarketRoutes = (router: Router): void => {
         "/market/browse",
         ...agency,
         asyncHandler(async (req, res) =>
-            ApiResponse.ok(res, await marketFlowService.browse(me(req), page(req))),
+            ApiResponse.ok(
+                res,
+                await marketFlowService.browse(me(req), browseQuerySchema.parse(req.query)),
+            ),
         ),
     );
     router.post(

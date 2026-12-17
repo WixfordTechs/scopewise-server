@@ -66,5 +66,9 @@ const schema = new Schema<ProjectDoc>(
     },
 );
 schema.index({ postedAt: -1, _id: -1 });
+// Browse: open projects, newest first, with the stack, domain and budget filters read from the same range.
+schema.index({ status: 1, agencyId: 1, postedAt: -1, _id: -1 });
+schema.index({ stack: 1, status: 1 });
+schema.index({ domains: 1, status: 1 });
 
 export const ProjectModel = model<ProjectDoc>("MarketplaceProject", schema);

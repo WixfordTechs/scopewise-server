@@ -58437,6 +58437,10 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "hiddenBelowFit": {
+                          "type": "integer",
+                          "default": 0
                         }
                       },
                       "required": [
@@ -60971,7 +60975,7 @@
         "tags": [
           "Customer auth"
         ],
-        "summary": "Published projects open for bids, newest first, a page at a time",
+        "summary": "Published projects open for bids: search, filter by stack, domain and budget, sort by newest, fit or budget",
         "description": "Any signed-in customer.",
         "security": [
           {
@@ -60999,6 +61003,85 @@
             },
             "required": false,
             "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 400
+            },
+            "required": false,
+            "name": "stack",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 400
+            },
+            "required": false,
+            "name": "domain",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "required": false,
+            "name": "minBudgetMinor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "required": false,
+            "name": "maxBudgetMinor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "fit",
+                "budget"
+              ],
+              "default": "newest"
+            },
+            "required": false,
+            "name": "sort",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "default": "false"
+            },
+            "required": false,
+            "name": "includeBelow",
             "in": "query"
           }
         ],
@@ -61222,6 +61305,10 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "hiddenBelowFit": {
+                          "type": "integer",
+                          "default": 0
                         }
                       },
                       "required": [

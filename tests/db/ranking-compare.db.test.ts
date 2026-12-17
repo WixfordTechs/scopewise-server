@@ -292,3 +292,60 @@ describe("fit and comparison", () => {
         );
     });
 });
+
+describe("browse filters", () => {
+    const publishOne = async (client: { token: string }, body: object) => {
+        const created = await post(client.token, "/market/projects", {
+            title: "Project",
+            scope: ["Something"],
+            budgetMinor: 10_000_000,
+            ...body,
+        });
+        expect(created.status).toBe(200);
+        await post(client.token, `/market/projects/${created.body.data.id}/publish`);
+        return created.body.data.id as string;
+    };
+    const titles = (res: { body: { data: { projects: { title: string }[] } } }) =>
+        res.body.data.projects.map((p) => p.title).filter((t) => mine.includes(t));
+    const mine = ["Clinic app", "Mine tracker", "Plain site"];
+
+    it("searches, filters, sorts, and leaves out poor fits until asked", async () => {
+        const client = await person("client", "Browse Client");
+        const agency = await agencyWith("Browser Studio", ["react"], ["health"]);
+        await publishOne(client, {
+            title: "Clinic app",
+            stack: ["react"],
+            domains: ["health"],
+            budgetMinor: 30_000_000,
+        });
+        await publishOne(client, {
+            title: "Mine tracker",
+            stack: ["cobol"],
+            domains: ["mining"],
+            budgetMinor: 90_000_000,
+        });
+        await publishOne(client, { title: "Plain site", budgetMinor: 5_000_000 });
+
+        const all = await get(agency.token, "/market/browse");
+        expect(titles(all).sort()).toEqual(["Clinic app", "Plain site"]);
+        expect(all.body.data.hiddenBelowFit).toBe(1);
+
+        const everything = await get(agency.token, "/market/browse?includeBelow=true&sort=budget");
+        expect(titles(everything)).toEqual(["Mine tracker", "Clinic app", "Plain site"]);
+
+        expect(titles(await get(agency.token, "/market/browse?q=clinic"))).toEqual(["Clinic app"]);
+        expect(titles(await get(agency.token, "/market/browse?q=.*"))).toEqual([]);
+        expect(titles(await get(agency.token, "/market/browse?stack=react"))).toEqual([
+            "Clinic app",
+        ]);
+        expect(
+            titles(
+                await get(
+                    agency.token,
+                    "/market/browse?minBudgetMinor=10000000&maxBudgetMinor=40000000",
+                ),
+            ),
+        ).toEqual(["Clinic app"]);
+        expect(titles(await get(agency.token, "/market/browse?sort=fit"))[0]).toBe("Clinic app");
+    });
+});

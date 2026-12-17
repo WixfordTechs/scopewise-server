@@ -90,6 +90,21 @@ export type BidInput = z.infer<typeof placeBidSchema>;
 
 const day_ms = 86_400_000;
 
+/** How many of the newest matches a fit or budget sort reads (no cursor past it). */
+const browse_window = 200;
+
+const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+type BrowseQuery = PageQuery & {
+    q?: string | undefined;
+    stack?: string[] | undefined;
+    domain?: string[] | undefined;
+    minBudgetMinor?: number | undefined;
+    maxBudgetMinor?: number | undefined;
+    sort: "newest" | "fit" | "budget";
+    includeBelow: boolean;
+};
+
 /** What a project asks for, in the shape the fit score reads. */
 const needsOf = (project: ProjectDoc): ProjectNeeds => ({
     stack: project.stack ?? [],
@@ -319,18 +334,52 @@ export class MarketFlowService {
 
     // ---- agency: browse and bid ------------------------------------------------------------------------------
 
-    public async browse(agencyId: string, query: PageQuery, session?: ClientSession) {
+    /**
+     * Open projects for an agency (R1-06). Newest first pages by cursor. Sorting by fit or budget reads a window of
+     * the newest `browse_window` matches and returns the top of it with no cursor. Projects whose fit for this
+     * agency is below the minimum are left out and counted, unless asked for; a project that names nothing to match
+     * is always listed.
+     */
+    public async browse(agencyId: string, query: BrowseQuery, session?: ClientSession) {
         await this.requireBidder(agencyId);
+        const filters: Record<string, unknown>[] = [{ status: "published", agencyId: null }];
+        if (query.q) filters.push({ title: { $regex: escapeRegex(query.q), $options: "i" } });
+        if (query.stack?.length) filters.push({ stack: { $in: query.stack } });
+        if (query.domain?.length) filters.push({ domains: { $in: query.domain } });
+        if (query.minBudgetMinor !== undefined || query.maxBudgetMinor !== undefined) {
+            filters.push({
+                budgetMinor: {
+                    ...(query.minBudgetMinor !== undefined ? { $gte: query.minBudgetMinor } : {}),
+                    ...(query.maxBudgetMinor !== undefined ? { $lte: query.maxBudgetMinor } : {}),
+                },
+            });
+        }
+        const windowed = query.sort !== "newest";
         const rows = await ProjectModel.find({
-            $and: [{ status: "published", agencyId: null }, ...resume(query.cursor, "postedAt")],
+            $and: [...filters, ...(windowed ? [] : resume(query.cursor, "postedAt"))],
         })
             .sort({ postedAt: -1, _id: -1 })
-            .limit(query.limit + 1)
+            .limit(windowed ? browse_window : query.limit + 1)
             .session(session ?? null)
             .lean()
             .exec();
-        const { page, next } = slice(rows, query.limit, (r) => r.postedAt);
-        return { projects: await this.views(page, "agency", session, agencyId), next };
+        const { page, next } = windowed
+            ? { page: rows, next: null }
+            : slice(rows, query.limit, (r) => r.postedAt);
+        const [config, views] = await Promise.all([
+            this.ranking.config(session),
+            this.views(page, "agency", session, agencyId),
+        ]);
+        const listed = views.filter(
+            (v) => query.includeBelow || v.fit === null || v.fit >= config.minimumFit,
+        );
+        if (query.sort === "fit") listed.sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1));
+        if (query.sort === "budget") listed.sort((a, b) => b.budgetMinor - a.budgetMinor);
+        return {
+            projects: windowed ? listed.slice(0, query.limit) : listed,
+            next,
+            hiddenBelowFit: views.length - listed.length,
+        };
     }
 
     /** The fit stored on a bid when it is placed or revised; null when the project names nothing to match. */

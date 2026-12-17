@@ -157,7 +157,12 @@ const projectView = z
 
 export const projectViewSchema = projectView;
 export const projectListSchema = z
-    .object({ projects: z.array(projectView), next: z.string().nullable() })
+    .object({
+        projects: z.array(projectView),
+        next: z.string().nullable(),
+        /** Projects left out because the agency's fit is below the minimum (ask with includeBelow=true). */
+        hiddenBelowFit: z.number().int().default(0),
+    })
     .strict();
 export const bidViewSchema = bidView;
 
@@ -260,6 +265,32 @@ export const pageQuerySchema = z
         cursor: z.string().trim().min(1).max(512).optional(),
     })
     .strict();
+
+const keyList = z
+    .string()
+    .trim()
+    .max(400)
+    .transform((value) =>
+        value
+            .split(",")
+            .map((key) => key.trim())
+            .filter(Boolean)
+            .slice(0, 12),
+    );
+
+/** Browse filters (R1-06). Defaults: newest first, partners below the minimum fit not listed (X-MKT-01). */
+export const browseQuerySchema = pageQuerySchema.extend({
+    q: z.string().trim().min(1).max(80).optional(),
+    stack: keyList.optional(),
+    domain: keyList.optional(),
+    minBudgetMinor: z.coerce.number().int().min(0).optional(),
+    maxBudgetMinor: z.coerce.number().int().min(0).optional(),
+    sort: z.enum(["newest", "fit", "budget"]).default("newest"),
+    includeBelow: z
+        .enum(["true", "false"])
+        .default("false")
+        .transform((value) => value === "true"),
+});
 
 export const sponsorshipApplySchema = z
     .object({
