@@ -22,6 +22,8 @@ export const createProjectSchema = z
         stack: z.array(z.string().trim().min(1).max(64)).max(12).default([]),
         domains: z.array(z.string().trim().min(1).max(64)).max(6).default([]),
         desiredWeeks: z.number().int().min(1).max(260).nullable().default(null),
+        /** The client's own brief. A project made from one needs a locked Scope Pack to be published. */
+        briefId: z.string().trim().min(1).max(64).nullable().default(null),
     })
     .strict();
 export const updateProjectSchema = createProjectSchema.partial().strict();
@@ -128,6 +130,8 @@ const projectView = z
         stack: z.array(z.string()),
         domains: z.array(z.string()),
         desiredWeeks: z.number().int().nullable(),
+        briefId: z.string().nullable(),
+        scopePackNumber: z.number().int().nullable(),
         /** The asking agency's own fit for this project; null for the client, or when nothing can be matched. */
         fit: z.number().int().nullable(),
         budgetMinor: z.number().int(),

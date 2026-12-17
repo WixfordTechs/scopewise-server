@@ -58062,6 +58062,15 @@
                     "minimum": 1,
                     "maximum": 260,
                     "default": null
+                  },
+                  "briefId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "default": null
                   }
                 },
                 "required": [
@@ -58267,6 +58276,18 @@
                                   "null"
                                 ]
                               },
+                              "briefId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "scopePackNumber": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
                               "fit": {
                                 "type": [
                                   "integer",
@@ -58367,6 +58388,8 @@
                               "stack",
                               "domains",
                               "desiredWeeks",
+                              "briefId",
+                              "scopePackNumber",
                               "fit",
                               "budgetMinor",
                               "status",
@@ -58503,6 +58526,15 @@
                     ],
                     "minimum": 1,
                     "maximum": 260,
+                    "default": null
+                  },
+                  "briefId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 64,
                     "default": null
                   }
                 },
@@ -58678,6 +58710,18 @@
                             "null"
                           ]
                         },
+                        "briefId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "scopePackNumber": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
                         "fit": {
                           "type": [
                             "integer",
@@ -58778,6 +58822,8 @@
                         "stack",
                         "domains",
                         "desiredWeeks",
+                        "briefId",
+                        "scopePackNumber",
                         "fit",
                         "budgetMinor",
                         "status",
@@ -60722,6 +60768,18 @@
                                   "null"
                                 ]
                               },
+                              "briefId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "scopePackNumber": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
                               "fit": {
                                 "type": [
                                   "integer",
@@ -60822,6 +60880,8 @@
                               "stack",
                               "domains",
                               "desiredWeeks",
+                              "briefId",
+                              "scopePackNumber",
                               "fit",
                               "budgetMinor",
                               "status",

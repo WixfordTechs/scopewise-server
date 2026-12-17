@@ -12,6 +12,9 @@ import {
     type ProjectNeeds,
     type RankingService,
 } from "@modules/marketplace/services/ranking.service.js";
+import { publishGate, type PublishGate } from "@modules/marketplace/publish-gate.js";
+import { BriefModel } from "@modules/brief/models/brief.model.js";
+import { ScopePackModel } from "@modules/scope/models/scope-pack.model.js";
 import { flagOnRefusal } from "@modules/marketplace/services/contact-guard.js";
 import { findContactInfo } from "@modules/profile/services/contact-info.js";
 import {
@@ -132,6 +135,7 @@ export class MarketFlowService {
         private readonly eligibility: EligibilityService = eligibilityService,
         private readonly subscription: SubscriptionGate = subscriptionGate,
         private readonly ranking: RankingService = rankingService,
+        private readonly publishing: PublishGate = publishGate,
     ) {}
 
     // ---- client: projects -----------------------------------------------------------------------------------
@@ -145,12 +149,22 @@ export class MarketFlowService {
             stack?: string[];
             domains?: string[];
             desiredWeeks?: number | null;
+            briefId?: string | null;
         },
         session: ClientSession,
     ): Promise<string> {
         assertNoContact({ title: input.title, scope: input.scope });
+        const { briefId, ...rest } = input;
+        if (briefId) await this.ownBrief(clientId, briefId, session);
         const [doc] = await ProjectModel.create(
-            [{ ...input, clientId: oid(clientId), status: "draft" }],
+            [
+                {
+                    ...rest,
+                    briefId: briefId ? oid(briefId, "That brief") : null,
+                    clientId: oid(clientId),
+                    status: "draft",
+                },
+            ],
             { session },
         );
         return doc!._id.toString();
@@ -166,11 +180,18 @@ export class MarketFlowService {
             stack?: string[];
             domains?: string[];
             desiredWeeks?: number | null;
+            briefId?: string | null;
         },
         session: ClientSession,
     ): Promise<void> {
         assertNoContact({ title: input.title, scope: input.scope });
-        const set = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
+        if (input.briefId) await this.ownBrief(clientId, input.briefId, session);
+        const set = Object.fromEntries(
+            Object.entries({
+                ...input,
+                briefId: input.briefId ? oid(input.briefId, "That brief") : input.briefId,
+            }).filter(([, v]) => v !== undefined),
+        );
         const res = await ProjectModel.updateOne(
             { _id: oid(id), clientId: oid(clientId), status: "draft" },
             { $set: set },
@@ -182,6 +203,42 @@ export class MarketFlowService {
     public async publish(clientId: string, id: string, session: ClientSession): Promise<void> {
         const project = await this.ownProject(clientId, id, session);
         if (project.status !== "draft") throw new ConflictError("Only a draft can be published.");
+        let scopePackNumber: number | null = null;
+        if (project.briefId) {
+            const pack = await ScopePackModel.findOne({
+                briefId: project.briefId,
+                status: "locked",
+            })
+                .session(session)
+                .lean()
+                .exec();
+            if (!pack) {
+                throw new ValidationError(
+                    [
+                        {
+                            field: "briefId",
+                            message: "Confirm the Scope Pack for this brief before publishing.",
+                        },
+                    ],
+                    "The project is not ready to publish.",
+                );
+            }
+            scopePackNumber = pack.number;
+            if (project.scope.length === 0) {
+                // The confirmed scope is the project's scope: what the client agreed to, in their own words.
+                project.scope = pack.items
+                    .filter((item) => item.status === "confirmed" || item.status === "assumed")
+                    .map((item) => item.name.slice(0, 200))
+                    .slice(0, 30);
+            }
+        }
+        const gate = await this.publishing.check(project);
+        if (!gate.allowed) {
+            throw new PreconditionFailedError(
+                gate.reason ??
+                    "The estimate review must be approved before this project is published.",
+            );
+        }
         if (project.scope.length === 0) {
             throw new ValidationError(
                 [{ field: "scope", message: "Add at least one scope line before publishing." }],
@@ -196,7 +253,14 @@ export class MarketFlowService {
         }
         const res = await ProjectModel.updateOne(
             { _id: project._id, status: "draft" },
-            { $set: { status: "published", postedAt: new Date() } },
+            {
+                $set: {
+                    status: "published",
+                    postedAt: new Date(),
+                    scope: project.scope,
+                    scopePackNumber,
+                },
+            },
             { session },
         ).exec();
         if (res.matchedCount === 0) throw new ConflictError("That project was just changed.");
@@ -789,6 +853,15 @@ export class MarketFlowService {
         return bid;
     }
 
+    /** A brief that is not yours does not exist, the same as a wrong project id. */
+    private async ownBrief(clientId: string, briefId: string, session: ClientSession) {
+        const found = await BriefModel.exists({
+            _id: oid(briefId, "That brief"),
+            userId: oid(clientId),
+        }).session(session);
+        if (!found) throw new NotFoundError("That brief does not exist.");
+    }
+
     private async ownProject(clientId: string, id: string, session: ClientSession) {
         const project = await ProjectModel.findOne({ _id: oid(id), clientId: oid(clientId) })
             .session(session)
@@ -920,6 +993,8 @@ export class MarketFlowService {
                 stack: p.stack ?? [],
                 domains: p.domains ?? [],
                 desiredWeeks: p.desiredWeeks ?? null,
+                briefId: role === "client" ? (p.briefId?.toString() ?? null) : null,
+                scopePackNumber: p.scopePackNumber ?? null,
                 fit:
                     config && askerFacts
                         ? this.ranking.fit(needsOf(p), askerFacts, null, config).fit

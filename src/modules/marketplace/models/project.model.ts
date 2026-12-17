@@ -22,6 +22,10 @@ export interface ProjectDoc {
     domains: string[];
     /** How long the client hopes the work takes; null when they did not say. */
     desiredWeeks: number | null;
+    /** The brief this project was made from; null for a project typed in by hand. */
+    briefId: Types.ObjectId | null;
+    /** The Scope Pack version that was locked when the project was published. */
+    scopePackNumber: number | null;
     /** The agency that was hired (set by the bid flow); null while no one is. */
     agencyId: Types.ObjectId | null;
     planStatus: PlanStatus;
@@ -46,6 +50,8 @@ const schema = new Schema<ProjectDoc>(
         stack: { type: [String], default: [] },
         domains: { type: [String], default: [] },
         desiredWeeks: { type: Number, default: null, min: 1, max: 260 },
+        briefId: { type: Schema.Types.ObjectId, default: null },
+        scopePackNumber: { type: Number, default: null },
         agencyId: { type: Schema.Types.ObjectId, default: null },
         planStatus: { type: String, enum: plan_statuses, default: "none" },
         hiredAt: { type: Date, default: null },
