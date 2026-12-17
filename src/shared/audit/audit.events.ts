@@ -102,6 +102,8 @@ export const audit_event_metadata = {
     "delivery.agreement_locked": ["version", "checksum", "by"],
     // R4-05 / D6: either party may cancel a hired project; what happened to each milestone is the fact recorded.
     "delivery.project_cancelled": ["by", "milestones", "disputes"],
+    // R5-05: a document was rendered from stored records; the kind and the size are the facts worth keeping.
+    "document.rendered": ["kind", "bytes"],
     // R5-01: a file's own record — what was uploaded, what it hangs off, and that it was taken away again.
     "file.uploaded": ["resourceType", "bytes", "contentType"],
     "file.removed": ["bytes"],
@@ -229,6 +231,7 @@ export const audit_target_types = [
     "agreement",
     "quote",
     "file",
+    "document",
     "client_review",
     "fund",
     "payout",

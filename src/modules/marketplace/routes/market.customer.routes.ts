@@ -24,6 +24,8 @@ import {
 } from "@modules/delivery/delivery.schemas.js";
 import { taskService } from "@modules/delivery/services/task.service.js";
 import { fileService, file_upload_body_limit } from "@modules/media/services/file.service.js";
+import { documentsService } from "@modules/documents/documents.service.js";
+import { documentQuerySchema } from "@modules/documents/documents.schemas.js";
 import express from "express";
 import {
     quoteAnswerSchema,
@@ -509,6 +511,22 @@ export const registerMarketRoutes = (router: Router): void => {
                 id(req),
                 (req.body as { text: string }).text,
                 session,
+            ),
+        ),
+    );
+
+    // ---- documents a project generates (R5-05, D9) ----
+    router.get(
+        "/market/projects/:id/documents",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(
+                res,
+                await documentsService.render(
+                    me(req),
+                    id(req),
+                    documentQuerySchema.parse(req.query).kind,
+                ),
             ),
         ),
     );

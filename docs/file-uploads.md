@@ -1,8 +1,32 @@
 # File uploads and storage (M2-T09 evidence)
 
-Status: **library-level validation DONE; the upload route and file
-policy remain approval-dependent.** No upload HTTP route is mounted in
-`src/routes/index.ts` today, so nothing here changes an API contract.
+Status: **built** (R5-01, R5-02, R5-03, R5-04, R5-07, 2026-12-17). Owner decisions X-FILE-01, X-FILE-02 and
+N-FILE-01 are recorded in `PRODUCT_DECISIONS.md`; the routes below are mounted on the customer router
+(`/api/v1/auth/market/...`) and appear in `docs/openapi.json`.
+
+## The routes as built
+
+| Route                                 | Who                              | What                                                                                                                                                                        |
+| ------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /market/projects/{id}/files`    | either party of the project      | One file as its own bytes (`Content-Type` is the file's type, the name travels percent-encoded in `x-file-name`). 10 MB ceiling, validated by magic bytes against the name. |
+| `GET /market/projects/{id}/files`     | either party                     | The project's files, newest first, with `mine` and `scan`.                                                                                                                  |
+| `GET /market/files/{id}`              | party of the record it hangs off | One file's record. A stranger gets a 404; the file is reached through its record, never by guessing an id.                                                                  |
+| `POST /market/files/{id}/remove`      | the uploader only                | Marks the file gone and destroys the bytes through the media lifecycle. A decided dispute keeps its evidence.                                                               |
+| message send with `fileId`            | either party                     | Moves a project upload onto the message, in the sending transaction.                                                                                                        |
+| `POST /market/disputes/{id}/evidence` | either party                     | Moves a project upload onto the dispute as evidence; the customer view names it.                                                                                            |
+
+**Uploads are not wrapped in `idempotentCommand`**: its contract excludes files, and a retried upload makes a second
+file rather than a second state. A failed attachment row rolls the stored bytes back, so storage is never left with a
+file nobody tracks.
+
+**The address is not the secret.** Cloudinary returns a public URL and the owner kept that adapter for now with the
+risk recorded (X-FILE-02). Authorization therefore happens on the record (`media_attachments`), and the code says so
+plainly rather than claiming signed URLs. Moving to private delivery with short-lived signed URLs is the remaining
+X-FILE-02 follow-up, and it is the only thing between this and "confidential documents are private".
+
+**Nothing scans for malware yet.** X-FILE-01 requires a scanner before launch and names no tool, so every file is
+stored as `unscanned` and the API returns that state; the quarantine path and the seven-day orphan sweep (N-FILE-01,
+`file-sweep` job) are in place.
 
 ## What is enforced today
 

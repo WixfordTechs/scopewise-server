@@ -154,6 +154,12 @@ export const envSchema = z
         FILE_SWEEP_INTERVAL_MS: EnvPrimitives.duration(6 * 60 * 60_000),
 
         /**
+         * D9: the Chromium binary the deployment provides for rendering PDFs (`puppeteer-core` ships no browser).
+         * Unset turns PDF rendering off and the route answers 503; the rest of the product is unaffected.
+         */
+        CHROMIUM_EXECUTABLE_PATH: z.string().trim().min(1).optional(),
+
+        /**
          * Firebase Cloud Messaging. Optional as a group: without credentials
          * push notifications are skipped and the app still boots.
          */
