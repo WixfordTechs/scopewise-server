@@ -8,6 +8,7 @@ import { createCalendarRouter } from "@modules/calendar/routes/calendar.routes.j
 import { createNotificationsRouter } from "@modules/notifications/routes/notifications.routes.js";
 import { createSearchRouter } from "@modules/search/routes/search.routes.js";
 import { createReviewRouter } from "@modules/review/routes/review.routes.js";
+import { createDocumentsRouter } from "@modules/documents/documents.routes.js";
 import { createVerificationRouter } from "@modules/verification/routes/verification.routes.js";
 import { createLibraryRouter } from "@modules/library/routes/library.routes.js";
 import { createAiRouter } from "@modules/ai/routes/ai.routes.js";
@@ -41,6 +42,7 @@ export const staff_router_mounts: readonly StaffRouterMount[] = [
     { mount: "", create: createNotificationsRouter },
     { mount: "", create: createSearchRouter },
     { mount: "", create: createReviewRouter },
+    { mount: "", create: createDocumentsRouter },
     { mount: "", create: createVerificationRouter },
     { mount: "", create: createLibraryRouter },
     { mount: "", create: createRateCardRouter },

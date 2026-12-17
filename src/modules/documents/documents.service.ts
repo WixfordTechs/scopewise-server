@@ -72,6 +72,53 @@ export class DocumentsService {
         };
     }
 
+    /**
+     * The same documents for a brief, before any project exists — what the review queue prints while it reviews
+     * (N-PDF-01). Only the Scope Pack and the estimate make sense without a project.
+     */
+    public async renderBrief(
+        briefId: string,
+        kind: DocumentKind,
+        session?: ClientSession,
+    ): Promise<{ filename: string; contentType: string; base64: string }> {
+        if (kind === "srs") {
+            throw new ConflictError(
+                "A requirements document belongs to a project; a brief has its Scope Pack and estimate.",
+            );
+        }
+        const brief = await BriefModel.findById(oid(briefId, "Brief"))
+            .select({ language: 1, version: 1 })
+            .session(session ?? null)
+            .lean()
+            .exec();
+        if (!brief) throw new NotFoundError("That brief does not exist.");
+        const title = `Brief ${String(briefId).slice(-6)}`;
+        let html: string;
+        if (kind === "scope-pack") {
+            const pack = await ScopePackModel.findOne({ briefId: brief._id })
+                .sort({ number: -1 })
+                .session(session ?? null)
+                .lean()
+                .exec();
+            if (!pack) throw new NotFoundError("That brief has no locked Scope Pack.");
+            html = scopePackHtml({ pack, project: title, briefLanguage: brief.language });
+        } else {
+            const snapshot = await EstimateSnapshotModel.findOne({ briefId: brief._id })
+                .sort({ number: -1 })
+                .session(session ?? null)
+                .lean()
+                .exec();
+            if (!snapshot) throw new NotFoundError("That brief has no estimate snapshot.");
+            html = estimateHtml({ snapshot, project: title });
+        }
+        const pdf = await renderPdf(html);
+        return {
+            filename: `${slug(title)}-${kind}.pdf`,
+            contentType: "application/pdf",
+            base64: pdf.toString("base64"),
+        };
+    }
+
     /** Builds the document's HTML without rendering it, which is what the tests can check. */
     public async build(
         project: {

@@ -75,6 +75,7 @@ import {
     sponsorshipSnapshotSchema,
 } from "@modules/marketplace/marketplace.schemas.js";
 import { consentSchema, saveConsentSchema } from "@modules/crm/services/consent.service.js";
+import { documentFileSchema, documentQuerySchema } from "@modules/documents/documents.schemas.js";
 import {
     estimateRulesSnapshotSchema,
     estimateRulesVersionSchema,
@@ -1159,6 +1160,21 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
             data: reviewOptionsSchema,
         },
         errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/briefs/{briefId}/documents",
+        tag: "Review queue",
+        summary:
+            "Render the brief's Scope Pack or issued estimate as a PDF (N-PDF-01); the requirements document belongs to a project",
+        access: need("review"),
+        query: documentQuerySchema,
+        success: {
+            status: 200,
+            description: "The PDF as base64",
+            data: documentFileSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
     },
     {
         method: "get",
