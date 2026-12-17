@@ -35,6 +35,24 @@ export const hide_reasons = [
 ] as const;
 export type HideReason = (typeof hide_reasons)[number];
 
+/**
+ * Bid rules (owner answers D1-D4, 2026-12-17; to be recorded as a row for M11-T01).
+ *
+ * - A price more than 30 % away from the client's budget needs a written reason; it is never refused.
+ * - A bid is valid for 7 to 30 days, 14 by default, and stops being live early if its project closes.
+ * - A bid outlines 1 to 8 milestones whose shares add up to exactly 100 %.
+ * - A bid can be revised or withdrawn until the client hires; revising a shortlisted bid tells the client.
+ */
+export const bid_rules = {
+    deviationLimitBps: 3000,
+    deviationReasonLength: { min: 10, max: 500 },
+    validDays: { min: 7, max: 30, default: 14 },
+    milestones: { min: 1, max: 8 },
+} as const;
+
+/** The most bids a client can hold on the shortlist at once (M11-T05). */
+export const shortlist_limit = 3;
+
 export const flag_kinds = ["contact", "price", "duplicate"] as const;
 export type FlagKind = (typeof flag_kinds)[number];
 export const flag_severities = ["red", "amber"] as const;

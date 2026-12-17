@@ -14,7 +14,14 @@ import {
 } from "@modules/verification/services/eligibility.service.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { loadNames } from "@modules/delivery/services/names.js";
-import type { BidStatus } from "@modules/marketplace/marketplace.constants.js";
+import {
+    bid_rules,
+    shortlist_limit,
+    type BidStatus,
+} from "@modules/marketplace/marketplace.constants.js";
+import type { z } from "zod";
+import type { placeBidSchema } from "@modules/marketplace/market.schemas.js";
+import { subscriptionGate, type SubscriptionGate } from "@modules/marketplace/subscription-gate.js";
 import { UserRoleModel } from "@modules/user-auth/models/user-role.model.js";
 import { BidModel } from "@modules/marketplace/models/bid.model.js";
 import { ProjectModel, type ProjectDoc } from "@modules/marketplace/models/project.model.js";
@@ -65,6 +72,21 @@ const slice = <T extends { _id: Types.ObjectId }>(
     };
 };
 
+/** What a bid body carries after validation: the same shape places and revises (D1-D3). */
+export type BidInput = z.infer<typeof placeBidSchema>;
+
+const day_ms = 86_400_000;
+
+/** Signed distance of a price from the client's budget in basis points; null when there is no budget to compare. */
+export const deviationOf = (amountMinor: number, budgetMinor: number): number | null =>
+    budgetMinor > 0 ? Math.round(((amountMinor - budgetMinor) * 10_000) / budgetMinor) : null;
+
+export const isExpired = (validUntil: Date | null, now: Date): boolean =>
+    validUntil !== null && validUntil.getTime() <= now.getTime();
+
+/** A bid is live while its validity has not passed; bids placed before validity existed never expire. */
+const stillValid = (now: Date) => ({ $or: [{ validUntil: null }, { validUntil: { $gt: now } }] });
+
 /** X-MSG-01: free text that carries contact details is refused with a field error, never silently masked. */
 export const assertNoContact = (fields: Record<string, string | string[] | undefined>): void => {
     for (const [field, value] of Object.entries(fields)) {
@@ -93,6 +115,7 @@ export class MarketFlowService {
     constructor(
         private readonly audit: AuditService = auditService,
         private readonly eligibility: EligibilityService = eligibilityService,
+        private readonly subscription: SubscriptionGate = subscriptionGate,
     ) {}
 
     // ---- client: projects -----------------------------------------------------------------------------------
@@ -213,14 +236,55 @@ export class MarketFlowService {
         return { projects: await this.views(page, "agency", session), next };
     }
 
+    /** Checks one offer against the bid rules and returns the stored form. Used to place and to revise (D1-D3). */
+    private offer(project: { budgetMinor: number }, input: BidInput, now: Date) {
+        assertNoContact({
+            note: input.note,
+            leftOut: input.leftOut,
+            deviationReason: input.deviationReason,
+            milestones: input.milestones.map((m) => m.scope),
+        });
+        const deviationBps = deviationOf(input.amountMinor, project.budgetMinor);
+        const outside =
+            deviationBps !== null && Math.abs(deviationBps) > bid_rules.deviationLimitBps;
+        const reason = input.deviationReason?.trim() ?? "";
+        if (outside && reason.length < bid_rules.deviationReasonLength.min) {
+            throw new ValidationError(
+                [
+                    {
+                        field: "deviationReason",
+                        message: `Your price is more than ${bid_rules.deviationLimitBps / 100}% away from the client's budget. Explain why in at least ${bid_rules.deviationReasonLength.min} characters.`,
+                    },
+                ],
+                "This price needs a reason.",
+            );
+        }
+        return {
+            amountMinor: input.amountMinor,
+            weeks: input.weeks,
+            note: input.note ?? null,
+            leftOut: input.leftOut,
+            milestones: input.milestones,
+            deviationBps,
+            deviationReason: outside ? reason : null,
+            validUntil: new Date(now.getTime() + input.validDays * day_ms),
+        };
+    }
+
     public async bid(
         agencyId: string,
         projectId: string,
-        input: { amountMinor: number; weeks: number; note?: string; leftOut: string[] },
+        input: BidInput,
         session: ClientSession,
     ): Promise<string> {
         await this.requireBidder(agencyId);
-        assertNoContact({ note: input.note, leftOut: input.leftOut });
+        const gate = await this.subscription.canBid(agencyId);
+        if (!gate.allowed) {
+            throw new PreconditionFailedError(
+                gate.reason ?? "An active subscription is needed to bid.",
+            );
+        }
+        const now = new Date();
         const project = await ProjectModel.findOne({
             _id: oid(projectId),
             status: "published",
@@ -229,19 +293,11 @@ export class MarketFlowService {
             .session(session)
             .exec();
         if (!project) throw new NotFoundError("That project does not exist.");
+        const offer = this.offer(project, input, now);
         let doc;
         try {
             [doc] = await BidModel.create(
-                [
-                    {
-                        projectId: project._id,
-                        agencyId: oid(agencyId),
-                        amountMinor: input.amountMinor,
-                        weeks: input.weeks,
-                        note: input.note ?? null,
-                        leftOut: input.leftOut,
-                    },
-                ],
+                [{ projectId: project._id, agencyId: oid(agencyId), ...offer }],
                 { session },
             );
         } catch (error) {
@@ -251,6 +307,21 @@ export class MarketFlowService {
             throw error;
         }
         if (!doc) throw new ConflictError("The bid could not be created.");
+        await this.audit.record(
+            {
+                event: "market.bid_placed",
+                actorId: agencyId,
+                targetType: "bid",
+                targetId: doc._id,
+                metadata: {
+                    amountMinor: offer.amountMinor,
+                    weeks: offer.weeks,
+                    deviationBps: offer.deviationBps,
+                    validDays: input.validDays,
+                },
+            },
+            { session },
+        );
         await queueNotice(
             {
                 userId: project.clientId.toString(),
@@ -264,18 +335,119 @@ export class MarketFlowService {
         return doc._id.toString();
     }
 
-    public async withdraw(agencyId: string, bidId: string, session: ClientSession): Promise<void> {
+    /**
+     * Replaces the offer on a live bid (D3). The previous offer is kept in `revisions`; a revision restarts the
+     * validity window; a shortlisted bid tells the client there is a new version. The version is a compare-and-set
+     * so two revisions cannot both succeed.
+     */
+    public async revise(
+        agencyId: string,
+        bidId: string,
+        input: BidInput,
+        session: ClientSession,
+    ): Promise<void> {
+        await this.requireBidder(agencyId);
+        const now = new Date();
+        const bid = await BidModel.findOne({ _id: oid(bidId), agencyId: oid(agencyId) })
+            .session(session)
+            .exec();
+        if (!bid) throw new NotFoundError("That bid does not exist.");
+        if (bid.status !== "submitted" && bid.status !== "shortlisted") {
+            throw new ConflictError("Only a live bid can be revised.");
+        }
+        const project = await ProjectModel.findOne({
+            _id: bid.projectId,
+            status: "published",
+            agencyId: null,
+        })
+            .session(session)
+            .exec();
+        if (!project) throw new ConflictError("This project is no longer taking bids.");
+        const offer = this.offer(project, input, now);
+        const wasShortlisted = bid.status === "shortlisted";
         const res = await BidModel.updateOne(
-            { _id: oid(bidId), agencyId: oid(agencyId), status: "submitted" },
-            { $set: { status: "withdrawn" } },
+            { _id: bid._id, status: bid.status, version: bid.version },
+            {
+                $set: offer,
+                $inc: { version: 1 },
+                $push: {
+                    revisions: {
+                        version: bid.version,
+                        amountMinor: bid.amountMinor,
+                        weeks: bid.weeks,
+                        note: bid.note,
+                        leftOut: bid.leftOut,
+                        milestones: bid.milestones,
+                        deviationBps: bid.deviationBps,
+                        deviationReason: bid.deviationReason,
+                        validUntil: bid.validUntil,
+                        replacedAt: now,
+                    },
+                },
+            },
             { session },
         ).exec();
-        if (res.matchedCount > 0) return;
+        if (res.matchedCount === 0)
+            throw new ConflictError("That bid was just changed. Reload it.");
+        await this.audit.record(
+            {
+                event: "market.bid_revised",
+                actorId: agencyId,
+                targetType: "bid",
+                targetId: bid._id,
+                metadata: {
+                    amountMinor: offer.amountMinor,
+                    weeks: offer.weeks,
+                    deviationBps: offer.deviationBps,
+                    version: bid.version + 1,
+                    wasShortlisted,
+                },
+            },
+            { session },
+        );
+        if (wasShortlisted) {
+            await queueNotice(
+                {
+                    userId: project.clientId.toString(),
+                    kind: "market.bid_revised",
+                    title: "A shortlisted bid has a new version",
+                    subtitle: "Review the changes before you decide.",
+                    key: `bid:${bid._id.toString()}:v${bid.version + 1}`,
+                },
+                session,
+            );
+        }
+    }
+
+    /** D3: a bid can be withdrawn at any point before the client hires; after that it is a won contract. */
+    public async withdraw(agencyId: string, bidId: string, session: ClientSession): Promise<void> {
+        const bid = await BidModel.findOneAndUpdate(
+            {
+                _id: oid(bidId),
+                agencyId: oid(agencyId),
+                status: { $in: ["submitted", "shortlisted"] },
+            },
+            { $set: { status: "withdrawn" } },
+            { session, new: false },
+        ).exec();
+        if (bid) {
+            await this.audit.record(
+                {
+                    event: "market.bid_withdrawn",
+                    actorId: agencyId,
+                    targetType: "bid",
+                    targetId: bid._id,
+                    metadata: { version: bid.version },
+                },
+                { session },
+            );
+            return;
+        }
         const own = await BidModel.exists({ _id: oid(bidId), agencyId: oid(agencyId) }).session(
             session,
         );
         if (!own) throw new NotFoundError("That bid does not exist.");
-        throw new ConflictError("Only a bid that has not been shortlisted can be withdrawn.");
+        throw new ConflictError("This bid can no longer be withdrawn.");
     }
 
     public async myBids(agencyId: string, query: PageQuery, session?: ClientSession) {
@@ -335,6 +507,9 @@ export class MarketFlowService {
         const bid = await this.clientBid(clientId, bidId, session);
         if (!["submitted", "shortlisted"].includes(bid.status)) {
             throw new ConflictError("Only a live bid can be hired.");
+        }
+        if (isExpired(bid.validUntil, new Date())) {
+            throw new ConflictError("This bid has expired. Ask the agency to revise it first.");
         }
         const claimed = await ProjectModel.updateOne(
             { _id: bid.projectId, clientId: oid(clientId), status: "published", agencyId: null },
@@ -400,6 +575,27 @@ export class MarketFlowService {
         session: ClientSession,
     ): Promise<void> {
         const bid = await this.clientBid(clientId, bidId, session);
+        if (to === "shortlisted") {
+            if (isExpired(bid.validUntil, new Date())) {
+                throw new ConflictError("This bid has expired. Ask the agency to revise it first.");
+            }
+            // Touching the project first makes two concurrent shortlists on it conflict, so the cap holds.
+            await ProjectModel.updateOne(
+                { _id: bid.projectId },
+                { $inc: { shortlistRev: 1 } },
+                { session },
+            ).exec();
+            const held = await BidModel.countDocuments({
+                projectId: bid.projectId,
+                status: "shortlisted",
+                ...stillValid(new Date()),
+            }).session(session);
+            if (held >= shortlist_limit) {
+                throw new ConflictError(
+                    `You can shortlist at most ${shortlist_limit} bids. Reject or hire one first.`,
+                );
+            }
+        }
         const res = await BidModel.updateOne(
             { _id: bid._id, status: { $in: from } },
             { $set: { status: to } },
@@ -466,10 +662,17 @@ export class MarketFlowService {
             note: string | null;
             leftOut: string[];
             status: string;
+            milestones?: { scope: string; sharePercent: number }[];
+            deviationBps?: number | null;
+            deviationReason?: string | null;
+            validUntil?: Date | null;
+            version?: number;
+            revisions?: unknown[];
             createdAt: Date;
         }[],
         session?: ClientSession,
     ) {
+        const now = new Date();
         const names = await loadNames(
             [],
             rows.map((r) => r.agencyId),
@@ -486,6 +689,18 @@ export class MarketFlowService {
                 note: r.note,
                 leftOut: r.leftOut,
                 status: r.status as never,
+                milestones: (r.milestones ?? []).map((m) => ({
+                    scope: m.scope,
+                    sharePercent: m.sharePercent,
+                })),
+                deviationBps: r.deviationBps ?? null,
+                deviationReason: r.deviationReason ?? null,
+                validUntil: r.validUntil?.toISOString() ?? null,
+                expired:
+                    ["submitted", "shortlisted"].includes(r.status) &&
+                    isExpired(r.validUntil ?? null, now),
+                version: r.version ?? 1,
+                revisionCount: r.revisions?.length ?? 0,
                 createdAt: r.createdAt.toISOString(),
             })),
         };
@@ -502,7 +717,13 @@ export class MarketFlowService {
                 {
                     $match: {
                         projectId: { $in: ids },
-                        status: { $in: ["submitted", "shortlisted", "won"] },
+                        $or: [
+                            { status: "won" },
+                            {
+                                status: { $in: ["submitted", "shortlisted"] },
+                                ...stillValid(new Date()),
+                            },
+                        ],
                     },
                 },
                 { $group: { _id: "$projectId", n: { $sum: 1 } } },

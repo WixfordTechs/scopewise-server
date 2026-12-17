@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+    bid_rules,
     bid_statuses,
     plan_statuses,
     project_statuses,
@@ -21,14 +22,41 @@ export const createProjectSchema = z
     .strict();
 export const updateProjectSchema = createProjectSchema.partial().strict();
 
+const bidMilestoneSchema = z
+    .object({
+        scope: z.string().trim().min(3).max(200),
+        sharePercent: z.number().int().min(1).max(100),
+    })
+    .strict();
+
+/** D3: 1 to 8 milestones whose shares add up to exactly 100. */
+const milestoneOutline = z
+    .array(bidMilestoneSchema)
+    .min(bid_rules.milestones.min)
+    .max(bid_rules.milestones.max)
+    .refine((rows) => rows.reduce((sum, row) => sum + row.sharePercent, 0) === 100, {
+        message: "The milestone shares must add up to exactly 100%.",
+    });
+
+/** A bid is a full offer: placing and revising send the same body (D1-D3). */
 export const placeBidSchema = z
     .object({
         amountMinor: z.number().int().min(1).max(100_000_000_000),
         weeks: z.number().int().min(1).max(260),
         note: z.string().trim().max(500).optional(),
         leftOut: z.array(line).max(20).default([]),
+        milestones: milestoneOutline,
+        validDays: z
+            .number()
+            .int()
+            .min(bid_rules.validDays.min)
+            .max(bid_rules.validDays.max)
+            .default(bid_rules.validDays.default),
+        /** Required by the service only when the price is more than 30% from the client's budget (D1). */
+        deviationReason: z.string().trim().max(bid_rules.deviationReasonLength.max).optional(),
     })
     .strict();
+export const reviseBidSchema = placeBidSchema;
 
 export const planSchema = z
     .object({
@@ -64,6 +92,15 @@ const bidView = z
         note: z.string().nullable(),
         leftOut: z.array(z.string()),
         status: z.enum(bid_statuses),
+        milestones: z.array(bidMilestoneSchema),
+        /** Signed, in basis points of the client's budget; null on bids placed before the rule existed. */
+        deviationBps: z.number().int().nullable(),
+        deviationReason: z.string().nullable(),
+        validUntil: iso.nullable(),
+        /** True once `validUntil` has passed; an expired bid cannot be shortlisted or hired. */
+        expired: z.boolean(),
+        version: z.number().int(),
+        revisionCount: z.number().int(),
         createdAt: iso,
     })
     .strict();

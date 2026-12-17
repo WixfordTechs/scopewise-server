@@ -5117,6 +5117,9 @@
                               "settings.legal_published",
                               "market.project_published",
                               "market.bid_hired",
+                              "market.bid_placed",
+                              "market.bid_revised",
+                              "market.bid_withdrawn",
                               "market.plan_accepted",
                               "crm.lead_created",
                               "crm.lead_matched",
@@ -58936,6 +58939,57 @@
                                   "removed"
                                 ]
                               },
+                              "milestones": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "scope": {
+                                      "type": "string",
+                                      "minLength": 3,
+                                      "maxLength": 200
+                                    },
+                                    "sharePercent": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 100
+                                    }
+                                  },
+                                  "required": [
+                                    "scope",
+                                    "sharePercent"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "deviationBps": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "deviationReason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "validUntil": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "expired": {
+                                "type": "boolean"
+                              },
+                              "version": {
+                                "type": "integer"
+                              },
+                              "revisionCount": {
+                                "type": "integer"
+                              },
                               "createdAt": {
                                 "type": "string",
                                 "format": "date-time"
@@ -58951,6 +59005,13 @@
                               "note",
                               "leftOut",
                               "status",
+                              "milestones",
+                              "deviationBps",
+                              "deviationReason",
+                              "validUntil",
+                              "expired",
+                              "version",
+                              "revisionCount",
                               "createdAt"
                             ],
                             "additionalProperties": false
@@ -59063,11 +59124,47 @@
                     },
                     "maxItems": 20,
                     "default": []
+                  },
+                  "milestones": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "type": "string",
+                          "minLength": 3,
+                          "maxLength": 200
+                        },
+                        "sharePercent": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "sharePercent"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 8
+                  },
+                  "validDays": {
+                    "type": "integer",
+                    "minimum": 7,
+                    "maximum": 30,
+                    "default": 14
+                  },
+                  "deviationReason": {
+                    "type": "string",
+                    "maxLength": 500
                   }
                 },
                 "required": [
                   "amountMinor",
-                  "weeks"
+                  "weeks",
+                  "milestones"
                 ],
                 "additionalProperties": false
               }
@@ -60278,12 +60375,201 @@
         }
       }
     },
+    "/api/v1/auth/market/bids/{id}": {
+      "patch": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Revise a live bid (price, weeks, milestones, validity); a shortlisted bid tells the client",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amountMinor": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000000000
+                  },
+                  "weeks": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 260
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "leftOut": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 2,
+                      "maxLength": 200
+                    },
+                    "maxItems": 20,
+                    "default": []
+                  },
+                  "milestones": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "type": "string",
+                          "minLength": 3,
+                          "maxLength": 200
+                        },
+                        "sharePercent": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "sharePercent"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 8
+                  },
+                  "validDays": {
+                    "type": "integer",
+                    "minimum": 7,
+                    "maximum": 30,
+                    "default": 14
+                  },
+                  "deviationReason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "amountMinor",
+                  "weeks",
+                  "milestones"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The profile was saved elsewhere; reload to get the current version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/market/bids/{id}/withdraw": {
       "post": {
         "tags": [
           "Customer auth"
         ],
-        "summary": "Withdraw a bid that was not shortlisted",
+        "summary": "Withdraw a bid at any point before the client hires",
         "description": "Any signed-in customer.",
         "security": [
           {
@@ -60500,6 +60786,57 @@
                                   "removed"
                                 ]
                               },
+                              "milestones": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "scope": {
+                                      "type": "string",
+                                      "minLength": 3,
+                                      "maxLength": 200
+                                    },
+                                    "sharePercent": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 100
+                                    }
+                                  },
+                                  "required": [
+                                    "scope",
+                                    "sharePercent"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "deviationBps": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "deviationReason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "validUntil": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "expired": {
+                                "type": "boolean"
+                              },
+                              "version": {
+                                "type": "integer"
+                              },
+                              "revisionCount": {
+                                "type": "integer"
+                              },
                               "createdAt": {
                                 "type": "string",
                                 "format": "date-time"
@@ -60515,6 +60852,13 @@
                               "note",
                               "leftOut",
                               "status",
+                              "milestones",
+                              "deviationBps",
+                              "deviationReason",
+                              "validUntil",
+                              "expired",
+                              "version",
+                              "revisionCount",
                               "createdAt"
                             ],
                             "additionalProperties": false

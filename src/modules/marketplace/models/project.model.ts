@@ -23,6 +23,8 @@ export interface ProjectDoc {
     hiredAt: Date | null;
     /** Bumped when a change request is approved (D-01). */
     scopeVersion: number;
+    /** Touched by every shortlist so two at once on one project conflict and the cap of three holds (M11-T05). */
+    shortlistRev?: number;
     postedAt: Date;
     createdAt: Date;
 }
@@ -40,6 +42,7 @@ const schema = new Schema<ProjectDoc>(
         planStatus: { type: String, enum: plan_statuses, default: "none" },
         hiredAt: { type: Date, default: null },
         scopeVersion: { type: Number, default: 1, min: 1 },
+        shortlistRev: { type: Number, default: 0 },
         postedAt: { type: Date, default: () => new Date() },
     },
     {

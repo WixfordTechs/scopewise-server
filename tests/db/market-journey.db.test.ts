@@ -145,6 +145,11 @@ const scenario = async () => {
     return { client, agency, projectId };
 };
 
+const outline = [
+    { scope: "Design and setup", sharePercent: 40 },
+    { scope: "Build and launch", sharePercent: 60 },
+];
+
 describe("marketplace journey (P10)", () => {
     it("runs project → bid → hire → plan → fund → submit → approve → next → closed", async () => {
         const { client, agency, projectId } = await scenario();
@@ -156,6 +161,8 @@ describe("marketplace journey (P10)", () => {
         expect(JSON.stringify(seen)).not.toContain(client.id);
 
         const bid = await post(agency.token, `/market/projects/${projectId}/bids`, {
+            milestones: outline,
+            deviationReason: "Priced for this test scenario only.",
             amountMinor: 50_000_000,
             weeks: 8,
             note: "We can start next week",
@@ -165,6 +172,8 @@ describe("marketplace journey (P10)", () => {
         expect(
             (
                 await post(agency.token, `/market/projects/${projectId}/bids`, {
+                    milestones: outline,
+                    deviationReason: "Priced for this test scenario only.",
                     amountMinor: 1,
                     weeks: 1,
                 })
@@ -174,8 +183,9 @@ describe("marketplace journey (P10)", () => {
         const bids = await get(client.token, `/market/projects/${projectId}/bids`);
         expect(bids.body.data.bids[0]).toMatchObject({ agency: "Studio One", status: "submitted" });
         expect((await post(client.token, `/market/bids/${bidId}/shortlist`)).status).toBe(200);
-        expect((await post(agency.token, `/market/bids/${bidId}/withdraw`)).status).toBe(409);
         expect((await post(client.token, `/market/bids/${bidId}/hire`)).status).toBe(200);
+        // D3: a bid can be withdrawn until the client hires, never after.
+        expect((await post(agency.token, `/market/bids/${bidId}/withdraw`)).status).toBe(409);
         expect((await post(client.token, `/market/bids/${bidId}/hire`)).status).toBe(409);
 
         const plan = await post(agency.token, `/market/projects/${projectId}/plan`, {
@@ -308,6 +318,8 @@ describe("marketplace journey (P10)", () => {
         expect(
             (
                 await post(client.token, `/market/projects/${projectId}/bids`, {
+                    milestones: outline,
+                    deviationReason: "Priced for this test scenario only.",
                     amountMinor: 1,
                     weeks: 1,
                 })
@@ -316,6 +328,8 @@ describe("marketplace journey (P10)", () => {
         expect((await get(client.token, "/market/projects/not-an-id")).status).toBe(404);
 
         const bid = await post(otherAgency.token, `/market/projects/${projectId}/bids`, {
+            milestones: outline,
+            deviationReason: "Priced for this test scenario only.",
             amountMinor: 40_000_000,
             weeks: 6,
         });
@@ -335,6 +349,8 @@ describe("marketplace journey (P10)", () => {
 
         // Hiring one rejects the others and closes the project to new bids.
         const second = await post(agency.token, `/market/projects/${projectId}/bids`, {
+            milestones: outline,
+            deviationReason: "Priced for this test scenario only.",
             amountMinor: 45_000_000,
             weeks: 5,
         });
@@ -345,6 +361,8 @@ describe("marketplace journey (P10)", () => {
         expect(
             (
                 await post(otherAgency.token, `/market/projects/${projectId}/bids`, {
+                    milestones: outline,
+                    deviationReason: "Priced for this test scenario only.",
                     amountMinor: 1,
                     weeks: 1,
                 })
@@ -379,6 +397,8 @@ describe("marketplace journey (P10)", () => {
         const ok = await person("agency", "Verified");
         await verify(ok, "Verified");
         const bad = await post(ok.token, `/market/projects/${projectId}/bids`, {
+            milestones: outline,
+            deviationReason: "Priced for this test scenario only.",
             amountMinor: 1000,
             weeks: 2,
             note: "mail me at a@b.com",
@@ -387,6 +407,8 @@ describe("marketplace journey (P10)", () => {
         expect(
             (
                 await post(rookie.token, `/market/projects/${projectId}/bids`, {
+                    milestones: outline,
+                    deviationReason: "Priced for this test scenario only.",
                     amountMinor: 1000,
                     weeks: 2,
                 })
@@ -400,6 +422,8 @@ describe("change requests and disputes by the parties (P10 J-09)", () => {
         const { client, agency, projectId } = await scenario();
         const stranger = await person("client", "Stranger");
         const bid = await post(agency.token, `/market/projects/${projectId}/bids`, {
+            milestones: outline,
+            deviationReason: "Priced for this test scenario only.",
             amountMinor: 10_000_000,
             weeks: 3,
         });
@@ -538,6 +562,8 @@ describe("change requests and disputes by the parties (P10 J-09)", () => {
 const earn = async (amountMinor: number) => {
     const { client, agency, projectId } = await scenario();
     const bid = await post(agency.token, `/market/projects/${projectId}/bids`, {
+        milestones: outline,
+        deviationReason: "Priced for this test scenario only.",
         amountMinor,
         weeks: 4,
     });
@@ -714,6 +740,8 @@ describe("messages between a client and a bidding agency", () => {
     it("keeps strangers out, filters contact details until the hire, counts unread and pages", async () => {
         const { client, agency, projectId } = await scenario();
         const bid = await post(agency.token, `/market/projects/${projectId}/bids`, {
+            milestones: outline,
+            deviationReason: "Priced for this test scenario only.",
             amountMinor: 5_000_000,
             weeks: 4,
         });

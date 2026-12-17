@@ -22,6 +22,7 @@ import {
     deliveryNoteSchema,
     pageQuerySchema,
     placeBidSchema,
+    reviseBidSchema,
     sponsorshipApplySchema,
     planSchema,
     updateProjectSchema,
@@ -208,6 +209,18 @@ export const registerMarketRoutes = (router: Router): void => {
         validateBody(placeBidSchema),
         command("bid.place", "One live bid per agency and project (unique).", ({ req, session }) =>
             idOf(marketFlowService.bid(me(req), id(req), req.body as never, session)),
+        ),
+    );
+    router.patch(
+        "/market/bids/:id",
+        ...agency,
+        validateBody(reviseBidSchema),
+        command(
+            "bid.revise",
+            "The bid's version is a compare-and-set, so a replay cannot apply twice.",
+            ({ req, session }) =>
+                marketFlowService.revise(me(req), id(req), req.body as never, session),
+            "Bid revised",
         ),
     );
     router.post(
