@@ -88,6 +88,8 @@ export const reviewDetailSchema = z.object({
     confidence: z.number(),
     language: z.enum(review_languages),
     brief: z.string(),
+    /** The brief behind this review, so the queue can print its Scope Pack and estimate (N-PDF-01, R5-05). */
+    briefId: z.string().nullable(),
     project: z.string(),
     client: z.string(),
     company: z.string(),

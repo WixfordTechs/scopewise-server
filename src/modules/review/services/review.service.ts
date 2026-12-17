@@ -642,6 +642,7 @@ export class ReviewService {
             confidence: doc.confidence,
             language: doc.language,
             brief: doc.brief,
+            briefId: doc.briefRef?.toString() ?? null,
             project: doc.projectSnapshot.title,
             client: doc.clientSnapshot.name ?? "",
             company: doc.clientSnapshot.company ?? "",

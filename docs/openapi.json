@@ -13484,6 +13484,12 @@
                         "brief": {
                           "type": "string"
                         },
+                        "briefId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "project": {
                           "type": "string"
                         },
@@ -13683,6 +13689,7 @@
                         "confidence",
                         "language",
                         "brief",
+                        "briefId",
                         "project",
                         "client",
                         "company",
