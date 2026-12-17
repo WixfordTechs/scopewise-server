@@ -6,6 +6,8 @@ export const milestone_states = [
     "submitted",
     "approved",
     "changes_requested",
+    /** The project was cancelled before this milestone started; nothing was held for it (D6, R4-05). */
+    "cancelled",
 ] as const;
 export type MilestoneState = (typeof milestone_states)[number];
 /** Non-monetary label a dispute decision leaves on a milestone. Money is P8's. */

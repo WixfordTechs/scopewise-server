@@ -9,7 +9,10 @@ import {
 } from "@shared/errors/app.error.js";
 import { BidModel } from "@modules/marketplace/models/bid.model.js";
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
-import { assertNoContact } from "@modules/marketplace/services/market-flow.service.js";
+import {
+    assertNoContact,
+    marketFlowService,
+} from "@modules/marketplace/services/market-flow.service.js";
 import { queueNotice } from "@modules/marketplace/services/marketplace-notice.js";
 import { FundModel } from "@modules/money/models/fund.model.js";
 import { moneyService, type MoneyService } from "@modules/money/services/money.service.js";
@@ -338,6 +341,95 @@ export class DeliveryFlowService {
         if (res.matchedCount === 0) {
             throw new ConflictError("The due week can only change before the milestone starts.");
         }
+    }
+
+    // ---- completion and cancellation (R4-05) ---------------------------------------------------------------
+
+    /**
+     * One cancel action for both shapes of project (D6, R4-05). With no agency hired it is the client withdrawing
+     * before anyone is chosen, which closes the open bids. With an agency hired either party may cancel: approved
+     * milestones stay as they are, a milestone still running whose money is held goes to a ScopeWise dispute that
+     * staff decide, and milestones that never started end as `cancelled`. Nothing is released here; money is R6.
+     */
+    public async cancelProject(
+        userId: string,
+        projectId: string,
+        session: ClientSession,
+    ): Promise<{ disputes: number }> {
+        const project = await ProjectModel.findById(oid(projectId)).session(session).exec();
+        if (!project?.agencyId) {
+            await marketFlowService.cancel(userId, projectId, session);
+            return { disputes: 0 };
+        }
+        const party = await this.partyOf(userId, projectId, session);
+        const closed = await ProjectModel.updateOne(
+            { _id: project._id, status: { $ne: "closed" } },
+            { $set: { status: "closed", closedReason: "cancelled" } },
+            { session },
+        ).exec();
+        if (closed.matchedCount === 0) throw new ConflictError("This project is already closed.");
+        const milestones = await MilestoneModel.find({ projectId: project._id })
+            .sort({ number: 1 })
+            .session(session)
+            .exec();
+        let disputes = 0;
+        let ended = 0;
+        for (const milestone of milestones) {
+            // Finished work is money already released (R6): nothing here touches it.
+            if (milestone.state === "approved" || milestone.disputed) continue;
+            const running =
+                milestone.state === "in_progress" ||
+                milestone.state === "submitted" ||
+                milestone.state === "changes_requested";
+            if (running && milestone.fundId) {
+                await disputeService.openForCancellation(
+                    { milestoneId: milestone._id.toString(), by: party, byId: userId },
+                    session,
+                );
+                disputes += 1;
+                continue;
+            }
+            const res = await MilestoneModel.updateOne(
+                { _id: milestone._id, state: { $nin: ["approved", "cancelled"] }, disputed: false },
+                { $set: { state: "cancelled" } },
+                { session },
+            ).exec();
+            if (res.modifiedCount === 1) ended += 1;
+        }
+        await this.audit.record(
+            {
+                event: "delivery.project_cancelled",
+                actorId: userId,
+                targetType: "project",
+                targetId: project._id,
+                metadata: { by: party, milestones: ended, disputes },
+            },
+            { session },
+        );
+        await recordActivity(session, {
+            projectId: project._id,
+            actor: party,
+            kind: "project_cancelled",
+            text:
+                disputes > 0
+                    ? `The ${party} cancelled the project. ${disputes} running milestone${disputes === 1 ? "" : "s"} went to ScopeWise to decide.`
+                    : `The ${party} cancelled the project.`,
+        });
+        const other = party === "client" ? project.agencyId : project.clientId;
+        await queueNotice(
+            {
+                userId: other.toString(),
+                kind: "market.project_cancelled",
+                title: "The project was cancelled",
+                subtitle:
+                    disputes > 0
+                        ? "One of its milestones is with ScopeWise to decide how the held money is split."
+                        : "Open the project to see what it means for the milestones.",
+                key: `project:${project._id.toString()}:cancelled`,
+            },
+            session,
+        );
+        return { disputes };
     }
 
     // ---- J-09: the existing services behind customer routes -------------------------------------------------

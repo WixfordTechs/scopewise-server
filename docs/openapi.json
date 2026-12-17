@@ -5152,6 +5152,7 @@
                               "delivery.agreement_version_created",
                               "delivery.agreement_accepted",
                               "delivery.agreement_locked",
+                              "delivery.project_cancelled",
                               "dispute.asked",
                               "dispute.decided",
                               "marketplace.review_published",
@@ -59194,7 +59195,7 @@
         "tags": [
           "Customer auth"
         ],
-        "summary": "Cancel a project that has no agency yet; its open bids end",
+        "summary": "Cancel a project: by the client before a hire (its open bids end), or by either party after one (a running funded milestone goes to a dispute)",
         "description": "Any signed-in customer.",
         "security": [
           {

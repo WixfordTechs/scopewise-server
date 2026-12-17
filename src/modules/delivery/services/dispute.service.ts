@@ -12,7 +12,7 @@ import type { AuthenticatedStaff } from "@modules/staff-auth/types/staff-auth.ty
 import { StaffModel } from "@modules/staff-auth/models/staff.model.js";
 import type { DecisionKind, Party } from "@modules/delivery/delivery.constants.js";
 import { DisputeModel } from "@modules/delivery/models/dispute.model.js";
-import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
+import { MilestoneModel, type MilestoneDoc } from "@modules/delivery/models/milestone.model.js";
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { queueNotice } from "@modules/marketplace/services/marketplace-notice.js";
 import { loadNames } from "@modules/delivery/services/names.js";
@@ -273,18 +273,87 @@ export class DisputeService {
         input: { milestoneId: string; by: Party; byId: string; title: string; statement: string },
         session: ClientSession,
     ): Promise<string> {
-        const milestone = await MilestoneModel.findById(oid(input.milestoneId, "Milestone"))
+        const milestone = await this.partyMilestone(
+            input.milestoneId,
+            input.by,
+            input.byId,
+            session,
+        );
+        if (milestone.state !== "submitted" || !milestone.fundId) {
+            throw new ConflictError("A dispute needs a submitted, funded milestone.");
+        }
+        return this.record(
+            {
+                milestone,
+                by: input.by,
+                byId: input.byId,
+                title: input.title,
+                statement: input.statement,
+            },
+            session,
+        );
+    }
+
+    /**
+     * A project cancelled while a milestone was running goes to staff automatically (D6, R4-05): the cancelling party
+     * is the opener, and the milestone freezes with its money where it is until staff decide the split.
+     */
+    public async openForCancellation(
+        input: { milestoneId: string; by: Party; byId: string },
+        session: ClientSession,
+    ): Promise<string> {
+        const milestone = await this.partyMilestone(
+            input.milestoneId,
+            input.by,
+            input.byId,
+            session,
+        );
+        if (!milestone.fundId) {
+            throw new ConflictError("Only a milestone whose money is held goes to a dispute.");
+        }
+        const statement = `The project was cancelled while this milestone was ${milestone.state}. ScopeWise staff decide how its held money is split.`;
+        return this.record(
+            {
+                milestone,
+                by: input.by,
+                byId: input.byId,
+                title: `Cancelled project: milestone ${milestone.number}`,
+                statement,
+            },
+            session,
+        );
+    }
+
+    private async partyMilestone(
+        milestoneId: string,
+        by: Party,
+        byId: string,
+        session: ClientSession,
+    ) {
+        const milestone = await MilestoneModel.findById(oid(milestoneId, "Milestone"))
             .session(session)
             .exec();
         if (!milestone) throw new NotFoundError("That milestone does not exist.");
         const project = await ProjectModel.findById(milestone.projectId).session(session).exec();
-        const owner = input.by === "client" ? project?.clientId : project?.agencyId;
-        if (owner?.toString() !== input.byId || !project) {
+        const owner = by === "client" ? project?.clientId : project?.agencyId;
+        if (owner?.toString() !== byId || !project) {
             throw new ForbiddenError("You are not a party to this project.");
         }
-        if (milestone.state !== "submitted" || !milestone.fundId) {
-            throw new ConflictError("A dispute needs a submitted, funded milestone.");
-        }
+        return milestone;
+    }
+
+    /** Freezes the milestone and writes the dispute in the caller's transaction. */
+    private async record(
+        input: {
+            milestone: MilestoneDoc;
+            by: Party;
+            byId: string;
+            title: string;
+            statement: string;
+        },
+        session: ClientSession,
+    ): Promise<string> {
+        const { milestone, by, byId } = input;
         const frozen = await MilestoneModel.updateOne(
             { _id: milestone._id, disputed: false },
             { $set: { disputed: true } },
@@ -297,11 +366,11 @@ export class DisputeService {
                 {
                     milestoneId: milestone._id,
                     projectId: milestone.projectId,
-                    openedBy: input.by,
-                    openedById: new Types.ObjectId(input.byId),
+                    openedBy: by,
+                    openedById: new Types.ObjectId(byId),
                     title: input.title,
                     lockedScope: milestone.scope,
-                    ...(input.by === "client"
+                    ...(by === "client"
                         ? { clientStatement: input.statement }
                         : { agencyStatement: input.statement }),
                 },

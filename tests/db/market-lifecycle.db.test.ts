@@ -173,16 +173,25 @@ describe("cancelling a project", () => {
         expect((await post(client.token, `/market/projects/${projectId}/cancel`)).status).toBe(409);
     });
 
-    it("is refused after a hire, and for someone else's project", async () => {
-        const { client, projectId, bidFrom } = await setup();
-        const one = await bidFrom("Studio One");
+    it("is out of reach for someone else's project", async () => {
+        const { client, projectId } = await setup();
         const stranger = await person("client", "Someone Else");
         expect((await post(stranger.token, `/market/projects/${projectId}/cancel`)).status).toBe(
             404,
         );
-        await post(client.token, `/market/bids/${one.bidId}/hire`);
-        expect((await post(client.token, `/market/projects/${projectId}/cancel`)).status).toBe(409);
         expect((await ProjectModel.findById(projectId).lean())?.status).toBe("published");
+        expect(client.id).toBeTruthy();
+    });
+
+    it("goes on to the hired shape after a hire, which either party may cancel (D6)", async () => {
+        const { client, projectId, bidFrom } = await setup();
+        const one = await bidFrom("Studio One");
+        await post(client.token, `/market/bids/${one.bidId}/hire`);
+        expect((await post(client.token, `/market/projects/${projectId}/cancel`)).status).toBe(200);
+        expect(await ProjectModel.findById(projectId).lean()).toMatchObject({
+            status: "closed",
+            closedReason: "cancelled",
+        });
     });
 });
 

@@ -127,8 +127,8 @@ export const market_endpoints: readonly MarketEndpoint[] = [
     {
         method: "post",
         path: "/market/projects/{id}/cancel",
-        role: "client",
-        summary: "Cancel a project that has no agency yet; its open bids end",
+        summary:
+            "Cancel a project: by the client before a hire (its open bids end), or by either party after one (a running funded milestone goes to a dispute)",
         success: done,
         errors: err,
     },
