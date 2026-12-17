@@ -131,6 +131,15 @@ const projectView = z
         domains: z.array(z.string()),
         desiredWeeks: z.number().int().nullable(),
         briefId: z.string().nullable(),
+        /** What the asking agency must sign before bidding; null for the client. */
+        nda: z
+            .object({
+                required: z.boolean(),
+                version: z.number().int().nullable(),
+                accepted: z.boolean(),
+            })
+            .strict()
+            .nullable(),
         scopePackNumber: z.number().int().nullable(),
         /** The asking agency's own fit for this project; null for the client, or when nothing can be matched. */
         fit: z.number().int().nullable(),
@@ -151,6 +160,10 @@ export const projectListSchema = z
     .object({ projects: z.array(projectView), next: z.string().nullable() })
     .strict();
 export const bidViewSchema = bidView;
+
+export const ndaAcceptedSchema = z
+    .object({ version: z.number().int(), acceptedAt: z.string() })
+    .strict();
 
 export const compareQuerySchema = z
     .object({

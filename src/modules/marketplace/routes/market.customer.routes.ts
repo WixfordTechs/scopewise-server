@@ -226,6 +226,16 @@ export const registerMarketRoutes = (router: Router): void => {
             idOf(marketFlowService.bid(me(req), id(req), req.body as never, session)),
         ),
     );
+    router.post(
+        "/market/projects/:id/nda",
+        ...agency,
+        command(
+            "project.accept_nda",
+            "One acceptance per agency and project (unique); a replay returns the first.",
+            ({ req, session }) => marketFlowService.acceptNda(me(req), id(req), session),
+            "NDA accepted",
+        ),
+    );
     router.patch(
         "/market/bids/:id",
         ...agency,

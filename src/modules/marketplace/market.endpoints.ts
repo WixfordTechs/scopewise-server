@@ -24,6 +24,7 @@ import {
     idResultSchema,
     compareQuerySchema,
     compareViewSchema,
+    ndaAcceptedSchema,
     placeBidSchema,
     reviseBidSchema,
     planSchema,
@@ -108,6 +109,14 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         summary: "Edit a draft project",
         body: updateProjectSchema,
         success: done,
+        errors: err,
+    },
+    {
+        method: "post",
+        path: "/market/projects/{id}/nda",
+        role: "agency",
+        summary: "Accept the project's NDA (version, time and user are recorded)",
+        success: { status: 200, description: "The recorded acceptance", data: ndaAcceptedSchema },
         errors: err,
     },
     {

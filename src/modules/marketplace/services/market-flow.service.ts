@@ -12,6 +12,8 @@ import {
     type ProjectNeeds,
     type RankingService,
 } from "@modules/marketplace/services/ranking.service.js";
+import { LegalPageModel } from "@modules/settings/models/legal-page.model.js";
+import { NdaAcceptanceModel } from "@modules/marketplace/models/nda-acceptance.model.js";
 import { publishGate, type PublishGate } from "@modules/marketplace/publish-gate.js";
 import { BriefModel } from "@modules/brief/models/brief.model.js";
 import { ScopePackModel } from "@modules/scope/models/scope-pack.model.js";
@@ -391,6 +393,76 @@ export class MarketFlowService {
         };
     }
 
+    /** A bid needs the project's NDA accepted, once an NDA is published. */
+    private async requireNda(
+        agencyId: string,
+        projectId: Types.ObjectId,
+        session: ClientSession,
+    ): Promise<void> {
+        if ((await this.currentNda(session)) === null) return;
+        const accepted = await NdaAcceptanceModel.exists({
+            projectId,
+            userId: oid(agencyId),
+        }).session(session);
+        if (!accepted) throw new PreconditionFailedError("Accept the NDA for this project to bid.");
+    }
+
+    /** The version of the NDA the platform currently publishes, or null when none is published (development: no gate). */
+    private async currentNda(session?: ClientSession): Promise<number | null> {
+        const page = await LegalPageModel.findOne({ page: "nda" })
+            .select({ history: { $slice: -1 } })
+            .session(session ?? null)
+            .lean()
+            .exec();
+        return page?.history[0]?.version ?? null;
+    }
+
+    /**
+     * An agency accepts the project's NDA (X-MKT-02): the version, the time and the user are recorded and staff can
+     * read them. Accepting twice changes nothing. With no published NDA there is nothing to accept.
+     */
+    public async acceptNda(
+        agencyId: string,
+        projectId: string,
+        session: ClientSession,
+    ): Promise<{ version: number; acceptedAt: string }> {
+        await this.requireBidder(agencyId);
+        const project = await ProjectModel.findOne({ _id: oid(projectId), status: "published" })
+            .session(session)
+            .lean()
+            .exec();
+        if (!project) throw new NotFoundError("That project does not exist.");
+        const version = await this.currentNda(session);
+        if (version === null)
+            throw new ConflictError("There is no NDA to accept for this project.");
+        const existing = await NdaAcceptanceModel.findOne({
+            projectId: project._id,
+            userId: oid(agencyId),
+        })
+            .session(session)
+            .lean()
+            .exec();
+        if (existing) {
+            return { version: existing.version, acceptedAt: existing.acceptedAt.toISOString() };
+        }
+        const [row] = await NdaAcceptanceModel.create(
+            [{ projectId: project._id, userId: oid(agencyId), version }],
+            { session },
+        );
+        if (!row) throw new ConflictError("The NDA could not be recorded.");
+        await this.audit.record(
+            {
+                event: "market.nda_accepted",
+                actorId: agencyId,
+                targetType: "project",
+                targetId: project._id,
+                metadata: { version },
+            },
+            { session },
+        );
+        return { version, acceptedAt: row.acceptedAt.toISOString() };
+    }
+
     public async bid(
         agencyId: string,
         projectId: string,
@@ -413,6 +485,7 @@ export class MarketFlowService {
             .session(session)
             .exec();
         if (!project) throw new NotFoundError("That project does not exist.");
+        await this.requireNda(agencyId, project._id, session);
         await this.refuseContact(agencyId, project, input);
         const offer = this.offer(project, input, now);
         const fit = await this.fitOf(project, agencyId, offer, session);
@@ -958,6 +1031,17 @@ export class MarketFlowService {
               ])
             : [null, null];
         const askerFacts = asker ? facts?.get(asker.toString()) : undefined;
+        const [ndaVersion, signed] = asker
+            ? await Promise.all([
+                  this.currentNda(session),
+                  NdaAcceptanceModel.find({ projectId: { $in: ids }, userId: asker })
+                      .select({ projectId: 1 })
+                      .session(session ?? null)
+                      .lean()
+                      .exec(),
+              ])
+            : [null, []];
+        const signedIds = new Set(signed.map((s) => s.projectId.toString()));
         const [counts, milestones] = await Promise.all([
             BidModel.aggregate<{ _id: Types.ObjectId; n: number }>([
                 {
@@ -995,6 +1079,13 @@ export class MarketFlowService {
                 desiredWeeks: p.desiredWeeks ?? null,
                 briefId: role === "client" ? (p.briefId?.toString() ?? null) : null,
                 scopePackNumber: p.scopePackNumber ?? null,
+                nda: asker
+                    ? {
+                          required: ndaVersion !== null,
+                          version: ndaVersion,
+                          accepted: signedIds.has(p._id.toString()),
+                      }
+                    : null,
                 fit:
                     config && askerFacts
                         ? this.ranking.fit(needsOf(p), askerFacts, null, config).fit

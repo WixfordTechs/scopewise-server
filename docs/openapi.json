@@ -5120,6 +5120,7 @@
                               "market.bid_placed",
                               "market.bid_revised",
                               "market.bid_withdrawn",
+                              "market.nda_accepted",
                               "market.plan_accepted",
                               "crm.lead_created",
                               "crm.lead_matched",
@@ -58282,6 +58283,32 @@
                                   "null"
                                 ]
                               },
+                              "nda": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "required": {
+                                    "type": "boolean"
+                                  },
+                                  "version": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  },
+                                  "accepted": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "required",
+                                  "version",
+                                  "accepted"
+                                ],
+                                "additionalProperties": false
+                              },
                               "scopePackNumber": {
                                 "type": [
                                   "integer",
@@ -58389,6 +58416,7 @@
                               "domains",
                               "desiredWeeks",
                               "briefId",
+                              "nda",
                               "scopePackNumber",
                               "fit",
                               "budgetMinor",
@@ -58716,6 +58744,32 @@
                             "null"
                           ]
                         },
+                        "nda": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "required": {
+                              "type": "boolean"
+                            },
+                            "version": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "accepted": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "required",
+                            "version",
+                            "accepted"
+                          ],
+                          "additionalProperties": false
+                        },
                         "scopePackNumber": {
                           "type": [
                             "integer",
@@ -58823,6 +58877,7 @@
                         "domains",
                         "desiredWeeks",
                         "briefId",
+                        "nda",
                         "scopePackNumber",
                         "fit",
                         "budgetMinor",
@@ -58869,6 +58924,132 @@
           },
           "412": {
             "description": "A precondition is not met yet (evidence missing, reapply window closed, or the record already decided)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/market/projects/{id}/nda": {
+      "post": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Accept the project's NDA (version, time and user are recorded)",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The recorded acceptance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "acceptedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "acceptedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The profile was saved elsewhere; reload to get the current version",
             "content": {
               "application/json": {
                 "schema": {
@@ -60774,6 +60955,32 @@
                                   "null"
                                 ]
                               },
+                              "nda": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "required": {
+                                    "type": "boolean"
+                                  },
+                                  "version": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  },
+                                  "accepted": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "required",
+                                  "version",
+                                  "accepted"
+                                ],
+                                "additionalProperties": false
+                              },
                               "scopePackNumber": {
                                 "type": [
                                   "integer",
@@ -60881,6 +61088,7 @@
                               "domains",
                               "desiredWeeks",
                               "briefId",
+                              "nda",
                               "scopePackNumber",
                               "fit",
                               "budgetMinor",
