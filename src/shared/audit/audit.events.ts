@@ -65,6 +65,7 @@ export const audit_event_metadata = {
     "market.bid_revised": ["amountMinor", "weeks", "deviationBps", "version", "wasShortlisted"],
     "market.bid_withdrawn": ["version"],
     "market.nda_accepted": ["version"],
+    "market.project_cancelled": ["from", "bidsClosed"],
     "market.connection_approved": ["amountMinor", "weeks"],
     "market.plan_accepted": ["milestones", "totalMinor"],
     "crm.lead_created": ["kind", "source"],

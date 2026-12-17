@@ -22,6 +22,8 @@ export interface ProjectDoc {
     domains: string[];
     /** How long the client hopes the work takes; null when they did not say. */
     desiredWeeks: number | null;
+    /** Why a closed project closed: finished with an agency, or withdrawn by the client before any hire. */
+    closedReason: "completed" | "cancelled" | null;
     /** The brief this project was made from; null for a project typed in by hand. */
     briefId: Types.ObjectId | null;
     /** The Scope Pack version that was locked when the project was published. */
@@ -50,6 +52,7 @@ const schema = new Schema<ProjectDoc>(
         stack: { type: [String], default: [] },
         domains: { type: [String], default: [] },
         desiredWeeks: { type: Number, default: null, min: 1, max: 260 },
+        closedReason: { type: String, enum: ["completed", "cancelled"], default: null },
         briefId: { type: Schema.Types.ObjectId, default: null },
         scopePackNumber: { type: Number, default: null },
         agencyId: { type: Schema.Types.ObjectId, default: null },

@@ -22,7 +22,7 @@ export const startNextMilestone = async (
     if (!open) {
         await ProjectModel.updateOne(
             { _id: projectId, status: "published" },
-            { $set: { status: "closed" } },
+            { $set: { status: "closed", closedReason: "completed" } },
             { session },
         ).exec();
     }

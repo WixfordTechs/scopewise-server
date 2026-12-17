@@ -112,6 +112,16 @@ export const registerMarketRoutes = (router: Router): void => {
         ),
     );
     router.post(
+        "/market/projects/:id/cancel",
+        ...client,
+        command(
+            "project.cancel",
+            "The status moves to closed once, and only while no agency is hired.",
+            ({ req, session }) => marketFlowService.cancel(me(req), id(req), session),
+            "Project cancelled",
+        ),
+    );
+    router.post(
         "/market/projects/:id/publish",
         ...client,
         command(

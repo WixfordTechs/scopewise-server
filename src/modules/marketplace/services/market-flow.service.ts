@@ -218,6 +218,57 @@ export class MarketFlowService {
         if (res.matchedCount === 0) await this.explainMissing(clientId, id, session);
     }
 
+    /**
+     * The client withdraws a published project that has no agency yet. Its live bids end with it (D2: a bid ends
+     * early when the project closes) and each agency is told once. After a hire the project is not cancelled here:
+     * that goes through the cancellation rules (D6, R4).
+     */
+    public async cancel(clientId: string, id: string, session: ClientSession): Promise<void> {
+        const project = await this.ownProject(clientId, id, session);
+        const moved = await ProjectModel.updateOne(
+            { _id: project._id, status: { $in: ["draft", "published"] }, agencyId: null },
+            { $set: { status: "closed", closedReason: "cancelled" } },
+            { session },
+        ).exec();
+        if (moved.matchedCount === 0) {
+            throw new ConflictError("Only a project without an agency can be cancelled here.");
+        }
+        const live = await BidModel.find({
+            projectId: project._id,
+            status: { $in: ["submitted", "shortlisted"] },
+        })
+            .session(session)
+            .lean()
+            .exec();
+        await BidModel.updateMany(
+            { _id: { $in: live.map((b) => b._id) } },
+            { $set: { status: "rejected" } },
+            { session },
+        ).exec();
+        await this.audit.record(
+            {
+                event: "market.project_cancelled",
+                actorId: clientId,
+                targetType: "project",
+                targetId: project._id,
+                metadata: { from: project.status, bidsClosed: live.length },
+            },
+            { session },
+        );
+        for (const bid of live) {
+            await queueNotice(
+                {
+                    userId: bid.agencyId.toString(),
+                    kind: "market.bid_closed",
+                    title: "A project you bid on was withdrawn",
+                    subtitle: "The client closed it before choosing an agency.",
+                    key: `bid:${bid._id.toString()}:project_cancelled`,
+                },
+                session,
+            );
+        }
+    }
+
     public async publish(clientId: string, id: string, session: ClientSession): Promise<void> {
         const project = await this.ownProject(clientId, id, session);
         if (project.status !== "draft") throw new ConflictError("Only a draft can be published.");
