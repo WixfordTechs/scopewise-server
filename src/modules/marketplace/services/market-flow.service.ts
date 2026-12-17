@@ -26,6 +26,7 @@ import {
     type EligibilityService,
 } from "@modules/verification/services/eligibility.service.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
+import { milestone_revision_limit } from "@modules/delivery/delivery.constants.js";
 import { loadNames } from "@modules/delivery/services/names.js";
 import {
     bid_rules,
@@ -1307,6 +1308,16 @@ export class MarketFlowService {
                     disputed: m.disputed,
                     funded: m.fundId !== null,
                     submittedAt: m.submittedAt?.toISOString() ?? null,
+                    dueWeek: m.dueWeek ?? null,
+                    revisionCount: m.revisionCount ?? 0,
+                    revisionsLeft: Math.max(0, milestone_revision_limit - (m.revisionCount ?? 0)),
+                    deliverables: (m.deliverables ?? []).map((d) => ({
+                        number: d.number,
+                        note: d.note,
+                        links: d.links,
+                        submittedAt: d.submittedAt.toISOString(),
+                        reviewNote: d.reviewNote ?? null,
+                    })),
                 })),
             };
         });

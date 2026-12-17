@@ -22,6 +22,7 @@ import {
     compareQuerySchema,
     createProjectSchema,
     deliveryNoteSchema,
+    dueWeekSchema,
     pageQuerySchema,
     placeBidSchema,
     reviseBidSchema,
@@ -319,9 +320,27 @@ export const registerMarketRoutes = (router: Router): void => {
                     me(req),
                     id(req),
                     (req.body as { note: string }).note,
+                    (req.body as { links?: string[] }).links ?? [],
                     session,
                 ),
             "Milestone submitted",
+        ),
+    );
+    router.patch(
+        "/market/milestones/:id/due",
+        ...agency,
+        validateBody(dueWeekSchema),
+        command(
+            "milestone.due_week",
+            "Only a milestone that has not started takes a new due week.",
+            ({ req, session }) =>
+                deliveryFlowService.setDueWeek(
+                    me(req),
+                    id(req),
+                    (req.body as { dueWeek: number | null }).dueWeek,
+                    session,
+                ),
+            "Due week saved",
         ),
     );
 

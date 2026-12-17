@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { milestone_delivery_links_max } from "@modules/delivery/delivery.constants.js";
 import {
     bid_rules,
     bid_statuses,
@@ -72,6 +73,8 @@ export const planSchema = z
                     .object({
                         scope: z.string().trim().min(3).max(500),
                         amountMinor: z.number().int().min(1),
+                        /** Weeks from the project start. Shown on the schedule; a late week never blocks anything. */
+                        dueWeek: z.number().int().min(1).max(260).nullable().default(null),
                     })
                     .strict(),
             )
@@ -80,8 +83,26 @@ export const planSchema = z
     })
     .strict();
 
+/** A submission carries a note and up to five links; files join in R5, so nothing is uploaded here. */
 export const deliveryNoteSchema = z
-    .object({ note: z.string().trim().min(5, "Write a short delivery note.").max(500) })
+    .object({
+        note: z.string().trim().min(5, "Write a short delivery note.").max(500),
+        links: z
+            .array(
+                z
+                    .url("Each link has to be a full address.")
+                    .max(500)
+                    .refine((value) => value.startsWith("https://"), {
+                        message: "Links have to start with https://.",
+                    }),
+            )
+            .max(milestone_delivery_links_max, "Up to five links per submission.")
+            .default([]),
+    })
+    .strict();
+/** The agency may move a milestone's due week while it has not started; the week never blocks anything (D6). */
+export const dueWeekSchema = z
+    .object({ dueWeek: z.number().int().min(1).max(260).nullable() })
     .strict();
 export const changesNoteSchema = z
     .object({ note: z.string().trim().min(5, "Say what needs to change.").max(500) })
@@ -120,6 +141,23 @@ const milestoneView = z
         disputed: z.boolean(),
         funded: z.boolean(),
         submittedAt: iso.nullable(),
+        /** Weeks from the project start; shown on the schedule and never enforced (D6). */
+        dueWeek: z.number().int().nullable(),
+        revisionCount: z.number().int(),
+        /** How many times this milestone may still be sent back; two in its whole life (D6). */
+        revisionsLeft: z.number().int(),
+        /** Every submission, oldest first, so an earlier round is never overwritten (R4-03). */
+        deliverables: z.array(
+            z
+                .object({
+                    number: z.number().int(),
+                    note: z.string(),
+                    links: z.array(z.string()),
+                    submittedAt: iso,
+                    reviewNote: z.string().nullable(),
+                })
+                .strict(),
+        ),
     })
     .strict();
 const projectView = z

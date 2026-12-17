@@ -33,6 +33,10 @@ export type AgreementStage = (typeof agreement_stages)[number];
 
 /** D-02: one nudge per request per 24 hours. */
 export const nudge_cooldown_ms = 24 * 60 * 60 * 1000;
+/** D6: how many times a client may send one milestone back, counted across the milestone's whole life. */
+export const milestone_revision_limit = 2;
+/** D6: how many links one submission may carry; files join in R5. */
+export const milestone_delivery_links_max = 5;
 /** D-08: target decision time. Shown, never enforced. */
 export const dispute_target_days = 7;
 

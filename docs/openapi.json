@@ -58398,6 +58398,56 @@
                                         "null"
                                       ],
                                       "format": "date-time"
+                                    },
+                                    "dueWeek": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ]
+                                    },
+                                    "revisionCount": {
+                                      "type": "integer"
+                                    },
+                                    "revisionsLeft": {
+                                      "type": "integer"
+                                    },
+                                    "deliverables": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "number": {
+                                            "type": "integer"
+                                          },
+                                          "note": {
+                                            "type": "string"
+                                          },
+                                          "links": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "submittedAt": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          "reviewNote": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "number",
+                                          "note",
+                                          "links",
+                                          "submittedAt",
+                                          "reviewNote"
+                                        ],
+                                        "additionalProperties": false
+                                      }
                                     }
                                   },
                                   "required": [
@@ -58408,7 +58458,11 @@
                                     "state",
                                     "disputed",
                                     "funded",
-                                    "submittedAt"
+                                    "submittedAt",
+                                    "dueWeek",
+                                    "revisionCount",
+                                    "revisionsLeft",
+                                    "deliverables"
                                   ],
                                   "additionalProperties": false
                                 }
@@ -58863,6 +58917,56 @@
                                   "null"
                                 ],
                                 "format": "date-time"
+                              },
+                              "dueWeek": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "revisionCount": {
+                                "type": "integer"
+                              },
+                              "revisionsLeft": {
+                                "type": "integer"
+                              },
+                              "deliverables": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "number": {
+                                      "type": "integer"
+                                    },
+                                    "note": {
+                                      "type": "string"
+                                    },
+                                    "links": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "submittedAt": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    "reviewNote": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "number",
+                                    "note",
+                                    "links",
+                                    "submittedAt",
+                                    "reviewNote"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               }
                             },
                             "required": [
@@ -58873,7 +58977,11 @@
                               "state",
                               "disputed",
                               "funded",
-                              "submittedAt"
+                              "submittedAt",
+                              "dueWeek",
+                              "revisionCount",
+                              "revisionsLeft",
+                              "deliverables"
                             ],
                             "additionalProperties": false
                           }
@@ -61383,6 +61491,56 @@
                                         "null"
                                       ],
                                       "format": "date-time"
+                                    },
+                                    "dueWeek": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ]
+                                    },
+                                    "revisionCount": {
+                                      "type": "integer"
+                                    },
+                                    "revisionsLeft": {
+                                      "type": "integer"
+                                    },
+                                    "deliverables": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "number": {
+                                            "type": "integer"
+                                          },
+                                          "note": {
+                                            "type": "string"
+                                          },
+                                          "links": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "submittedAt": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          "reviewNote": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "number",
+                                          "note",
+                                          "links",
+                                          "submittedAt",
+                                          "reviewNote"
+                                        ],
+                                        "additionalProperties": false
+                                      }
                                     }
                                   },
                                   "required": [
@@ -61393,7 +61551,11 @@
                                     "state",
                                     "disputed",
                                     "funded",
-                                    "submittedAt"
+                                    "submittedAt",
+                                    "dueWeek",
+                                    "revisionCount",
+                                    "revisionsLeft",
+                                    "deliverables"
                                   ],
                                   "additionalProperties": false
                                 }
@@ -62061,6 +62223,15 @@
                         "amountMinor": {
                           "type": "integer",
                           "minimum": 1
+                        },
+                        "dueWeek": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "maximum": 260,
+                          "default": null
                         }
                       },
                       "required": [
@@ -62176,7 +62347,7 @@
         "tags": [
           "Customer auth"
         ],
-        "summary": "Submit the current milestone (needs a held payment)",
+        "summary": "Submit the current milestone (needs a held payment); every submission is kept",
         "description": "Any signed-in customer.",
         "security": [
           {
@@ -62204,6 +62375,16 @@
                     "type": "string",
                     "minLength": 5,
                     "maxLength": 500
+                  },
+                  "links": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 500,
+                      "format": "uri"
+                    },
+                    "maxItems": 5,
+                    "default": []
                   }
                 },
                 "required": [
@@ -62293,6 +62474,142 @@
           },
           "412": {
             "description": "A precondition is not met yet (evidence missing, reapply window closed, or the record already decided)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/market/milestones/{id}/due": {
+      "patch": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Move the due week of a milestone that has not started (a due week never blocks anything)",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dueWeek": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 260
+                  }
+                },
+                "required": [
+                  "dueWeek"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The profile was saved elsewhere; reload to get the current version",
             "content": {
               "application/json": {
                 "schema": {

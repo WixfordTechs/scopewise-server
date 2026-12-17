@@ -22,7 +22,7 @@ import { reviewModerationService } from "@modules/delivery/services/review-moder
 import { ProjectActivityModel } from "@modules/delivery/models/project-activity.model.js";
 import { recordActivity } from "@modules/delivery/services/activity.js";
 import { agreementService } from "@modules/delivery/services/agreement.service.js";
-import type { Party } from "@modules/delivery/delivery.constants.js";
+import { milestone_revision_limit, type Party } from "@modules/delivery/delivery.constants.js";
 
 const oid = (value: string, what = "That record"): Types.ObjectId => {
     if (!Types.ObjectId.isValid(value)) throw new NotFoundError(`${what} does not exist.`);
@@ -45,7 +45,7 @@ export class DeliveryFlowService {
     public async proposePlan(
         agencyId: string,
         projectId: string,
-        plan: { scope: string; amountMinor: number }[],
+        plan: { scope: string; amountMinor: number; dueWeek?: number | null }[],
         session: ClientSession,
     ): Promise<void> {
         const project = await ProjectModel.findOne({ _id: oid(projectId), agencyId: oid(agencyId) })
@@ -82,6 +82,7 @@ export class DeliveryFlowService {
                 number: index + 1,
                 scope: m.scope,
                 amountMinor: m.amountMinor,
+                dueWeek: m.dueWeek ?? null,
                 state: "planned",
             })),
             { session },
@@ -174,6 +175,7 @@ export class DeliveryFlowService {
         agencyId: string,
         milestoneId: string,
         note: string,
+        links: readonly string[],
         session: ClientSession,
     ): Promise<void> {
         const { milestone, project } = await this.milestoneOf(
@@ -188,7 +190,10 @@ export class DeliveryFlowService {
                 "This milestone is waiting for the client's payment to be held by the payment partner.",
             );
         }
+        // The note is free text, so it keeps the same contact filter as every other note. The links are not filtered:
+        // they are a named part of the delivery record (R4-03), and D8's block is about contact before a connection.
         assertNoContact({ note });
+        const submittedAt = new Date();
         const res = await MilestoneModel.updateOne(
             {
                 _id: milestone._id,
@@ -198,9 +203,19 @@ export class DeliveryFlowService {
             {
                 $set: {
                     state: "submitted",
-                    submittedAt: new Date(),
+                    submittedAt,
                     deliveryNote: note,
                     changesNote: null,
+                },
+                // Every submission is kept, numbered, so a later round never overwrites an earlier one (R4-03).
+                $push: {
+                    deliverables: {
+                        number: milestone.deliverables.length + 1,
+                        note,
+                        links: [...links],
+                        submittedAt,
+                        reviewNote: null,
+                    },
                 },
             },
             { session },
@@ -247,6 +262,10 @@ export class DeliveryFlowService {
         await this.money.releaseByClient(clientId, fund._id.toString(), session);
     }
 
+    /**
+     * The client sends a submission back (D6). A milestone allows two revisions in its whole life; the third
+     * request is refused with a pointer to a priced change request, which only the agency can raise a plan for.
+     */
     public async requestChanges(
         clientId: string,
         milestoneId: string,
@@ -260,9 +279,23 @@ export class DeliveryFlowService {
             session,
         );
         assertNoContact({ note });
+        if (milestone.revisionCount >= milestone_revision_limit) {
+            throw new ConflictError(
+                `This milestone has used its ${milestone_revision_limit} revisions. Raise a change request instead: a new request is priced and the agency approves it.`,
+            );
+        }
+        const last = milestone.deliverables.length;
         const res = await MilestoneModel.updateOne(
             { _id: milestone._id, state: "submitted", disputed: false },
-            { $set: { state: "changes_requested", changesNote: note } },
+            {
+                $set: {
+                    state: "changes_requested",
+                    changesNote: note,
+                    // Keep the note with the submission it answers.
+                    ...(last > 0 && { [`deliverables.${last - 1}.reviewNote`]: note }),
+                },
+                $inc: { revisionCount: 1 },
+            },
             { session },
         ).exec();
         if (res.matchedCount === 0)
@@ -284,6 +317,27 @@ export class DeliveryFlowService {
             },
             session,
         );
+    }
+
+    /**
+     * The agency moves a milestone's due week while it has not started (D6). A due week is a plan, not a deadline:
+     * nothing is refused, approved or released because one passed, so this changes display data only.
+     */
+    public async setDueWeek(
+        agencyId: string,
+        milestoneId: string,
+        dueWeek: number | null,
+        session: ClientSession,
+    ): Promise<void> {
+        const { milestone } = await this.milestoneOf(milestoneId, "agency", agencyId, session);
+        const res = await MilestoneModel.updateOne(
+            { _id: milestone._id, state: "planned", disputed: false },
+            { $set: { dueWeek } },
+            { session },
+        ).exec();
+        if (res.matchedCount === 0) {
+            throw new ConflictError("The due week can only change before the milestone starts.");
+        }
     }
 
     // ---- J-09: the existing services behind customer routes -------------------------------------------------
