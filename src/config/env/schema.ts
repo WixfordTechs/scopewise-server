@@ -148,6 +148,12 @@ export const envSchema = z
         MEDIA_CLEANUP_INTERVAL_MS: EnvPrimitives.duration(15 * 60_000),
 
         /**
+         * How often files nobody attached are looked for. The rule is seven days of age (N-FILE-01), so a daily pass
+         * with a six-hour interval is already generous; `0` turns the job off.
+         */
+        FILE_SWEEP_INTERVAL_MS: EnvPrimitives.duration(6 * 60 * 60_000),
+
+        /**
          * Firebase Cloud Messaging. Optional as a group: without credentials
          * push notifications are skipped and the app still boots.
          */

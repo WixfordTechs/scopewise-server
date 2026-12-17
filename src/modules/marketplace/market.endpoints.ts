@@ -7,6 +7,7 @@ import {
     sendMessageSchema,
 } from "@modules/messaging/services/messaging.service.js";
 import { walletQuerySchema, withdrawSchema } from "@modules/money/services/wallet.service.js";
+import { fileListSchema, fileViewSchema } from "@modules/media/files.schemas.js";
 import {
     guestQuoteSchema,
     quoteAnswerSchema,
@@ -340,6 +341,35 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         summary: "The project's change requests, for its client or hired agency",
         success: { status: 200, description: "Change requests", data: changeListSchema },
         errors: [401, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/market/projects/{id}/files",
+        summary:
+            "Upload one file on a project (the body is the file's own bytes; the name travels in x-file-name). Either side of the project, up to 10 MB",
+        success: { status: 200, description: "The stored file", data: fileViewSchema },
+        errors: [400, 401, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/market/projects/{id}/files",
+        summary: "The files on a project, newest first, for its client or hired agency",
+        success: { status: 200, description: "The files", data: fileListSchema },
+        errors: [401, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/market/files/{id}",
+        summary: "One file, for a caller who may reach the record it belongs to",
+        success: { status: 200, description: "The file", data: fileViewSchema },
+        errors: [401, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/market/files/{id}/remove",
+        summary: "Remove a file you uploaded (a decided dispute keeps its evidence)",
+        success: done,
+        errors: [400, 401, 403, 404, 503],
     },
     {
         method: "get",

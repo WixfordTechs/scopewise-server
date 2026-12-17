@@ -2,7 +2,7 @@ import type { Request, Router } from "express";
 import type { ClientSession } from "mongoose";
 import { asyncHandler } from "@utils/async.handler.js";
 import { validateBody } from "@middleware/validate.middleware.js";
-import { UnauthorizedError } from "@shared/errors/app.error.js";
+import { UnauthorizedError, ValidationError } from "@shared/errors/app.error.js";
 import { ApiResponse } from "@shared/http/api-response.js";
 import { idempotentCommand } from "@shared/idempotency/idempotent-command.js";
 import { authenticateUser } from "@modules/user-auth/middleware/user-authenticate.middleware.js";
@@ -22,6 +22,8 @@ import {
     updateTaskSchema,
 } from "@modules/delivery/delivery.schemas.js";
 import { taskService } from "@modules/delivery/services/task.service.js";
+import { fileService, file_upload_body_limit } from "@modules/media/services/file.service.js";
+import express from "express";
 import {
     quoteAnswerSchema,
     quoteInputSchema,
@@ -65,6 +67,22 @@ const me = (req: Request): string => {
     return req.customer.id;
 };
 const id = (req: Request): string => String(req.params.id ?? "");
+/** The client's own file name, percent-encoded in a header so any alphabet survives the trip. */
+const fileNameOf = (req: Request): string => {
+    const raw = req.header("x-file-name") ?? "";
+    try {
+        return decodeURIComponent(raw).slice(0, 255);
+    } catch {
+        throw new ValidationError(
+            [{ field: "file", message: "The file name could not be read." }],
+            "The file name could not be read.",
+        );
+    }
+};
+/** The body's own content type is the file's type; anything unset is a plain download. */
+const contentTypeOf = (req: Request): string =>
+    (req.header("content-type") ?? "").split(";")[0]?.trim() ?? "application/octet-stream";
+
 /** D7: the accepting address, as the BFF forwarded it (never a client-supplied body field). */
 const clientIp = (req: Request): string => req.customerClient?.ip ?? req.ip ?? "unknown";
 /** A private link is guessed at by nobody: the guest routes are rate limited by address. */
@@ -474,6 +492,54 @@ export const registerMarketRoutes = (router: Router): void => {
                 (req.body as { text: string }).text,
                 session,
             ),
+        ),
+    );
+
+    // ---- files on a project (R5-01, R5-02): either side of the project, and nobody else ----
+    router.post(
+        "/market/projects/:id/files",
+        ...base,
+        // One file per request as raw bytes, so the larger body limit belongs to this route alone (X-FILE-01: 10 MB).
+        // The global JSON parser ignores this content type, and uploads are a stated exclusion from the idempotency
+        // wrapper (a retried upload makes a second file, not a corrupt project).
+        express.raw({ type: () => true, limit: file_upload_body_limit }),
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(
+                res,
+                await fileService.upload(
+                    me(req),
+                    { type: "project", id: id(req) },
+                    {
+                        bytes: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+                        filename: fileNameOf(req),
+                        contentType: contentTypeOf(req),
+                    },
+                ),
+            ),
+        ),
+    );
+    router.get(
+        "/market/projects/:id/files",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await fileService.list(me(req), { type: "project", id: id(req) })),
+        ),
+    );
+    router.get(
+        "/market/files/:id",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await fileService.one(me(req), id(req))),
+        ),
+    );
+    router.post(
+        "/market/files/:id/remove",
+        ...base,
+        command(
+            "file.remove",
+            "Only the uploader removes a file, and it is marked gone once.",
+            ({ req, session }) => fileService.remove(me(req), id(req), session),
+            "File removed",
         ),
     );
 

@@ -44,6 +44,7 @@ import "@modules/marketplace/models/introduction.model.js";
 import "@modules/delivery/models/milestone.model.js";
 import "@modules/delivery/models/task.model.js";
 import "@modules/quotes/models/quote.model.js";
+import "@modules/media/models/attachment.model.js";
 import "@modules/delivery/models/agreement.model.js";
 import "@modules/delivery/models/change-request.model.js";
 import "@modules/delivery/models/dispute.model.js";

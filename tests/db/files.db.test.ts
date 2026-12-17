@@ -1,0 +1,297 @@
+import type { Express } from "express";
+import { Types } from "mongoose";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { AuditEventModel } from "@shared/audit/audit.model.js";
+import { OutboxModel } from "@shared/outbox/outbox.model.js";
+import { IdempotencyModel } from "@shared/idempotency/idempotency.model.js";
+import { UserModel } from "@modules/user-auth/models/user.model.js";
+import { UserRoleModel } from "@modules/user-auth/models/user-role.model.js";
+import { UserSessionModel } from "@modules/user-auth/models/user-session.model.js";
+import { UserNotificationModel } from "@modules/notifications/models/user-notification.model.js";
+import { userSessionService } from "@modules/user-auth/services/user-session.service.js";
+import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
+import { verification_checks } from "@modules/profile/models/client-profile.model.js";
+import { VerificationApplicationModel } from "@modules/verification/models/verification-application.model.js";
+import { ProjectModel } from "@modules/marketplace/models/project.model.js";
+import { BidModel } from "@modules/marketplace/models/bid.model.js";
+import { AttachmentModel } from "@modules/media/models/attachment.model.js";
+import { MediaModel } from "@modules/media/models/media.model.js";
+import { fileService } from "@modules/media/services/file.service.js";
+import { hashPassword } from "@shared/security/password.service.js";
+import { connectIsolatedDb } from "./helpers.js";
+
+/**
+ * Files on a project (R5-01, R5-02): only the two parties reach them, the real bytes decide the type, a name with
+ * contact details is refused (D8), the uploader is the only one who removes a file, and storage is never left with
+ * bytes nobody tracks.
+ */
+const user_bff = "test-user-bff-secret-0123456789-abcdefgh";
+const prefix = "/api/v1/auth";
+
+const storage = vi.hoisted(() => ({
+    destroyed: [] as string[],
+    seq: 0,
+}));
+
+vi.mock("@shared/media/cloudinary.storage.js", () => ({
+    mediaStorage: {
+        isConfigured: () => true,
+        upload: (input: { scope: string; filename?: string; bytes: Buffer }) => {
+            storage.seq += 1;
+            const publicId = `scopewise/${input.scope}/test-${storage.seq}`;
+            return Promise.resolve({
+                publicId,
+                url: `https://res.cloudinary.com/test-cloud/raw/upload/v1/${publicId}`,
+                resourceType: "raw",
+                format: (input.filename ?? "").split(".").pop() ?? "",
+                bytes: input.bytes.byteLength,
+                width: 0,
+                height: 0,
+            });
+        },
+        destroy: (publicId: string) => {
+            storage.destroyed.push(publicId);
+            return Promise.resolve({ result: "ok" });
+        },
+    },
+}));
+
+let app: Express;
+let cleanup: () => Promise<void>;
+let ip = 0;
+let seq = 0;
+
+beforeAll(async () => {
+    cleanup = await connectIsolatedDb("files");
+    await Promise.all([
+        AuditEventModel.init(),
+        OutboxModel.init(),
+        IdempotencyModel.init(),
+        UserModel.init(),
+        UserRoleModel.init(),
+        UserSessionModel.init(),
+        UserNotificationModel.init(),
+        ProjectModel.init(),
+        BidModel.init(),
+        AttachmentModel.init(),
+        MediaModel.init(),
+        VerificationApplicationModel.init(),
+    ]);
+    const { AppFactory } = await import("@app");
+    app = AppFactory.create({ rateLimit: false });
+});
+afterAll(async () => {
+    await cleanup();
+});
+
+const headers = (token: string, withKey = true) => ({
+    "x-user-bff-key": user_bff,
+    "x-user-client-ip": `10.19.${Math.floor(++ip / 250)}.${(ip % 250) + 1}`,
+    authorization: `Bearer ${token}`,
+    ...(withKey
+        ? { "idempotency-key": `4a718293-aaaa-4999-eaaa-${String(++seq).padStart(12, "0")}` }
+        : {}),
+});
+const person = async (role: "client" | "agency", name: string) => {
+    const user = await UserModel.create({
+        email: `fl${++seq}@example.com`,
+        name,
+        status: "active",
+        passwordHash: await hashPassword("Strong-Pass-1"),
+        termsVersion: "draft-1",
+        termsAcceptedAt: new Date(),
+    });
+    await UserRoleModel.create({ userId: user._id, role });
+    const session = await userSessionService.create(user, true);
+    return { id: user.id as string, _id: user._id, token: session.token };
+};
+const verify = async (agency: { _id: Types.ObjectId }, name: string) => {
+    await AgencyProfileModel.create({ userId: agency._id, agencyName: name, slug: `f-${++seq}` });
+    await VerificationApplicationModel.create({
+        agencyUserId: agency._id,
+        status: "verified",
+        tier: "verified",
+        checks: Object.fromEntries(verification_checks.map((c) => [c, 1])),
+        checkMeta: {},
+        documents: [],
+        references: [],
+        affiliated: false,
+        version: 1,
+        submittedAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        suspended: false,
+    });
+};
+const post = (t: string, path: string, body: object = {}) =>
+    request(app).post(`${prefix}${path}`).set(headers(t)).send(body);
+const get = (t: string, path: string) =>
+    request(app).get(`${prefix}${path}`).set(headers(t, false));
+/** The upload route takes the file's own bytes, not JSON. */
+const upload = (t: string, projectId: string, filename: string, bytes: Buffer, type: string) =>
+    request(app)
+        .post(`${prefix}/market/projects/${projectId}/files`)
+        .set(headers(t))
+        .set("Content-Type", type)
+        .set("x-file-name", encodeURIComponent(filename))
+        .send(bytes);
+
+const pdf = (text = "ScopeWise"): Buffer =>
+    Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.from(text), Buffer.from("\n%%EOF\n")]);
+
+/** A hired project: the two parties are the client and studio one. */
+const hired = async () => {
+    const client = await person("client", "Rahim Traders");
+    const created = await post(client.token, "/market/projects", {
+        title: "A clinic booking platform",
+        scope: ["Booking"],
+        budgetMinor: 60_000_000,
+    });
+    const projectId = created.body.data.id as string;
+    await post(client.token, `/market/projects/${projectId}/publish`);
+    const agency = await person("agency", "Studio One");
+    await verify(agency, "Studio One");
+    const bid = await post(agency.token, `/market/projects/${projectId}/bids`, {
+        amountMinor: 60_000_000,
+        weeks: 10,
+        milestones: [{ scope: "All", sharePercent: 100 }],
+    });
+    await post(client.token, `/market/bids/${bid.body.data.id as string}/hire`);
+    return { client, agency, projectId };
+};
+
+describe("files on a project", () => {
+    it("stores the bytes, shows them to both parties and to nobody else", async () => {
+        const { client, agency, projectId } = await hired();
+        const uploaded = await upload(
+            client.token,
+            projectId,
+            "discovery-notes.pdf",
+            pdf(),
+            "application/pdf",
+        );
+        expect(uploaded.status).toBe(200);
+        expect(uploaded.body.data).toMatchObject({
+            filename: "discovery-notes.pdf",
+            contentType: "application/pdf",
+            mine: true,
+            // Nothing scans files yet, and the record says so rather than claiming a check (X-FILE-01).
+            scan: "unscanned",
+        });
+        expect(uploaded.body.data.url).toContain("res.cloudinary.com");
+
+        const forClient = await get(client.token, `/market/projects/${projectId}/files`);
+        expect(forClient.body.data.files).toHaveLength(1);
+        const forAgency = await get(agency.token, `/market/projects/${projectId}/files`);
+        expect(forAgency.body.data.files[0]).toMatchObject({
+            filename: "discovery-notes.pdf",
+            mine: false,
+        });
+        // The agency may read one file by id; it is a party to the project.
+        expect((await get(agency.token, `/market/files/${uploaded.body.data.id}`)).status).toBe(
+            200,
+        );
+
+        const stranger = await person("client", "Someone Else");
+        expect((await get(stranger.token, `/market/projects/${projectId}/files`)).status).toBe(404);
+        expect((await get(stranger.token, `/market/files/${uploaded.body.data.id}`)).status).toBe(
+            404,
+        );
+        expect(
+            (await upload(stranger.token, projectId, "mine.pdf", pdf(), "application/pdf")).status,
+        ).toBe(404);
+        // An agency that never bid on this project is not a party either.
+        const other = await person("agency", "Studio Two");
+        expect((await get(other.token, `/market/projects/${projectId}/files`)).status).toBe(404);
+    });
+
+    it("decides the type from the bytes and refuses a name that carries contact details", async () => {
+        const { client, projectId } = await hired();
+        // PDF bytes under a .png name: the sniffer refuses the mismatch before storage is touched.
+        const spoofed = await upload(client.token, projectId, "notes.png", pdf(), "image/png");
+        expect(spoofed.status).toBe(400);
+        expect(JSON.stringify(spoofed.body)).toMatch(/does not match its extension/i);
+
+        const named = await upload(
+            client.token,
+            projectId,
+            "invoice for ayesha@example.com.pdf",
+            pdf(),
+            "application/pdf",
+        );
+        expect(named.status).toBe(400);
+        expect(JSON.stringify(named.body)).toMatch(/contact details/i);
+
+        // A `.doc` (the old Office container) is on the allowed list, so its bytes are recognised.
+        const doc = Buffer.concat([
+            Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+            Buffer.from("word payload"),
+        ]);
+        expect(
+            (await upload(client.token, projectId, "brief.doc", doc, "application/msword")).status,
+        ).toBe(200);
+
+        const empty = await upload(
+            client.token,
+            projectId,
+            "empty.pdf",
+            Buffer.alloc(0),
+            "application/pdf",
+        );
+        expect(empty.status).toBe(400);
+    });
+
+    it("lets only the uploader remove a file, and only while the record allows it", async () => {
+        const { client, agency, projectId } = await hired();
+        const uploaded = await upload(
+            agency.token,
+            projectId,
+            "quote.pdf",
+            pdf(),
+            "application/pdf",
+        );
+        const fileId = uploaded.body.data.id as string;
+        expect((await post(client.token, `/market/files/${fileId}/remove`)).status).toBe(403);
+        expect(
+            (await get(agency.token, `/market/projects/${projectId}/files`)).body.data.files,
+        ).toHaveLength(1);
+        expect((await post(agency.token, `/market/files/${fileId}/remove`)).status).toBe(200);
+        expect(
+            (await get(agency.token, `/market/projects/${projectId}/files`)).body.data.files,
+        ).toHaveLength(0);
+        // The bytes went through the media lifecycle rather than being forgotten.
+        expect(storage.destroyed.length).toBeGreaterThan(0);
+        // Removing it twice is not an error the second time; it is simply gone.
+        expect((await post(agency.token, `/market/files/${fileId}/remove`)).status).toBe(404);
+    });
+
+    it("sweeps a file that was never attached, and keeps one that was (N-FILE-01)", async () => {
+        const { client, projectId } = await hired();
+        const kept = await upload(client.token, projectId, "kept.pdf", pdf(), "application/pdf");
+        const orphan = await AttachmentModel.create({
+            mediaId: new Types.ObjectId(),
+            publicId: "scopewise/market-files/orphan",
+            url: "https://res.cloudinary.com/test-cloud/raw/upload/v1/scopewise/market-files/orphan",
+            filename: "orphan.pdf",
+            contentType: "application/pdf",
+            bytes: 10,
+            ownerId: new Types.ObjectId(client.id),
+            resourceType: null,
+            resourceId: null,
+            scan: "unscanned",
+            createdAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000),
+        });
+        // A claimed file stays, however old it is.
+        await AttachmentModel.updateOne(
+            { _id: kept.body.data.id },
+            { $set: { createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } },
+        );
+        const removed = await fileService.sweepOrphans();
+        expect(removed).toBeGreaterThanOrEqual(1);
+        expect(await AttachmentModel.findById(orphan._id)).toBeNull();
+        expect(
+            (await get(client.token, `/market/projects/${projectId}/files`)).body.data.files,
+        ).toHaveLength(1);
+    });
+});

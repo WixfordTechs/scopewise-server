@@ -8,6 +8,7 @@ import { mailer } from "@utils/mailer.js";
 import { userErasureJob } from "@modules/user-auth/services/user-erasure.job.js";
 import { moneyDailyJob } from "@modules/money/services/money.job.js";
 import { mediaCleanupJob } from "@modules/media/services/media-cleanup.service.js";
+import { fileSweepJob } from "@modules/media/services/file.service.js";
 import { staffInviteExpiryJob } from "@modules/staff-auth/services/staff-invite-expiry.job.js";
 import { jobScheduler } from "@shared/jobs/job.scheduler.js";
 import { makeOutboxJob } from "@shared/outbox/outbox.worker.js";
@@ -209,6 +210,7 @@ const startServer = async (): Promise<void> => {
     if (isShuttingDown()) return;
     registerMailHandlers();
     jobScheduler.register(mediaCleanupJob);
+    jobScheduler.register(fileSweepJob);
     jobScheduler.register(userErasureJob);
     jobScheduler.register(moneyDailyJob);
     jobScheduler.register(staffInviteExpiryJob);
