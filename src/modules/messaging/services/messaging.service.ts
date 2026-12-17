@@ -6,6 +6,7 @@ import { loadNames } from "@modules/delivery/services/names.js";
 import { BidModel } from "@modules/marketplace/models/bid.model.js";
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { queueNotice } from "@modules/marketplace/services/marketplace-notice.js";
+import { flagOnRefusal } from "@modules/marketplace/services/contact-guard.js";
 import { assertNoContact } from "@modules/marketplace/services/market-flow.service.js";
 import { MessageModel } from "@modules/messaging/models/message.model.js";
 import { MessageThreadModel } from "@modules/messaging/models/message-thread.model.js";
@@ -236,7 +237,17 @@ export class MessagingService {
     ): Promise<string> {
         const a = await this.access(userId, projectId, input.agencyId, session);
         if (!a.open) throw new ConflictError("This project is not open for messages.");
-        if (!a.hired) assertNoContact({ text: input.text });
+        if (!a.hired) {
+            const refuse = () => assertNoContact({ text: input.text });
+            // D8: only an agency's refused attempts are counted; the third raises a flag for staff.
+            if (a.side === "agency") {
+                await flagOnRefusal(
+                    a.agencyId.toString(),
+                    { location: "Message", projectId: a.projectId },
+                    refuse,
+                );
+            } else refuse();
+        }
         const [message] = await MessageModel.create(
             [
                 {

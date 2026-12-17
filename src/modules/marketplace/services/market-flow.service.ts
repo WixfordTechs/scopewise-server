@@ -7,6 +7,7 @@ import {
     ValidationError,
 } from "@shared/errors/app.error.js";
 import { decodeCursor, encodeCursor, seekCondition } from "@shared/http/pagination.js";
+import { flagOnRefusal } from "@modules/marketplace/services/contact-guard.js";
 import { findContactInfo } from "@modules/profile/services/contact-info.js";
 import {
     eligibilityService,
@@ -236,14 +237,25 @@ export class MarketFlowService {
         return { projects: await this.views(page, "agency", session), next };
     }
 
+    /** D8: contact details in a bid are refused, counted, and flagged for staff on the third attempt. */
+    private async refuseContact(
+        agencyId: string,
+        project: { _id: Types.ObjectId },
+        input: BidInput,
+        bidId?: Types.ObjectId,
+    ): Promise<void> {
+        await flagOnRefusal(agencyId, { location: "Bid", projectId: project._id, bidId }, () =>
+            assertNoContact({
+                note: input.note,
+                leftOut: input.leftOut,
+                deviationReason: input.deviationReason,
+                milestones: input.milestones.map((m) => m.scope),
+            }),
+        );
+    }
+
     /** Checks one offer against the bid rules and returns the stored form. Used to place and to revise (D1-D3). */
     private offer(project: { budgetMinor: number }, input: BidInput, now: Date) {
-        assertNoContact({
-            note: input.note,
-            leftOut: input.leftOut,
-            deviationReason: input.deviationReason,
-            milestones: input.milestones.map((m) => m.scope),
-        });
         const deviationBps = deviationOf(input.amountMinor, project.budgetMinor);
         const outside =
             deviationBps !== null && Math.abs(deviationBps) > bid_rules.deviationLimitBps;
@@ -293,6 +305,7 @@ export class MarketFlowService {
             .session(session)
             .exec();
         if (!project) throw new NotFoundError("That project does not exist.");
+        await this.refuseContact(agencyId, project, input);
         const offer = this.offer(project, input, now);
         let doc;
         try {
@@ -363,6 +376,7 @@ export class MarketFlowService {
             .session(session)
             .exec();
         if (!project) throw new ConflictError("This project is no longer taking bids.");
+        await this.refuseContact(agencyId, project, input, bid._id);
         const offer = this.offer(project, input, now);
         const wasShortlisted = bid.status === "shortlisted";
         const res = await BidModel.updateOne(

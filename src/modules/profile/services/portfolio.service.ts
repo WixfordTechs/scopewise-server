@@ -7,6 +7,7 @@ import {
     portfolio_limits,
     type AgencyPortfolioItemDoc,
 } from "@modules/profile/models/portfolio-item.model.js";
+import { flagOnRefusal } from "@modules/marketplace/services/contact-guard.js";
 import { findContactInfo } from "@modules/profile/services/contact-info.js";
 import { resolveAgencyActor, resolveAgencyWriter } from "@modules/profile/services/agency-scope.js";
 import type {
@@ -49,7 +50,9 @@ export class PortfolioService {
     ): Promise<PortfolioItemView> {
         const actor = await resolveAgencyWriter(userId, roles);
         const agencyUserId = actor.agencyUserId;
-        assertNoContactInfo([input.title, input.summary, input.outcome, ...captionsOf(input)]);
+        await flagOnRefusal(agencyUserId.toString(), { location: "Portfolio" }, () =>
+            assertNoContactInfo([input.title, input.summary, input.outcome, ...captionsOf(input)]),
+        );
 
         const count = await AgencyPortfolioItemModel.countDocuments({ agencyUserId }).exec();
         if (count >= portfolio_limits.items) {
@@ -91,7 +94,9 @@ export class PortfolioService {
         const actor = await resolveAgencyWriter(userId, roles);
         const agencyUserId = actor.agencyUserId;
         const id = toItemId(itemId);
-        assertNoContactInfo([input.title, input.summary, input.outcome, ...captionsOf(input)]);
+        await flagOnRefusal(agencyUserId.toString(), { location: "Portfolio" }, () =>
+            assertNoContactInfo([input.title, input.summary, input.outcome, ...captionsOf(input)]),
+        );
 
         const existing = await AgencyPortfolioItemModel.findOne({
             _id: id,

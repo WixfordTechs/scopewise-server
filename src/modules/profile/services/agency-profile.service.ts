@@ -10,6 +10,7 @@ import {
 } from "@shared/errors/app.error.js";
 import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
 import type { AgencyProfileDoc } from "@modules/profile/models/agency-profile.model.js";
+import { flagOnRefusal } from "@modules/marketplace/services/contact-guard.js";
 import { findContactInfo } from "@modules/profile/services/contact-info.js";
 import { resolveAgencyActor, resolveAgencyWriter } from "@modules/profile/services/agency-scope.js";
 import type {
@@ -67,7 +68,9 @@ export class AgencyProfileService {
     ): Promise<AgencyProfileView> {
         const actor = await resolveAgencyWriter(userId, roles);
         const id = actor.agencyUserId;
-        assertNoContactInfo(input);
+        await flagOnRefusal(id.toString(), { location: "Profile" }, () =>
+            assertNoContactInfo(input),
+        );
 
         const { set, unset } = splitUpdate(input);
         if (Object.keys(set).length === 0 && Object.keys(unset).length === 0) {

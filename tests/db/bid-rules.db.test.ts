@@ -16,6 +16,8 @@ import { verification_checks } from "@modules/profile/models/client-profile.mode
 import { VerificationApplicationModel } from "@modules/verification/models/verification-application.model.js";
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { BidModel } from "@modules/marketplace/models/bid.model.js";
+import { FlagModel } from "@modules/marketplace/models/flag.model.js";
+import { ContactAttemptModel } from "@modules/marketplace/models/contact-attempt.model.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { FundModel } from "@modules/money/models/fund.model.js";
 import { LedgerEntryModel } from "@modules/money/models/ledger-entry.model.js";
@@ -363,5 +365,49 @@ describe("the shortlist cap (M11-T05)", () => {
         expect(JSON.stringify(fourth.body)).toContain("at most 3");
         expect((await post(client.token, `/market/bids/${ids[0]}/reject`)).status).toBe(200);
         expect((await post(client.token, `/market/bids/${ids[3]}/shortlist`)).status).toBe(200);
+    });
+});
+
+describe("the contact filter counts and flags (D8)", () => {
+    it("flags an agency on the third refused attempt, red from the sixth, and keeps the text out", async () => {
+        const { agency, projectId } = await scenario();
+        const withPhone = () =>
+            post(
+                agency.token,
+                bidPath(projectId),
+                offer({ note: "Call me on 01712345678 please" }),
+            );
+
+        // A missing price reason is a different refusal and is not counted.
+        await post(agency.token, bidPath(projectId), offer({ amountMinor: 100_000_000 }));
+
+        for (let i = 1; i <= 2; i += 1) expect((await withPhone()).status).toBe(400);
+        expect(await FlagModel.countDocuments({ agencyId: agency._id, kind: "contact" })).toBe(0);
+
+        expect((await withPhone()).status).toBe(400);
+        const flags = await FlagModel.find({ agencyId: agency._id, kind: "contact" }).lean();
+        expect(flags).toHaveLength(1);
+        expect(flags[0]).toMatchObject({ severity: "amber", status: "open", location: "Bid" });
+        expect(JSON.stringify(flags[0])).not.toContain("01712345678");
+
+        for (let i = 4; i <= 6; i += 1) expect((await withPhone()).status).toBe(400);
+        const after = await FlagModel.find({ agencyId: agency._id, kind: "contact" })
+            .sort({ createdAt: 1 })
+            .lean();
+        expect(after.map((f) => f.severity)).toEqual(["amber", "red"]);
+        expect((await ContactAttemptModel.findOne({ agencyId: agency._id }).lean())?.count).toBe(6);
+    });
+
+    it("counts a refused message from an agency before the hire, but not one from the client", async () => {
+        const { agency, client, projectId } = await scenario();
+        await post(agency.token, bidPath(projectId), offer());
+        const send = (token: string, agencyId?: string) =>
+            post(token, `/market/projects/${projectId}/messages`, {
+                text: "Write to me at someone@example.com",
+                ...(agencyId && { agencyId }),
+            });
+        expect((await send(agency.token)).status).toBe(400);
+        expect((await send(client.token, agency.id)).status).toBe(400);
+        expect((await ContactAttemptModel.findOne({ agencyId: agency._id }).lean())?.count).toBe(1);
     });
 });
