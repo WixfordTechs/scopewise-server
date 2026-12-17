@@ -1,8 +1,8 @@
 # Delivery domain: draft for owner approval (R4-01)
 
-Status: **DRAFT written by the agent, 2026-12-17.** Nothing here is approved until the owner records it in
-`PRODUCT_DECISIONS.md`. Where an owner answer already exists it is cited (D5, D6, D7 from the 2026-12-17 answers). Everything
-else is marked **proposed**.
+Status: **APPROVED by the owner, 2026-12-17.** The four open questions at the end were answered as drafted (see §9), so this
+document is what the delivery code is built against. Where an owner answer already exists it is cited (D5, D6, D7 from the
+2026-12-17 answers). Items still marked **proposed** are the agent's shape for parts the owner has not ruled on.
 
 ## 1. What already exists (do not redo)
 
@@ -79,9 +79,12 @@ the same transaction as the change it describes. Kinds: `hired`, `plan_proposed`
   The guest can read that quote and answer it (confirm scope, or ask for a change). No account, no other data.
 - **Export:** a project's backlog as CSV or JSON; the Jira/Linear/ClickUp/Asana shapes are CSV column layouts.
 
-## 9. Open questions for the owner
+## 9. Open questions for the owner — answered 2026-12-17
 
-1. Is **2 revisions** per milestone counted per submission round, or across the milestone's life? (Drafted: across its life.)
-2. Should due dates ever block anything (drafted: no)?
-3. Who may cancel: either party (drafted), or the client only?
-4. Does a cancelled project's agency still get a review prompt (drafted: yes, both parties)?
+1. Is **2 revisions** per milestone counted per submission round, or across the milestone's life?
+   → **Across the milestone's life.** A milestone allows two revisions in total; the third request is refused with a pointer
+   to a priced change request.
+2. Should due dates ever block anything? → **No.** Due weeks are shown on the schedule and drive reminders only; nothing
+   refuses a command because a due week passed.
+3. Who may cancel: either party, or the client only? → **Either party.**
+4. Does a cancelled project's agency still get a review prompt? → **Yes, both parties.**

@@ -4,6 +4,7 @@ export const activity_kinds = [
     "hired",
     "plan_proposed",
     "plan_accepted",
+    "agreement_created",
     "agreement_accepted",
     "agreement_locked",
     "milestone_submitted",

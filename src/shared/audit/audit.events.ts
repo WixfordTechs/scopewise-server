@@ -95,6 +95,11 @@ export const audit_event_metadata = {
     // P7 (D-12): delivery operations and review moderation.
     "delivery.change_note_added": ["length"],
     "delivery.change_nudged": [],
+    // R4-02 / D7: the agreement is what the parties are held to, so every version, acceptance and lock is audited.
+    // The accepting address is not metadata here; it is kept on the acceptance the agreement itself records.
+    "delivery.agreement_version_created": ["version", "scopeVersion", "checksum"],
+    "delivery.agreement_accepted": ["party", "version"],
+    "delivery.agreement_locked": ["version", "checksum", "by"],
     "dispute.asked": ["who"],
     "dispute.decided": ["kind", "agencyPercent", "reason"],
     "marketplace.review_published": [],
@@ -205,6 +210,7 @@ export const audit_target_types = [
     "campaign",
     "change_request",
     "dispute",
+    "agreement",
     "client_review",
     "fund",
     "payout",

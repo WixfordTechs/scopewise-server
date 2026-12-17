@@ -16,6 +16,21 @@ export type ChangeStatus = (typeof change_statuses)[number];
 export const parties = ["client", "agency"] as const;
 export type Party = (typeof parties)[number];
 
+/**
+ * The agreement ladder of one version (DEL-01, R4-02). Every step is a recorded fact, so the stage is derived and
+ * never stored: `reviewed` needs both sides to have opened the version, `signed` one acceptance,
+ * `acknowledged` both acceptances of the same version, and `locked` the freeze that a funding step waits for.
+ */
+export const agreement_stages = [
+    "required",
+    "draft",
+    "reviewed",
+    "signed",
+    "acknowledged",
+    "locked",
+] as const;
+export type AgreementStage = (typeof agreement_stages)[number];
+
 /** D-02: one nudge per request per 24 hours. */
 export const nudge_cooldown_ms = 24 * 60 * 60 * 1000;
 /** D-08: target decision time. Shown, never enforced. */

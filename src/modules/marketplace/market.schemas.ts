@@ -235,6 +235,39 @@ export const activityListSchema = z
     })
     .strict();
 
+/** The agreement as one party sees it (R4-02): the current version, its stage and both sides' records. */
+export const agreementViewSchema = z
+    .object({
+        project: z.string(),
+        party: z.enum(["client", "agency"]),
+        /** 0 while no version exists yet. */
+        version: z.number().int(),
+        stage: z.enum(["required", "draft", "reviewed", "signed", "acknowledged", "locked"]),
+        text: z.string().nullable(),
+        checksum: z.string().nullable(),
+        createdAt: iso.nullable(),
+        lockedAt: iso.nullable(),
+        lockedBy: z.enum(["client", "agency"]).nullable(),
+        /** Your own record, with the address your acceptance came from. */
+        you: z
+            .object({
+                readAt: iso.nullable(),
+                acceptedAt: iso.nullable(),
+                acceptedVersion: z.number().int().nullable(),
+                ip: z.string().nullable(),
+            })
+            .strict(),
+        /** The other party's record. Its address is deliberately not sent. */
+        them: z
+            .object({
+                readAt: iso.nullable(),
+                acceptedAt: iso.nullable(),
+                acceptedVersion: z.number().int().nullable(),
+            })
+            .strict(),
+    })
+    .strict();
+
 export const changeListSchema = z
     .object({
         changes: z.array(

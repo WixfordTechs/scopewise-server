@@ -21,6 +21,7 @@ import { disputeService } from "@modules/delivery/services/dispute.service.js";
 import { reviewModerationService } from "@modules/delivery/services/review-moderation.service.js";
 import { ProjectActivityModel } from "@modules/delivery/models/project-activity.model.js";
 import { recordActivity } from "@modules/delivery/services/activity.js";
+import { agreementService } from "@modules/delivery/services/agreement.service.js";
 import type { Party } from "@modules/delivery/delivery.constants.js";
 
 const oid = (value: string, what = "That record"): Types.ObjectId => {
@@ -162,6 +163,8 @@ export class DeliveryFlowService {
             },
             session,
         );
+        // The accepted plan is what the agreement is written from: version 1, or the next version after a change.
+        await agreementService.createVersion(project._id.toString(), session);
     }
 
     // ---- delivery ---------------------------------------------------------------------------------------------
@@ -323,7 +326,41 @@ export class DeliveryFlowService {
                 text: `A change request was ${approve ? "approved" : "rejected"}.`,
                 refId: id,
             });
+            // An approved change moves the scope on, so the agreement needs both parties' acceptance again.
+            if (approve) {
+                await agreementService.createVersion(request.projectId.toString(), session);
+            }
         }
+    }
+
+    /** The project's agreement as the caller's side sees it (R4-02). */
+    public async agreement(userId: string, projectId: string) {
+        return agreementService.view(userId, projectId);
+    }
+
+    public async markAgreementRead(
+        userId: string,
+        projectId: string,
+        session: ClientSession,
+    ): Promise<void> {
+        await agreementService.markRead(userId, projectId, session);
+    }
+
+    public async acceptAgreement(
+        userId: string,
+        projectId: string,
+        ip: string,
+        session: ClientSession,
+    ): Promise<void> {
+        await agreementService.accept(userId, projectId, ip, session);
+    }
+
+    public async lockAgreement(
+        userId: string,
+        projectId: string,
+        session: ClientSession,
+    ): Promise<void> {
+        await agreementService.lock(userId, projectId, session);
     }
 
     /** The project's history, newest first, for either side (R4-09). */

@@ -50,6 +50,8 @@ const me = (req: Request): string => {
     return req.customer.id;
 };
 const id = (req: Request): string => String(req.params.id ?? "");
+/** D7: the accepting address, as the BFF forwarded it (never a client-supplied body field). */
+const clientIp = (req: Request): string => req.customerClient?.ip ?? req.ip ?? "unknown";
 /** The page query, validated here: Express 5 will not let middleware replace `req.query`. */
 const page = (req: Request): { limit: number; cursor?: string } => pageQuerySchema.parse(req.query);
 
@@ -350,6 +352,43 @@ export const registerMarketRoutes = (router: Router): void => {
         ...base,
         asyncHandler(async (req, res) =>
             ApiResponse.ok(res, await deliveryFlowService.disputes(me(req), id(req))),
+        ),
+    );
+    router.get(
+        "/market/projects/:id/agreement",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await deliveryFlowService.agreement(me(req), id(req))),
+        ),
+    );
+    router.post(
+        "/market/projects/:id/agreement/read",
+        ...base,
+        command(
+            "agreement.read",
+            "A read is recorded once per side and version.",
+            ({ req, session }) => deliveryFlowService.markAgreementRead(me(req), id(req), session),
+        ),
+    );
+    router.post(
+        "/market/projects/:id/agreement/accept",
+        ...base,
+        command(
+            "agreement.accept",
+            "One acceptance per side and version: the null check makes a replay a no-op.",
+            ({ req, session }) =>
+                deliveryFlowService.acceptAgreement(me(req), id(req), clientIp(req), session),
+            "Agreement accepted",
+        ),
+    );
+    router.post(
+        "/market/projects/:id/agreement/lock",
+        ...base,
+        command(
+            "agreement.lock",
+            "The lock is set once, and only when both acceptances exist.",
+            ({ req, session }) => deliveryFlowService.lockAgreement(me(req), id(req), session),
+            "Agreement locked",
         ),
     );
     router.post(

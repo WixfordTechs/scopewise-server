@@ -8,6 +8,7 @@ import {
 } from "@modules/messaging/services/messaging.service.js";
 import { walletQuerySchema, withdrawSchema } from "@modules/money/services/wallet.service.js";
 import {
+    agreementViewSchema,
     bidListSchema,
     inboxViewSchema,
     messageListSchema,
@@ -307,6 +308,37 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         summary: "The project's change requests, for its client or hired agency",
         success: { status: 200, description: "Change requests", data: changeListSchema },
         errors: [401, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/market/projects/{id}/agreement",
+        summary:
+            "The project's current agreement: its stage, its text and both parties' records, as one party sees it",
+        success: { status: 200, description: "The agreement", data: agreementViewSchema },
+        errors: [401, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/market/projects/{id}/agreement/read",
+        summary:
+            "Record that you opened the current agreement version (both sides opening it is `reviewed`)",
+        success: done,
+        errors: err,
+    },
+    {
+        method: "post",
+        path: "/market/projects/{id}/agreement/accept",
+        summary:
+            "Accept the current agreement version; the party, the time, the address and the version are recorded",
+        success: done,
+        errors: err,
+    },
+    {
+        method: "post",
+        path: "/market/projects/{id}/agreement/lock",
+        summary: "Lock an agreement both parties accepted; a funding step waits for this lock",
+        success: done,
+        errors: [400, 401, 404, 409, 412, 503],
     },
     {
         method: "get",

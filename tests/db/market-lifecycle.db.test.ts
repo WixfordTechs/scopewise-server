@@ -279,9 +279,10 @@ describe("project history", () => {
 
         const asClient = await get(client.token, `/market/projects/${projectId}/activity`);
         const kinds = asClient.body.data.activity.map((a: { kind: string }) => a.kind);
-        expect(kinds).toEqual(["plan_accepted", "plan_proposed", "hired"]);
+        // Accepting the plan also writes the first agreement version from it (R4-02).
+        expect(kinds).toEqual(["agreement_created", "plan_accepted", "plan_proposed", "hired"]);
         const asAgency = await get(one.agency.token, `/market/projects/${projectId}/activity`);
-        expect(asAgency.body.data.activity).toHaveLength(3);
+        expect(asAgency.body.data.activity).toHaveLength(4);
         const stranger = await person("client", "Someone Else");
         expect((await get(stranger.token, `/market/projects/${projectId}/activity`)).status).toBe(
             404,
