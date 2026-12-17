@@ -50,6 +50,9 @@ export const bid_rules = {
     milestones: { min: 1, max: 8 },
 } as const;
 
+/** The most bids the comparison reads for one project; the screen says when there are more (M11-T04). */
+export const compare_limit = 100;
+
 /** The most bids a client can hold on the shortlist at once (M11-T05). */
 export const shortlist_limit = 3;
 

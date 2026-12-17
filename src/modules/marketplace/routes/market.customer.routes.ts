@@ -18,6 +18,7 @@ import {
 } from "@modules/marketplace/market.endpoints.js";
 import {
     changesNoteSchema,
+    compareQuerySchema,
     createProjectSchema,
     deliveryNoteSchema,
     pageQuerySchema,
@@ -124,6 +125,20 @@ export const registerMarketRoutes = (router: Router): void => {
         ...client,
         asyncHandler(async (req, res) =>
             ApiResponse.ok(res, await marketFlowService.bidsOn(me(req), id(req), page(req))),
+        ),
+    );
+    router.get(
+        "/market/projects/:id/compare",
+        ...client,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(
+                res,
+                await marketFlowService.compare(
+                    me(req),
+                    id(req),
+                    compareQuerySchema.parse(req.query),
+                ),
+            ),
         ),
     );
     router.post(

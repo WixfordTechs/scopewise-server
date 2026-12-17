@@ -58033,6 +58033,35 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 100000000000
+                  },
+                  "stack": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "maxItems": 12,
+                    "default": []
+                  },
+                  "domains": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "maxItems": 6,
+                    "default": []
+                  },
+                  "desiredWeeks": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 260,
+                    "default": null
                   }
                 },
                 "required": [
@@ -58220,6 +58249,30 @@
                                   "type": "string"
                                 }
                               },
+                              "stack": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "domains": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "desiredWeeks": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "fit": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
                               "budgetMinor": {
                                 "type": "integer"
                               },
@@ -58311,6 +58364,10 @@
                               "id",
                               "title",
                               "scope",
+                              "stack",
+                              "domains",
+                              "desiredWeeks",
+                              "fit",
                               "budgetMinor",
                               "status",
                               "planStatus",
@@ -58418,6 +58475,35 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 100000000000
+                  },
+                  "stack": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "maxItems": 12,
+                    "default": []
+                  },
+                  "domains": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "maxItems": 6,
+                    "default": []
+                  },
+                  "desiredWeeks": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 260,
+                    "default": null
                   }
                 },
                 "additionalProperties": false
@@ -58574,6 +58660,30 @@
                             "type": "string"
                           }
                         },
+                        "stack": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "domains": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "desiredWeeks": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "fit": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
                         "budgetMinor": {
                           "type": "integer"
                         },
@@ -58665,6 +58775,10 @@
                         "id",
                         "title",
                         "scope",
+                        "stack",
+                        "domains",
+                        "desiredWeeks",
+                        "fit",
                         "budgetMinor",
                         "status",
                         "planStatus",
@@ -59259,6 +59373,381 @@
           },
           "412": {
             "description": "A precondition is not met yet (evidence missing, reapply window closed, or the record already decided)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/market/projects/{id}/compare": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Compare the bids on your project: price, weeks, milestones, team, reviews, response time and fit, with labels",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fit",
+                "price",
+                "weeks",
+                "newest"
+              ],
+              "default": "fit"
+            },
+            "required": false,
+            "name": "sort",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "default": "false"
+            },
+            "required": false,
+            "name": "includeBelow",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The comparison",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "bids": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "projectId": {
+                                "type": "string"
+                              },
+                              "agencyId": {
+                                "type": "string"
+                              },
+                              "agency": {
+                                "type": "string"
+                              },
+                              "amountMinor": {
+                                "type": "integer"
+                              },
+                              "weeks": {
+                                "type": "integer"
+                              },
+                              "note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "leftOut": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "submitted",
+                                  "shortlisted",
+                                  "won",
+                                  "rejected",
+                                  "withdrawn",
+                                  "hidden",
+                                  "removed"
+                                ]
+                              },
+                              "milestones": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "scope": {
+                                      "type": "string",
+                                      "minLength": 3,
+                                      "maxLength": 200
+                                    },
+                                    "sharePercent": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 100
+                                    }
+                                  },
+                                  "required": [
+                                    "scope",
+                                    "sharePercent"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "deviationBps": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "deviationReason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "validUntil": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "expired": {
+                                "type": "boolean"
+                              },
+                              "version": {
+                                "type": "integer"
+                              },
+                              "revisionCount": {
+                                "type": "integer"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "fit": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "factors": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string"
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "weight": {
+                                      "type": "number"
+                                    },
+                                    "score": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "label",
+                                    "weight",
+                                    "score"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "listed": {
+                                "type": "boolean"
+                              },
+                              "labels": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "BEST MATCH",
+                                    "SPONSORED",
+                                    "AFFILIATED"
+                                  ]
+                                }
+                              },
+                              "tier": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "listed",
+                                  "verified",
+                                  "proven",
+                                  null
+                                ]
+                              },
+                              "teamSize": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "reviews": {
+                                "type": "object",
+                                "properties": {
+                                  "average": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "count": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "average",
+                                  "count"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "responseHours": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "projectId",
+                              "agencyId",
+                              "agency",
+                              "amountMinor",
+                              "weeks",
+                              "note",
+                              "leftOut",
+                              "status",
+                              "milestones",
+                              "deviationBps",
+                              "deviationReason",
+                              "validUntil",
+                              "expired",
+                              "version",
+                              "revisionCount",
+                              "createdAt",
+                              "fit",
+                              "factors",
+                              "listed",
+                              "labels",
+                              "tier",
+                              "teamSize",
+                              "reviews",
+                              "responseHours"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "hiddenBelowFit": {
+                          "type": "integer"
+                        },
+                        "minimumFit": {
+                          "type": "integer"
+                        },
+                        "cut": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "bids",
+                        "hiddenBelowFit",
+                        "minimumFit",
+                        "cut"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -60215,6 +60704,30 @@
                                   "type": "string"
                                 }
                               },
+                              "stack": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "domains": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "desiredWeeks": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "fit": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
                               "budgetMinor": {
                                 "type": "integer"
                               },
@@ -60306,6 +60819,10 @@
                               "id",
                               "title",
                               "scope",
+                              "stack",
+                              "domains",
+                              "desiredWeeks",
+                              "fit",
                               "budgetMinor",
                               "status",
                               "planStatus",

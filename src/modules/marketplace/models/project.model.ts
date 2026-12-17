@@ -17,6 +17,11 @@ export interface ProjectDoc {
     heldFrom: ProjectStatus | null;
     moderationReason: string | null;
     scope: string[];
+    /** Taxonomy keys the client asked for; they feed the fit score and nothing else (X-MKT-01). */
+    stack: string[];
+    domains: string[];
+    /** How long the client hopes the work takes; null when they did not say. */
+    desiredWeeks: number | null;
     /** The agency that was hired (set by the bid flow); null while no one is. */
     agencyId: Types.ObjectId | null;
     planStatus: PlanStatus;
@@ -38,6 +43,9 @@ const schema = new Schema<ProjectDoc>(
         heldFrom: { type: String, enum: [...project_statuses, null], default: null },
         moderationReason: { type: String, default: null, maxlength: 500 },
         scope: { type: [String], default: [] },
+        stack: { type: [String], default: [] },
+        domains: { type: [String], default: [] },
+        desiredWeeks: { type: Number, default: null, min: 1, max: 260 },
         agencyId: { type: Schema.Types.ObjectId, default: null },
         planStatus: { type: String, enum: plan_statuses, default: "none" },
         hiredAt: { type: Date, default: null },

@@ -22,6 +22,8 @@ import {
     createProjectSchema,
     deliveryNoteSchema,
     idResultSchema,
+    compareQuerySchema,
+    compareViewSchema,
     placeBidSchema,
     reviseBidSchema,
     planSchema,
@@ -123,6 +125,16 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         summary: "Bids on your project",
         success: { status: 200, description: "The bids", data: bidListSchema },
         errors: [401, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/market/projects/{id}/compare",
+        role: "client",
+        summary:
+            "Compare the bids on your project: price, weeks, milestones, team, reviews, response time and fit, with labels",
+        query: compareQuerySchema,
+        success: { status: 200, description: "The comparison", data: compareViewSchema },
+        errors: [400, 401, 404, 503],
     },
     {
         method: "post",

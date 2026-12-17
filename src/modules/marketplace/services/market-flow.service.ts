@@ -7,6 +7,11 @@ import {
     ValidationError,
 } from "@shared/errors/app.error.js";
 import { decodeCursor, encodeCursor, seekCondition } from "@shared/http/pagination.js";
+import {
+    rankingService,
+    type ProjectNeeds,
+    type RankingService,
+} from "@modules/marketplace/services/ranking.service.js";
 import { flagOnRefusal } from "@modules/marketplace/services/contact-guard.js";
 import { findContactInfo } from "@modules/profile/services/contact-info.js";
 import {
@@ -17,6 +22,7 @@ import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { loadNames } from "@modules/delivery/services/names.js";
 import {
     bid_rules,
+    compare_limit,
     shortlist_limit,
     type BidStatus,
 } from "@modules/marketplace/marketplace.constants.js";
@@ -78,6 +84,14 @@ export type BidInput = z.infer<typeof placeBidSchema>;
 
 const day_ms = 86_400_000;
 
+/** What a project asks for, in the shape the fit score reads. */
+const needsOf = (project: ProjectDoc): ProjectNeeds => ({
+    stack: project.stack ?? [],
+    domains: project.domains ?? [],
+    budgetMinor: project.budgetMinor,
+    desiredWeeks: project.desiredWeeks ?? null,
+});
+
 /** Signed distance of a price from the client's budget in basis points; null when there is no budget to compare. */
 export const deviationOf = (amountMinor: number, budgetMinor: number): number | null =>
     budgetMinor > 0 ? Math.round(((amountMinor - budgetMinor) * 10_000) / budgetMinor) : null;
@@ -117,13 +131,21 @@ export class MarketFlowService {
         private readonly audit: AuditService = auditService,
         private readonly eligibility: EligibilityService = eligibilityService,
         private readonly subscription: SubscriptionGate = subscriptionGate,
+        private readonly ranking: RankingService = rankingService,
     ) {}
 
     // ---- client: projects -----------------------------------------------------------------------------------
 
     public async createDraft(
         clientId: string,
-        input: { title: string; scope: string[]; budgetMinor: number },
+        input: {
+            title: string;
+            scope: string[];
+            budgetMinor: number;
+            stack?: string[];
+            domains?: string[];
+            desiredWeeks?: number | null;
+        },
         session: ClientSession,
     ): Promise<string> {
         assertNoContact({ title: input.title, scope: input.scope });
@@ -137,7 +159,14 @@ export class MarketFlowService {
     public async updateDraft(
         clientId: string,
         id: string,
-        input: { title?: string; scope?: string[]; budgetMinor?: number },
+        input: {
+            title?: string;
+            scope?: string[];
+            budgetMinor?: number;
+            stack?: string[];
+            domains?: string[];
+            desiredWeeks?: number | null;
+        },
         session: ClientSession,
     ): Promise<void> {
         assertNoContact({ title: input.title, scope: input.scope });
@@ -218,7 +247,7 @@ export class MarketFlowService {
             await this.requireBidder(userId);
         }
         const role = isClient ? "client" : isHired ? "hired_agency" : "agency";
-        return (await this.views([project], role, session))[0]!;
+        return (await this.views([project], role, session, userId))[0]!;
     }
 
     // ---- agency: browse and bid ------------------------------------------------------------------------------
@@ -234,7 +263,22 @@ export class MarketFlowService {
             .lean()
             .exec();
         const { page, next } = slice(rows, query.limit, (r) => r.postedAt);
-        return { projects: await this.views(page, "agency", session), next };
+        return { projects: await this.views(page, "agency", session, agencyId), next };
+    }
+
+    /** The fit stored on a bid when it is placed or revised; null when the project names nothing to match. */
+    private async fitOf(
+        project: ProjectDoc,
+        agencyId: string,
+        offer: { amountMinor: number; weeks: number },
+        session: ClientSession,
+    ): Promise<number | null> {
+        const [config, facts] = await Promise.all([
+            this.ranking.config(session),
+            this.ranking.facts([oid(agencyId)], session),
+        ]);
+        const mine = facts.get(oid(agencyId).toString());
+        return mine ? this.ranking.fit(needsOf(project), mine, offer, config).fit : null;
     }
 
     /** D8: contact details in a bid are refused, counted, and flagged for staff on the third attempt. */
@@ -307,10 +351,11 @@ export class MarketFlowService {
         if (!project) throw new NotFoundError("That project does not exist.");
         await this.refuseContact(agencyId, project, input);
         const offer = this.offer(project, input, now);
+        const fit = await this.fitOf(project, agencyId, offer, session);
         let doc;
         try {
             [doc] = await BidModel.create(
-                [{ projectId: project._id, agencyId: oid(agencyId), ...offer }],
+                [{ projectId: project._id, agencyId: oid(agencyId), fit, ...offer }],
                 { session },
             );
         } catch (error) {
@@ -382,7 +427,7 @@ export class MarketFlowService {
         const res = await BidModel.updateOne(
             { _id: bid._id, status: bid.status, version: bid.version },
             {
-                $set: offer,
+                $set: { ...offer, fit: await this.fitOf(project, agencyId, offer, session) },
                 $inc: { version: 1 },
                 $push: {
                     revisions: {
@@ -506,6 +551,110 @@ export class MarketFlowService {
             .exec();
         const { page, next } = slice(rows, query.limit, (r) => r.createdAt);
         return { ...(await this.bidViews(page, session)), next };
+    }
+
+    /**
+     * The comparison a client decides from (M11-T04): price, weeks, milestones, team, reviews, response time and
+     * fit side by side. Fit is recomputed now from current facts. Bids below the minimum fit are left out unless
+     * asked for, and the count says how many. Sponsorship and affiliation appear as labels only; they never feed
+     * the score.
+     */
+    public async compare(
+        clientId: string,
+        projectId: string,
+        query: { sort: "fit" | "price" | "weeks" | "newest"; includeBelow: boolean },
+        session?: ClientSession,
+    ) {
+        const project = await ProjectModel.findOne({ _id: oid(projectId), clientId: oid(clientId) })
+            .session(session ?? null)
+            .lean()
+            .exec();
+        if (!project) throw new NotFoundError("That project does not exist.");
+        const rows = await BidModel.find({
+            projectId: project._id,
+            status: { $in: ["submitted", "shortlisted", "won", "rejected"] },
+        })
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(compare_limit + 1)
+            .session(session ?? null)
+            .lean()
+            .exec();
+        const cut = rows.length > compare_limit;
+        const page = rows.slice(0, compare_limit);
+        const now = new Date();
+        const [config, facts, views] = await Promise.all([
+            this.ranking.config(session),
+            this.ranking.facts(
+                page.map((r) => r.agencyId),
+                session,
+            ),
+            this.bidViews(page, session),
+        ]);
+
+        const scored = page.map((row, index) => {
+            const known = facts.get(row.agencyId.toString())!;
+            const result = this.ranking.fit(
+                needsOf(project),
+                known,
+                { amountMinor: row.amountMinor, weeks: row.weeks },
+                config,
+                now,
+            );
+            const live =
+                ["submitted", "shortlisted"].includes(row.status) &&
+                !isExpired(row.validUntil, now);
+            return {
+                row,
+                view: views.bids[index]!,
+                known,
+                result,
+                live,
+                listed: result.fit === null || result.fit >= config.minimumFit,
+            };
+        });
+
+        const candidates = scored.filter((s) => s.live && s.listed && s.result.fit !== null);
+        const best = candidates
+            .filter((s) => (s.result.fit ?? 0) >= config.bestMatchFrom)
+            .sort(
+                (a, b) =>
+                    (b.result.fit ?? 0) - (a.result.fit ?? 0) ||
+                    a.row.createdAt.getTime() - b.row.createdAt.getTime(),
+            )[0];
+
+        const shown = scored.filter((s) => query.includeBelow || s.listed);
+        const order: Record<
+            typeof query.sort,
+            (a: (typeof scored)[number], b: (typeof scored)[number]) => number
+        > = {
+            fit: (a, b) =>
+                (b.result.fit ?? -1) - (a.result.fit ?? -1) ||
+                b.row.createdAt.getTime() - a.row.createdAt.getTime(),
+            price: (a, b) => a.row.amountMinor - b.row.amountMinor,
+            weeks: (a, b) => a.row.weeks - b.row.weeks,
+            newest: (a, b) => b.row.createdAt.getTime() - a.row.createdAt.getTime(),
+        };
+        shown.sort(order[query.sort]);
+
+        return {
+            bids: shown.map((s) => ({
+                ...s.view,
+                fit: s.result.fit,
+                factors: s.result.factors.map((f) => ({ ...f })),
+                listed: s.listed,
+                labels: this.ranking.labels(s.known, best?.row._id.equals(s.row._id) === true),
+                tier: s.known.tier,
+                teamSize: s.known.teamSize,
+                reviews: s.known.reviews,
+                responseHours:
+                    s.known.responseHours === null
+                        ? null
+                        : Math.round(s.known.responseHours * 10) / 10,
+            })),
+            hiddenBelowFit: query.includeBelow ? 0 : scored.filter((s) => !s.listed).length,
+            minimumFit: config.minimumFit,
+            cut,
+        };
     }
 
     public async shortlist(clientId: string, bidId: string, session: ClientSession): Promise<void> {
@@ -724,8 +873,18 @@ export class MarketFlowService {
         rows: ProjectDoc[],
         role: "client" | "agency" | "hired_agency",
         session?: ClientSession,
+        askerId?: string,
     ) {
         const ids = rows.map((r) => r._id);
+        // An agency sees how well it fits each project; the client never sees another agency's score here.
+        const asker = role !== "client" && askerId ? oid(askerId) : null;
+        const [config, facts] = asker
+            ? await Promise.all([
+                  this.ranking.config(session),
+                  this.ranking.facts([asker], session),
+              ])
+            : [null, null];
+        const askerFacts = asker ? facts?.get(asker.toString()) : undefined;
         const [counts, milestones] = await Promise.all([
             BidModel.aggregate<{ _id: Types.ObjectId; n: number }>([
                 {
@@ -758,6 +917,13 @@ export class MarketFlowService {
                 id: p._id.toString(),
                 title: p.title,
                 scope: p.scope,
+                stack: p.stack ?? [],
+                domains: p.domains ?? [],
+                desiredWeeks: p.desiredWeeks ?? null,
+                fit:
+                    config && askerFacts
+                        ? this.ranking.fit(needsOf(p), askerFacts, null, config).fit
+                        : null,
                 budgetMinor: p.budgetMinor,
                 status: p.status,
                 planStatus: p.planStatus,

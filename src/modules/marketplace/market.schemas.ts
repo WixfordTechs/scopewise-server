@@ -18,6 +18,10 @@ export const createProjectSchema = z
             .max(200),
         scope: z.array(line).max(30).default([]),
         budgetMinor: z.number().int().min(0).max(100_000_000_000),
+        /** Taxonomy keys, as agencies list them on their profile. They drive the fit score. */
+        stack: z.array(z.string().trim().min(1).max(64)).max(12).default([]),
+        domains: z.array(z.string().trim().min(1).max(64)).max(6).default([]),
+        desiredWeeks: z.number().int().min(1).max(260).nullable().default(null),
     })
     .strict();
 export const updateProjectSchema = createProjectSchema.partial().strict();
@@ -121,6 +125,11 @@ const projectView = z
         id: z.string(),
         title: z.string(),
         scope: z.array(z.string()),
+        stack: z.array(z.string()),
+        domains: z.array(z.string()),
+        desiredWeeks: z.number().int().nullable(),
+        /** The asking agency's own fit for this project; null for the client, or when nothing can be matched. */
+        fit: z.number().int().nullable(),
         budgetMinor: z.number().int(),
         status: z.enum(project_statuses),
         planStatus: z.enum(plan_statuses),
@@ -138,6 +147,48 @@ export const projectListSchema = z
     .object({ projects: z.array(projectView), next: z.string().nullable() })
     .strict();
 export const bidViewSchema = bidView;
+
+export const compareQuerySchema = z
+    .object({
+        sort: z.enum(["fit", "price", "weeks", "newest"]).default("fit"),
+        /** Bids below the minimum fit are not listed unless the client asks to see them. */
+        includeBelow: z
+            .enum(["true", "false"])
+            .default("false")
+            .transform((value) => value === "true"),
+    })
+    .strict();
+
+const compareBid = bidView.extend({
+    /** The agency's fit for this project with this bid; null when the project names nothing to match. */
+    fit: z.number().int().nullable(),
+    factors: z.array(
+        z
+            .object({
+                key: z.string(),
+                label: z.string(),
+                weight: z.number(),
+                score: z.number().int().nullable(),
+            })
+            .strict(),
+    ),
+    listed: z.boolean(),
+    labels: z.array(z.enum(["BEST MATCH", "SPONSORED", "AFFILIATED"])),
+    tier: z.enum(["listed", "verified", "proven"]).nullable(),
+    teamSize: z.number().int().nullable(),
+    reviews: z.object({ average: z.number().nullable(), count: z.number().int() }).strict(),
+    responseHours: z.number().nullable(),
+});
+export const compareViewSchema = z
+    .object({
+        bids: z.array(compareBid),
+        /** Bids left out because their fit is below the minimum; ask with `includeBelow=true` to see them. */
+        hiddenBelowFit: z.number().int(),
+        minimumFit: z.number().int(),
+        /** True when the project has more bids than the comparison reads. */
+        cut: z.boolean(),
+    })
+    .strict();
 export const bidListSchema = z
     .object({ bids: z.array(bidView), next: z.string().nullable() })
     .strict();
