@@ -199,19 +199,23 @@ export class TaskService {
         if (!Types.ObjectId.isValid(projectId)) return;
         const project = await ProjectModel.findById(projectId).session(session).exec();
         if (!project?.agencyId) return;
+        let written = 0;
         for (const title of kickoff_checklist) {
-            await TaskModel.updateOne(
+            const res = await TaskModel.updateOne(
                 { projectId: project._id, kind: "kickoff", title },
                 { $setOnInsert: { assignee: null, dueWeek: null, status: "todo" } },
                 { upsert: true, session },
             ).exec();
+            if (res.upsertedCount > 0) written += 1;
         }
+        // A later lock (a new agreement version) finds the checklist already there and records nothing.
+        if (written === 0) return;
         await this.audit.record(
             {
                 event: "delivery.kickoff_written",
                 targetType: "project",
                 targetId: project._id,
-                metadata: { tasks: kickoff_checklist.length },
+                metadata: { tasks: written },
             },
             { session },
         );

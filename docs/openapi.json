@@ -65116,11 +65116,10 @@
           "Customer auth"
         ],
         "summary": "Read a quote through its private client link (no account, the token is the capability)",
-        "description": "Any signed-in customer.",
+        "description": "No session needed; BFF key required.",
         "security": [
           {
-            "userBffKey": [],
-            "userSession": []
+            "userBffKey": []
           }
         ],
         "parameters": [
@@ -65292,11 +65291,10 @@
           "Customer auth"
         ],
         "summary": "Confirm the quote's scope or ask for a change, through the private link",
-        "description": "Any signed-in customer.",
+        "description": "No session needed; BFF key required.",
         "security": [
           {
-            "userBffKey": [],
-            "userSession": []
+            "userBffKey": []
           }
         ],
         "parameters": [

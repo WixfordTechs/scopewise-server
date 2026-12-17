@@ -813,7 +813,8 @@ export const user_endpoints: readonly UserEndpoint[] = [
         method: e.method,
         path: e.path,
         summary: e.summary,
-        access: { kind: "session" },
+        // The guest quote link is the one market route that carries its capability in the URL, not a session.
+        access: e.access === "public" ? { kind: "public" } : { kind: "session" },
         ...(e.role && { role: e.role }),
         ...(e.body && { body: e.body }),
         ...(e.query && { query: e.query }),

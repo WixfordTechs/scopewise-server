@@ -67,6 +67,11 @@ export interface MarketEndpoint {
     readonly body?: z.ZodType;
     /** Query parameters, for reads that page. */
     readonly query?: z.ZodType;
+    /**
+     * `public` for a route that needs no customer session because the URL carries its own capability — today the
+     * private client link to a quote (R4-07). Everything else needs a session.
+     */
+    readonly access?: "public";
     readonly success: {
         readonly status: 200;
         readonly data?: z.ZodType;
@@ -449,6 +454,7 @@ export const market_endpoints: readonly MarketEndpoint[] = [
     {
         method: "get",
         path: "/market/quotes/link/{token}",
+        access: "public",
         summary:
             "Read a quote through its private client link (no account, the token is the capability)",
         success: { status: 200, description: "The quote", data: guestQuoteSchema },
@@ -457,6 +463,7 @@ export const market_endpoints: readonly MarketEndpoint[] = [
     {
         method: "post",
         path: "/market/quotes/link/{token}/answer",
+        access: "public",
         summary: "Confirm the quote's scope or ask for a change, through the private link",
         body: quoteAnswerSchema,
         success: done,
