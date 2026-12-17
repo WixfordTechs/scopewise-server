@@ -228,6 +228,46 @@ describe("quotes to an agency's own clients", () => {
         expect(revoked.body.data.link.revokedAt).toBeTruthy();
     });
 
+    it("refuses every move the status does not allow", async () => {
+        const one = await agency("Studio One");
+        const id = await draft(one.token);
+        // Nothing is accepted or started before it has been sent and answered.
+        expect((await post(one.token, `/market/quotes/${id}/accept`)).status).toBe(409);
+        expect((await post(one.token, `/market/quotes/${id}/start`)).status).toBe(409);
+        expect((await post(one.token, `/market/quotes/${id}/link/revoke`)).status).toBe(409);
+
+        const link = (await post(one.token, `/market/quotes/${id}/send`)).body.data.link as string;
+        expect((await post(one.token, `/market/quotes/${id}/accept`)).status).toBe(409);
+        await guestPost(`/market/quotes/link/${link}/answer`, { choice: "confirm" });
+        expect((await post(one.token, `/market/quotes/${id}/start`)).status).toBe(409);
+        expect((await post(one.token, `/market/quotes/${id}/accept`)).status).toBe(200);
+        // An agreed quote is not edited: a change starts a new quote.
+        expect(
+            (await patch(one.token, `/market/quotes/${id}`, { title: "Another title" })).status,
+        ).toBe(409);
+        expect((await post(one.token, `/market/quotes/${id}/start`)).status).toBe(200);
+        expect((await post(one.token, `/market/quotes/${id}/start`)).status).toBe(409);
+    });
+
+    it("stops working the moment the link expires", async () => {
+        const one = await agency("Studio One");
+        const id = await draft(one.token);
+        const link = (await post(one.token, `/market/quotes/${id}/send`)).body.data.link as string;
+        // Move the expiry into the past, as 14 days of waiting would.
+        await QuoteModel.updateOne(
+            { _id: id },
+            { $set: { guestTokenExpiresAt: new Date(Date.now() - 1_000) } },
+        );
+        expect((await guestGet(`/market/quotes/link/${link}`)).status).toBe(404);
+        expect(
+            (await guestPost(`/market/quotes/link/${link}/answer`, { choice: "confirm" })).status,
+        ).toBe(404);
+        const view = await get(one.token, `/market/quotes/${id}`);
+        expect(view.body.data.link.live).toBe(false);
+        // The quote itself is untouched and can still be sent again by revising it.
+        expect(view.body.data.status).toBe("waiting");
+    });
+
     it("lists only the agency's own quotes, newest first", async () => {
         const one = await agency("Studio One");
         const two = await agency("Studio Two");
