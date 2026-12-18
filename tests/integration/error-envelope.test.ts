@@ -113,5 +113,5 @@ describe("the generated OpenAPI document", () => {
             }
         }
         expect(checked).toBeGreaterThan(100);
-    });
+    }, 20_000);
 });

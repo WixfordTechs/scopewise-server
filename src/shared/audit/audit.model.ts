@@ -53,6 +53,8 @@ const auditEventSchema = new Schema<AuditEventDoc>(
 );
 
 auditEventSchema.index({ createdAt: -1 });
+// Cursor paging orders by createdAt then _id, so the tie-breaker belongs in the list index.
+auditEventSchema.index({ createdAt: -1, _id: -1 });
 auditEventSchema.index({ event: 1, createdAt: -1 });
 auditEventSchema.index({ actorId: 1, createdAt: -1 });
 auditEventSchema.index({ targetId: 1, createdAt: -1 });

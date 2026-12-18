@@ -77,6 +77,9 @@ const userSchema = new Schema<UserDoc>(
 );
 
 userSchema.index({ deletionScheduledAt: 1 }, { sparse: true });
+// Customer list paging (createdAt + _id tie-breaker, optional status filter).
+userSchema.index({ createdAt: 1, _id: 1 });
+userSchema.index({ status: 1, createdAt: 1, _id: 1 });
 userSchema.index(
     { googleSubject: 1 },
     { unique: true, partialFilterExpression: { googleSubject: { $type: "string" } } },

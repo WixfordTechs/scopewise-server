@@ -2,7 +2,7 @@ import type { ClientSession, Types } from "mongoose";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import { BriefModel } from "@modules/brief/models/brief.model.js";
 import { UserModel } from "@modules/user-auth/models/user.model.js";
-import { crmService, type CrmService } from "@modules/crm/services/crm.service.js";
+import type { CrmService } from "@modules/crm/services/crm.service.js";
 import { ReviewModel, type ReviewScopeItem } from "@modules/review/models/review.model.js";
 import { nextReviewReference } from "@modules/review/review-reference.js";
 import type { ScopePackDoc } from "@modules/scope/models/scope-pack.model.js";
@@ -30,7 +30,7 @@ const review_cap_hours = 2000;
 export class ReviewIntakeService {
     constructor(
         private readonly audit: AuditService = auditService,
-        private readonly crm: Pick<CrmService, "createLead"> = crmService,
+        private readonly crm?: Pick<CrmService, "createLead">,
     ) {}
 
     public async route(input: RoutedEstimate, session: ClientSession): Promise<void> {
@@ -44,7 +44,10 @@ export class ReviewIntakeService {
         const firstLine = (brief.text.split(/\r?\n/)[0] ?? "").slice(0, 120);
         const title = firstLine.length > 0 ? firstLine : "Customer brief";
         if (input.gate === "no_number") {
-            await this.crm.createLead(
+            // Loaded lazily: crm.service imports the estimate snapshot service, which imports this one.
+            const crm =
+                this.crm ?? (await import("@modules/crm/services/crm.service.js")).crmService;
+            await crm.createLead(
                 {
                     kind: "client",
                     name: user?.name ?? "Client",

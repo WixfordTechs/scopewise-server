@@ -271,6 +271,25 @@ describe("files on a project", () => {
             "application/pdf",
         );
         expect(empty.status).toBe(400);
+
+        // Executable bytes under a text name are unknown content and never reach storage.
+        const exe = Buffer.concat([Buffer.from("MZ"), Buffer.from([0x90, 0x00, 0x03])]);
+        const disguised = await upload(client.token, projectId, "notes.txt", exe, "text/plain");
+        expect(disguised.status).toBe(400);
+        expect(JSON.stringify(disguised.body)).toMatch(/could not be verified/i);
+
+        // Over 10 MB is refused as a business limit before storage (X-FILE-01).
+        const before = storage.uploads.length;
+        const huge = await upload(
+            client.token,
+            projectId,
+            "huge.pdf",
+            Buffer.concat([pdf(), Buffer.alloc(10 * 1024 * 1024)]),
+            "application/pdf",
+        );
+        expect(huge.status).toBe(422);
+        expect(JSON.stringify(huge.body)).toMatch(/larger than 10 MB/i);
+        expect(storage.uploads.length).toBe(before);
     });
 
     it("lets only the uploader remove a file, and only while the record allows it", async () => {

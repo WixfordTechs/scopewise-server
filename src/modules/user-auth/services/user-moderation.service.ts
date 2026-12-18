@@ -36,8 +36,8 @@ import { userDataService } from "@modules/user-auth/services/user-data.service.j
  * the session and login paths re-check `status` on every request (AUTH-12) — so this service only has
  * to change the status, end the live sessions so the change is immediate, and write the audit event.
  *
- * Not here on purpose: deletion. X-AUTH-05 keeps it blocked until DS-11 decides what an erasure must
- * remove, and a delete path that ships early is a data-protection incident waiting to happen.
+ * Deletion follows DS-11 through the same module erase steps as a self-service deletion
+ * (`userDataService.eraseByStaff`), audited as a staff decision.
  */
 export class UserModerationService {
     constructor(

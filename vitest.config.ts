@@ -23,6 +23,9 @@ export default defineConfig({
     test: {
         environment: "node",
         globals: false,
+        // CI runners share CPU; the app/OpenAPI import and Mongoose setup can exceed the 5s/10s defaults.
+        testTimeout: 20_000,
+        hookTimeout: 30_000,
         // `src/config/env.ts` validates process.env at import time, so the
         // suite environment must exist before any module is imported.
         env: {
