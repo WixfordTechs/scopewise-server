@@ -1,0 +1,329 @@
+[
+  {
+    "name": "marketplace-mvp",
+    "answers": {
+      "type": "market",
+      "seller": "yes",
+      "team": "no",
+      "mobile": "no",
+      "pay": "yes",
+      "integ": "known",
+      "login": "email",
+      "phase": "mvp"
+    },
+    "featureKeys": ["base", "market", "seller", "pay", "integKnown"],
+    "mvpKeys": ["base", "market", "seller", "pay"],
+    "openQuestions": 0,
+    "risk": 1.15,
+    "confidence": {
+      "score": 94,
+      "level": "high"
+    },
+    "full": {
+      "expectedHours": 439.16666666666663,
+      "lowHours": 570.9166666666666,
+      "highHours": 613.3278481063661
+    },
+    "mvp": {
+      "expectedHours": 396.66666666666663,
+      "lowHours": 515.6666666666666,
+      "highHours": 556.8478360418934
+    },
+    "roles": [
+      {
+        "name": "UI / UX",
+        "hours": 52.699999999999996
+      },
+      {
+        "name": "Frontend",
+        "hours": 158.1
+      },
+      {
+        "name": "Backend",
+        "hours": 228.36666666666665
+      },
+      {
+        "name": "QA",
+        "hours": 79.05
+      },
+      {
+        "name": "PM / BA",
+        "hours": 52.699999999999996
+      }
+    ],
+    "drivers": [
+      {
+        "name": "Listings, search & orders",
+        "hours": 176.66666666666666
+      },
+      {
+        "name": "Accounts, admin panel & setup",
+        "hours": 93.33333333333333
+      },
+      {
+        "name": "Seller dashboard",
+        "hours": 78.33333333333333
+      }
+    ],
+    "timelineWeeks": [11, 16]
+  },
+  {
+    "name": "saas-full-unknown-api",
+    "answers": {
+      "type": "saas",
+      "team": "yes",
+      "staff": "no",
+      "mobile": "no",
+      "pay": "no",
+      "integ": "unknown",
+      "login": "social",
+      "phase": "full"
+    },
+    "featureKeys": ["base", "saas", "team", "integUnknown", "social"],
+    "mvpKeys": ["base", "saas", "team"],
+    "openQuestions": 1,
+    "risk": 1.28,
+    "confidence": {
+      "score": 90,
+      "level": "high"
+    },
+    "full": {
+      "expectedHours": 416.5,
+      "lowHours": 541.45,
+      "highHours": 585.8063386726683
+    },
+    "mvp": {
+      "expectedHours": 315.8333333333333,
+      "lowHours": 410.5833333333333,
+      "highHours": 447.14362326653816
+    },
+    "roles": [
+      {
+        "name": "UI / UX",
+        "hours": 49.98
+      },
+      {
+        "name": "Frontend",
+        "hours": 149.94
+      },
+      {
+        "name": "Backend",
+        "hours": 216.58
+      },
+      {
+        "name": "QA",
+        "hours": 74.97
+      },
+      {
+        "name": "PM / BA",
+        "hours": 49.98
+      }
+    ],
+    "drivers": [
+      {
+        "name": "Workspaces, dashboard & reports",
+        "hours": 165
+      },
+      {
+        "name": "Accounts, admin panel & setup",
+        "hours": 93.33333333333333
+      },
+      {
+        "name": "Integration, API unknown",
+        "hours": 81.66666666666667
+      }
+    ],
+    "timelineWeeks": [10, 17]
+  },
+  {
+    "name": "booking-unsure",
+    "answers": {
+      "type": "booking",
+      "staff": "yes",
+      "mobile": "yes",
+      "pay": "yes",
+      "integ": "ns",
+      "login": "ns",
+      "phase": "mvp"
+    },
+    "featureKeys": ["base", "booking", "staff", "pay", "integUnknown", "social"],
+    "mvpKeys": ["base", "booking", "staff", "pay"],
+    "openQuestions": 2,
+    "risk": 1.25,
+    "confidence": {
+      "score": 84,
+      "level": "high"
+    },
+    "full": {
+      "expectedHours": 449.8333333333333,
+      "lowHours": 584.7833333333333,
+      "highHours": 629.1396720060015
+    },
+    "mvp": {
+      "expectedHours": 349.16666666666663,
+      "lowHours": 453.91666666666663,
+      "highHours": 490.47695659987147
+    },
+    "roles": [
+      {
+        "name": "UI / UX",
+        "hours": 53.98
+      },
+      {
+        "name": "Frontend",
+        "hours": 161.94
+      },
+      {
+        "name": "Backend",
+        "hours": 233.91333333333333
+      },
+      {
+        "name": "QA",
+        "hours": 80.97
+      },
+      {
+        "name": "PM / BA",
+        "hours": 53.98
+      }
+    ],
+    "drivers": [
+      {
+        "name": "Calendar, slots & reminders",
+        "hours": 150
+      },
+      {
+        "name": "Accounts, admin panel & setup",
+        "hours": 93.33333333333333
+      },
+      {
+        "name": "Integration, API unknown",
+        "hours": 81.66666666666667
+      }
+    ],
+    "timelineWeeks": [11, 18]
+  },
+  {
+    "name": "custom-always-analyst",
+    "answers": {
+      "type": "custom",
+      "team": "yes",
+      "mobile": "yes",
+      "pay": "yes",
+      "integ": "known",
+      "login": "email",
+      "phase": "full"
+    },
+    "featureKeys": ["base", "custom", "pay", "integKnown"],
+    "mvpKeys": ["base", "custom", "pay"],
+    "openQuestions": 0,
+    "risk": 1.15,
+    "confidence": {
+      "score": 91,
+      "level": "med"
+    },
+    "full": {
+      "expectedHours": 394.16666666666663,
+      "lowHours": 512.4166666666666,
+      "highHours": 567.3004845610758
+    },
+    "mvp": {
+      "expectedHours": 351.66666666666663,
+      "lowHours": 457.16666666666663,
+      "highHours": 511.10564947749344
+    },
+    "roles": [
+      {
+        "name": "UI / UX",
+        "hours": 47.3
+      },
+      {
+        "name": "Frontend",
+        "hours": 141.89999999999998
+      },
+      {
+        "name": "Backend",
+        "hours": 204.96666666666664
+      },
+      {
+        "name": "QA",
+        "hours": 70.94999999999999
+      },
+      {
+        "name": "PM / BA",
+        "hours": 47.3
+      }
+    ],
+    "drivers": [
+      {
+        "name": "Custom core module",
+        "hours": 210
+      },
+      {
+        "name": "Accounts, admin panel & setup",
+        "hours": 93.33333333333333
+      },
+      {
+        "name": "Online payments",
+        "hours": 48.333333333333336
+      }
+    ],
+    "timelineWeeks": [10, 15]
+  },
+  {
+    "name": "bare-start",
+    "answers": {
+      "type": "market"
+    },
+    "featureKeys": ["base", "market"],
+    "mvpKeys": ["base", "market"],
+    "openQuestions": 0,
+    "risk": 1.15,
+    "confidence": {
+      "score": 100,
+      "level": "high"
+    },
+    "full": {
+      "expectedHours": 270,
+      "lowHours": 351,
+      "highHours": 387.33390825233215
+    },
+    "mvp": {
+      "expectedHours": 270,
+      "lowHours": 351,
+      "highHours": 387.33390825233215
+    },
+    "roles": [
+      {
+        "name": "UI / UX",
+        "hours": 32.4
+      },
+      {
+        "name": "Frontend",
+        "hours": 97.2
+      },
+      {
+        "name": "Backend",
+        "hours": 140.4
+      },
+      {
+        "name": "QA",
+        "hours": 48.6
+      },
+      {
+        "name": "PM / BA",
+        "hours": 32.4
+      }
+    ],
+    "drivers": [
+      {
+        "name": "Listings, search & orders",
+        "hours": 176.66666666666666
+      },
+      {
+        "name": "Accounts, admin panel & setup",
+        "hours": 93.33333333333333
+      }
+    ],
+    "timelineWeeks": [7, 10]
+  }
+]

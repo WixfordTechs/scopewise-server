@@ -10,6 +10,7 @@ import { mediaStorage } from "@shared/media/cloudinary.storage.js";
 import { publicIdFromUrl, uploadedUrls } from "@shared/media/media-paths.js";
 import { logger } from "@utils/logger.js";
 import type { MediaResourceType } from "@modules/media/models/media.model.js";
+import type { MediaDeliveryType } from "@shared/media/media-delivery.js";
 import { mediaRepository } from "@modules/media/repositories/media.repository.js";
 
 /** Folder names are lowercase slugs so they map cleanly onto Cloudinary paths. */
@@ -25,6 +26,8 @@ export interface UploadMediaInput {
     readonly resourceType?: MediaResourceType;
     /** Owning user id, once authentication is wired up. */
     readonly ownerId?: string;
+    /** `private` for confidential files; defaults to `upload` (public) for the older callers. */
+    readonly deliveryType?: MediaDeliveryType;
 }
 
 /** The safe shape returned to callers; storage internals stay internal. */
@@ -34,6 +37,7 @@ export interface MediaAsset {
     readonly url: string;
     readonly scope: string;
     readonly resourceType: MediaResourceType;
+    readonly deliveryType: MediaDeliveryType;
     readonly format: string;
     readonly bytes: number;
     readonly width: number;
@@ -95,6 +99,7 @@ export class MediaService {
             scope: input.scope,
             ...(input.filename !== undefined && { filename: input.filename }),
             ...(input.resourceType !== undefined && { resourceType: input.resourceType }),
+            ...(input.deliveryType !== undefined && { deliveryType: input.deliveryType }),
         });
 
         try {
@@ -103,6 +108,7 @@ export class MediaService {
                 url: stored.url,
                 scope: input.scope,
                 resourceType: stored.resourceType as MediaResourceType,
+                deliveryType: stored.deliveryType,
                 format: stored.format,
                 bytes: stored.bytes,
                 width: stored.width,
@@ -119,6 +125,7 @@ export class MediaService {
                 url: created.url,
                 scope: created.scope,
                 resourceType: created.resourceType,
+                deliveryType: created.deliveryType,
                 format: created.format,
                 bytes: created.bytes,
                 width: created.width,

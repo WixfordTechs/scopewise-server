@@ -1,13 +1,11 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import {
-    BadRequestError,
     ConflictError,
     IdempotencyKeyRequiredError,
     IdempotencyKeyReusedError,
     UnauthorizedError,
 } from "@shared/errors/app.error.js";
 import {
-    fingerprintPayload,
     idempotencyService,
     type IdempotencyService,
 } from "@shared/idempotency/idempotency.service.js";
@@ -71,8 +69,10 @@ export const idempotency =
                 params: req.params ?? {},
                 body: (req.body as unknown) ?? null,
             };
-            const payloadHash = fingerprintPayload(fingerprintSource);
 
+            // The service fingerprints the payload itself; passing a pre-hash
+            // here would hash the *hash* and make stored fingerprints
+            // inconsistent with direct `claim()` callers.
             const claim = await service.claim(
                 {
                     actorType: actor.actorType,
@@ -81,7 +81,7 @@ export const idempotency =
                     apiVersion,
                     key,
                 },
-                { __fingerprint: payloadHash },
+                fingerprintSource,
             );
 
             if (claim.kind === "replay") {
@@ -102,44 +102,53 @@ export const idempotency =
                 throw new IdempotencyKeyReusedError();
             }
 
-            const recordId = claim.recordId;
+            const { recordId, claimId } = claim;
             const originalJson = res.json.bind(res);
             let settled = false;
-            res.json = ((body: unknown) => {
-                if (!settled) {
-                    settled = true;
-                    const status = res.statusCode;
-                    void (async () => {
-                        try {
-                            if (status >= 200 && status < 300) {
-                                await service.complete(recordId, {
-                                    status,
-                                    body: JSON.stringify(body),
-                                });
-                            } else {
-                                await service.fail(recordId);
-                            }
-                        } catch {
-                            // Recording must never break the response path.
+
+            const settle = (status: number, body: string | undefined): void => {
+                if (settled) return;
+                settled = true;
+                void (async () => {
+                    try {
+                        if (status >= 200 && status < 300) {
+                            await service.complete(
+                                recordId,
+                                { status, ...(body !== undefined && { body }) },
+                                claimId,
+                            );
+                        } else {
+                            await service.fail(recordId, claimId);
                         }
-                    })();
-                }
+                    } catch {
+                        // Recording must never break the response path.
+                    }
+                })();
+            };
+
+            res.json = ((body: unknown) => {
+                settle(res.statusCode, JSON.stringify(body));
                 return originalJson(body);
             }) as Response["json"];
 
+            // Success responses that do not go through `res.json` (204, 304,
+            // redirects, streams) must still be recorded as completed —
+            // otherwise the key stays retryable and a client retry would
+            // repeat an operation that already succeeded.
+            res.once("finish", () => {
+                // Non-2xx is recorded as failed by `settle`, so a retry can
+                // execute again; 2xx becomes a replayable completion.
+                if (!settled) settle(res.statusCode, undefined);
+            });
+
+            // Aborted request (client went away mid-handler): release the key
+            // so the caller may retry.
             res.once("close", () => {
-                if (!settled) {
-                    settled = true;
-                    void service.fail(recordId).catch(() => undefined);
-                }
+                if (!settled) settle(499, undefined);
             });
 
             next();
         } catch (err) {
-            if (err instanceof BadRequestError && err.code === "IDEMPOTENCY_KEY_REQUIRED") {
-                next(err);
-                return;
-            }
             next(err);
         }
     };

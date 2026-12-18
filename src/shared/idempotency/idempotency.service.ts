@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Types, type ClientSession } from "mongoose";
 import {
     IdempotencyModel,
@@ -16,7 +16,16 @@ export interface IdempotencyScope {
 }
 
 export type ClaimResult =
-    | { readonly kind: "claimed"; readonly recordId: string }
+    | {
+          readonly kind: "claimed";
+          readonly recordId: string;
+          /**
+           * Random token for *this* claim. Completion is guarded by it, so a
+           * claimant whose record was replaced after expiry can never
+           * overwrite the newer claimant's state.
+           */
+          readonly claimId: string;
+      }
     | { readonly kind: "replay"; readonly status: number; readonly body: string | undefined }
     | { readonly kind: "in_progress" }
     | { readonly kind: "payload_mismatch" };
@@ -40,8 +49,10 @@ export const fingerprintPayload = (value: unknown): string => {
         }
         return input;
     };
+    // `JSON.stringify(undefined)` is `undefined` (not a string): keep the
+    // fingerprint total for absent bodies instead of throwing.
     return createHash("sha256")
-        .update(JSON.stringify(canonical(value)))
+        .update(JSON.stringify(canonical(value)) ?? "null")
         .digest("hex");
 };
 
@@ -103,20 +114,22 @@ export class IdempotencyService {
         const now = options.now ?? new Date();
         const retentionMs = options.retentionMs ?? IdempotencyService.default_retention_ms;
         const payloadHash = fingerprintPayload(payload);
+        const claimId = randomUUID();
 
         try {
             const created = await IdempotencyModel.create({
                 ...scopeFilter(scope),
                 payloadHash,
+                claimId,
                 status: "processing",
                 expiresAt: IdempotencyService.expiresAtFrom(now, retentionMs),
             });
-            return { kind: "claimed", recordId: created._id.toString() };
+            return { kind: "claimed", recordId: created._id.toString(), claimId };
         } catch (err) {
             if ((err as { code?: unknown }).code !== duplicate_key_code) throw err;
         }
 
-        return IdempotencyService.resolveExisting(scope, payloadHash, now, retentionMs);
+        return IdempotencyService.resolveExisting(scope, payloadHash, claimId, now, retentionMs);
     }
 
     /**
@@ -138,6 +151,7 @@ export class IdempotencyService {
         const now = options.now ?? new Date();
         const retentionMs = options.retentionMs ?? IdempotencyService.default_retention_ms;
         const payloadHash = fingerprintPayload(payload);
+        const claimId = randomUUID();
 
         try {
             const value = await withTransaction(async (session) => {
@@ -146,6 +160,7 @@ export class IdempotencyService {
                         {
                             ...scopeFilter(scope),
                             payloadHash,
+                            claimId,
                             status: "processing",
                             expiresAt: IdempotencyService.expiresAtFrom(now, retentionMs),
                         },
@@ -160,6 +175,7 @@ export class IdempotencyService {
                 const resolved = await IdempotencyService.resolveExisting(
                     scope,
                     payloadHash,
+                    claimId,
                     now,
                     retentionMs,
                 );
@@ -172,39 +188,84 @@ export class IdempotencyService {
     private static async resolveExisting(
         scope: IdempotencyScope,
         payloadHash: string,
+        claimId: string,
         now: Date,
         retentionMs: number,
     ): Promise<ClaimResult> {
         const existing = await IdempotencyModel.findOne(scopeFilter(scope)).exec();
         if (!existing) return { kind: "in_progress" };
 
-        if (existing.expiresAt > now) {
-            return IdempotencyService.basedOn(existing, payloadHash);
+        // Expiry always wins over replay/mismatch: a record past its
+        // retention window is a fresh attempt. Replace it atomically and
+        // clear the previous response so no stale body survives retention.
+        if (existing.expiresAt <= now) {
+            return IdempotencyService.replace(
+                existing._id,
+                { expiresAt: { $lte: now } },
+                payloadHash,
+                claimId,
+                now,
+                retentionMs,
+            );
         }
 
-        // Expired but not yet TTL-deleted: atomically replace it. The
-        // payloadHash condition means a same-payload expired record is
-        // also replaced (expiry wins over replay) — one winner total.
+        // A failed attempt must be retryable with the same key (the
+        // middleware promises "marked failed so the key can be retried").
+        // Only the same payload may take it over; a different payload is a
+        // key-reuse conflict even after a failure.
+        if (existing.status === "failed") {
+            if (existing.payloadHash !== payloadHash) return { kind: "payload_mismatch" };
+            return IdempotencyService.replace(
+                existing._id,
+                { status: "failed", payloadHash },
+                payloadHash,
+                claimId,
+                now,
+                retentionMs,
+            );
+        }
+
+        return IdempotencyService.basedOn(existing, payloadHash);
+    }
+
+    /**
+     * Atomically re-claims a record that is free to take over (expired or
+     * failed). Only one racer matches the guard; the others resolve against
+     * the record this method just rewrote.
+     */
+    private static async replace(
+        recordId: Types.ObjectId,
+        guard: Record<string, unknown>,
+        payloadHash: string,
+        claimId: string,
+        now: Date,
+        retentionMs: number,
+    ): Promise<ClaimResult> {
         const replaced = await IdempotencyModel.findOneAndUpdate(
-            { _id: existing._id, expiresAt: { $lte: now }, payloadHash: existing.payloadHash },
+            { _id: recordId, ...guard },
             {
                 $set: {
                     payloadHash,
+                    claimId,
                     status: "processing",
-                    responseStatus: undefined,
-                    responseBody: undefined,
                     expiresAt: IdempotencyService.expiresAtFrom(now, retentionMs),
                     updatedAt: now,
                 },
+                // `$set: undefined` does not clear fields in mongoose; the
+                // previous response body must not survive into the new claim.
+                $unset: { responseStatus: "", responseBody: "" },
             },
             { returnDocument: "after" },
         ).exec();
 
-        if (replaced) return { kind: "claimed", recordId: replaced._id.toString() };
+        if (replaced) {
+            return { kind: "claimed", recordId: replaced._id.toString(), claimId };
+        }
 
-        // Lost the replacement race — resolve against the fresh record.
-        const fresh = await IdempotencyModel.findById(existing._id).exec();
-        if (!fresh || fresh.expiresAt <= now) return { kind: "in_progress" };
+        // Lost the takeover race — resolve against the fresh record.
+        const fresh = await IdempotencyModel.findById(recordId).exec();
+        if (!fresh) return { kind: "in_progress" };
+        if (fresh.expiresAt <= now) return { kind: "in_progress" };
         return IdempotencyService.basedOn(fresh, payloadHash);
     }
 
@@ -220,14 +281,22 @@ export class IdempotencyService {
         return { kind: "in_progress" };
     }
 
-    /** Marks a claimed record completed with its response (see storage warning). */
+    /**
+     * Marks a claimed record completed with its response (see storage warning).
+     *
+     * `claimId` (when supplied) makes the write conditional on *this* claim
+     * still owning the record: a claimant whose record expired and was taken
+     * over cannot overwrite the newer claimant's state. Only a `processing`
+     * record is ever completed.
+     */
     public async complete(
         recordId: string,
         response: { readonly status: number; readonly body?: string },
-    ): Promise<void> {
-        if (!Types.ObjectId.isValid(recordId)) return;
-        await IdempotencyModel.updateOne(
-            { _id: recordId },
+        claimId?: string,
+    ): Promise<boolean> {
+        if (!Types.ObjectId.isValid(recordId)) return false;
+        const result = await IdempotencyModel.updateOne(
+            { _id: recordId, status: "processing", ...(claimId !== undefined && { claimId }) },
             {
                 $set: {
                     status: "completed",
@@ -236,12 +305,21 @@ export class IdempotencyService {
                 },
             },
         ).exec();
+        return result.matchedCount === 1;
     }
 
-    /** Marks a claimed record failed (business operation errored). */
-    public async fail(recordId: string): Promise<void> {
-        if (!Types.ObjectId.isValid(recordId)) return;
-        await IdempotencyModel.updateOne({ _id: recordId }, { $set: { status: "failed" } }).exec();
+    /**
+     * Marks a claimed record failed (business operation errored). A later
+     * attempt with the same key + payload may take the record over; see
+     * {@link claim}.
+     */
+    public async fail(recordId: string, claimId?: string): Promise<boolean> {
+        if (!Types.ObjectId.isValid(recordId)) return false;
+        const result = await IdempotencyModel.updateOne(
+            { _id: recordId, status: "processing", ...(claimId !== undefined && { claimId }) },
+            { $set: { status: "failed" } },
+        ).exec();
+        return result.matchedCount === 1;
     }
 
     /** Reads a record by scope (tests/diagnostics; never by client key alone). */

@@ -12,7 +12,9 @@ import { UserModel } from "@modules/user-auth/models/user.model.js";
 import { userRepository } from "@modules/user-auth/repositories/user.repository.js";
 import { userRoleRepository } from "@modules/user-auth/repositories/user-role.repository.js";
 import { UserVerificationService } from "@modules/user-auth/services/user-verification.service.js";
+import { OutboxModel } from "@shared/outbox/outbox.model.js";
 import { connectIsolatedDb } from "./helpers.js";
+import { driveOutbox, waitForOutboxMail } from "./outbox-drive.js";
 
 interface Sent {
     to: string;
@@ -27,7 +29,11 @@ vi.mock("@utils/mailer.js", () => ({
         isConfigured: () => true,
         send: (message: Sent) => {
             mail.sent.push(message);
-            return Promise.resolve({});
+            return Promise.resolve({
+                accepted: true,
+                messageId: "test-message",
+                response: "250 ok",
+            });
         },
         verify: () => Promise.resolve(true),
         close: () => Promise.resolve(),
@@ -50,6 +56,7 @@ beforeAll(async () => {
         UserSessionModel.init(),
         UserLoginAttemptModel.init(),
         UserVerificationCodeModel.init(),
+        OutboxModel.init(),
     ]);
     const { AppFactory } = await import("@app");
     app = AppFactory.create({ rateLimit: false });
@@ -71,7 +78,8 @@ const bff = () => ({
 const post = (path: string, body: object, headers = bff()) =>
     request(app).post(`${base}${path}`).set(headers).send(body);
 
-const lastCode = (to: string): string => {
+const lastCode = async (to: string): Promise<string> => {
+    await driveOutbox();
     const message = [...mail.sent].reverse().find((m) => m.to === to);
     const code = /\b(\d{6})\b/.exec(message?.text ?? "")?.[1];
     if (!code) throw new Error(`no code sent to ${to}`);
@@ -93,7 +101,7 @@ const signUp = (email: string, extra: object = {}) =>
 
 const verified = async (email = newEmail(), extra: object = {}) => {
     await signUp(email);
-    const res = await post("/verify-email", { email, code: lastCode(email), ...extra });
+    const res = await post("/verify-email", { email, code: await lastCode(email), ...extra });
     return { email, token: res.body.data.token as string, res };
 };
 
@@ -116,7 +124,7 @@ describe("sign-up", () => {
         expect(user).toMatchObject({ status: "pending", termsVersion: "draft-1" });
         expect(user?.emailVerifiedAt).toBeUndefined();
         expect(await userRoleRepository.rolesOf(user!._id)).toEqual(["agency"]);
-        expect(lastCode(email)).toMatch(/^\d{6}$/);
+        expect(await lastCode(email)).toMatch(/^\d{6}$/);
         expect(await auditEvents("user.signed_up")).not.toHaveLength(0);
     });
 
@@ -126,7 +134,7 @@ describe("sign-up", () => {
         const user = await userRepository.findByEmailWithPassword(email);
         expect(user?.passwordHash).toMatch(/^\$argon2id\$/);
         const row = await UserVerificationCodeModel.findById(user!._id).lean().exec();
-        expect(JSON.stringify(row)).not.toContain(lastCode(email));
+        expect(JSON.stringify(row)).not.toContain(await lastCode(email));
     });
 
     it("answers a known active email exactly like a new one, and emails the owner instead", async () => {
@@ -136,6 +144,7 @@ describe("sign-up", () => {
         const fresh = await signUp(newEmail());
         expect(res.status).toBe(202);
         expect(res.body).toEqual(fresh.body);
+        await driveOutbox();
         expect(mail.sent.filter((m) => m.to === email)[0]?.subject).toBe(
             "You already have a ScopeWise account",
         );
@@ -148,7 +157,7 @@ describe("sign-up", () => {
 
         const user = await userRepository.findByEmail(email);
         expect(await userRoleRepository.rolesOf(user!._id)).toEqual(["agency"]);
-        await post("/verify-email", { email, code: lastCode(email) });
+        await post("/verify-email", { email, code: await lastCode(email) });
         expect((await post("/login", { email, password: "First-Pass-123" })).status).toBe(401);
         expect((await post("/login", { email, password: "Second-Pass-123" })).status).toBe(200);
     });
@@ -177,7 +186,7 @@ describe("email verification", () => {
     it("spends a code once", async () => {
         const email = newEmail();
         await signUp(email);
-        const code = lastCode(email);
+        const code = await lastCode(email);
         expect((await post("/verify-email", { email, code })).status).toBe(200);
         expect((await post("/verify-email", { email, code })).status).toBe(400);
     });
@@ -185,7 +194,7 @@ describe("email verification", () => {
     it("locks after 5 wrong tries even for the right code, until a new code is sent", async () => {
         const email = newEmail();
         await signUp(email);
-        const code = lastCode(email);
+        const code = await lastCode(email);
         const wrong = code === "000000" ? "111111" : "000000";
         for (let i = 0; i < 5; i += 1) {
             expect((await post("/verify-email", { email, code: wrong })).status).toBe(400);
@@ -198,7 +207,9 @@ describe("email verification", () => {
             { $set: { lastSentAt: new Date(Date.now() - 60_000) } },
         );
         await post("/verify-email/resend", { email });
-        expect((await post("/verify-email", { email, code: lastCode(email) })).status).toBe(200);
+        expect((await post("/verify-email", { email, code: await lastCode(email) })).status).toBe(
+            200,
+        );
     });
 
     it("gives one answer for unknown, active and wrong-code cases", async () => {
@@ -212,12 +223,13 @@ describe("email verification", () => {
     it("rejects a code that has expired", async () => {
         const email = newEmail();
         await signUp(email);
+        const code = await lastCode(email);
         const user = await userRepository.findByEmail(email);
         await UserVerificationCodeModel.updateOne(
             { _id: user!._id },
             { $set: { codeExpiresAt: new Date(Date.now() - 1_000) } },
         );
-        expect((await post("/verify-email", { email, code: lastCode(email) })).status).toBe(400);
+        expect((await post("/verify-email", { email, code })).status).toBe(400);
     });
 
     it("sends no second code within 30 seconds, and none past 5 an hour", async () => {

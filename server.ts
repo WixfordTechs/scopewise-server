@@ -6,9 +6,13 @@ import { logger } from "@utils/logger.js";
 import { closeServer, listenServer } from "@utils/http.server.js";
 import { mailer } from "@utils/mailer.js";
 import { userErasureJob } from "@modules/user-auth/services/user-erasure.job.js";
+import { moneyDailyJob } from "@modules/money/services/money.job.js";
 import { mediaCleanupJob } from "@modules/media/services/media-cleanup.service.js";
+import { fileSweepJob } from "@modules/media/services/file.service.js";
 import { staffInviteExpiryJob } from "@modules/staff-auth/services/staff-invite-expiry.job.js";
 import { jobScheduler } from "@shared/jobs/job.scheduler.js";
+import { makeOutboxJob } from "@shared/outbox/outbox.worker.js";
+import { registerMailHandlers } from "@modules/notifications/mail-handlers.js";
 import { PushService } from "@modules/notifications/services/push.service.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { beginShutdown, isShuttingDown, markStartupComplete } from "@shared/lifecycle.js";
@@ -204,9 +208,13 @@ const attachProcessHandlers = (): void => {
 const startServer = async (): Promise<void> => {
     await connectDb();
     if (isShuttingDown()) return;
+    registerMailHandlers();
     jobScheduler.register(mediaCleanupJob);
+    jobScheduler.register(fileSweepJob);
     jobScheduler.register(userErasureJob);
+    jobScheduler.register(moneyDailyJob);
     jobScheduler.register(staffInviteExpiryJob);
+    jobScheduler.register(makeOutboxJob());
     jobScheduler.start();
     const httpServer = createServer(
         {

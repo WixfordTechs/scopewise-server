@@ -89,17 +89,15 @@ describe("outbox infrastructure (M2-T07, handlers pending policy)", () => {
 
     it("retries with persisted attempts and dead-letters at the ceiling", async () => {
         const doc = await enqueue("test.always-fails", { dedupeKey: "fail-1" });
-        let current = doc;
         let status: string = "processing";
         for (let i = 0; i < outbox_max_attempts; i++) {
-            status = await outboxService.markFailed(current, "boom", new Date());
-            const stored = await OutboxModel.findById(doc._id).exec();
-            expect(stored).not.toBeNull();
-            current = stored!;
+            // Real worker flow: claim first (lease), then record the failure.
+            const batch = await outboxService.claimBatch("worker-retry-test", 10);
+            const current = batch.find((d) => d.eventId === doc.eventId);
+            expect(current).toBeDefined();
+            status = await outboxService.markFailed(current!, "boom", new Date());
             // Make it due again immediately for the next attempt.
             await OutboxModel.updateOne({ _id: doc._id }, { $set: { nextAttemptAt: new Date(0) } });
-            const [again] = await [current];
-            current = again;
         }
         expect(status).toBe("failed");
         const stored = await OutboxModel.findById(doc._id).exec();

@@ -1,4 +1,8 @@
-import nodemailer, { type SendMailOptions, type Transporter } from "nodemailer";
+import nodemailer, {
+    type SendMailOptions,
+    type SentMessageInfo,
+    type Transporter,
+} from "nodemailer";
 import { env } from "@config/env.js";
 import { ServiceUnavailableError } from "@shared/errors/app.error.js";
 import { logger } from "@utils/logger.js";
@@ -58,16 +62,26 @@ export class Mailer {
      * Submits a single message to the SMTP provider.
      *
      * Semantics (do not over-claim): a resolved promise means the provider
-     * **accepted** the submission (SMTP 250), nothing more. It does not mean
-     * the mailbox received it — later hard/soft bounces are provider-side
-     * events this abstraction cannot see without webhooks/DSN support.
-     * Callers must not treat acceptance as delivery (see M2-T08).
+     * **accepted** the submission for at least one recipient (SMTP 250),
+     * nothing more. It does not mean the mailbox received it — later
+     * hard/soft bounces are provider-side events this abstraction cannot see
+     * without webhook/DSN support (that provider decision stays OPEN).
+     * Callers must not treat acceptance as delivery.
+     *
+     * A *per-recipient rejection* (nodemailer resolves with an empty
+     * `accepted` list and a populated `rejected` list, e.g. SMTP 550) is a
+     * failure, not a success: it throws so the outbox retries instead of
+     * marking the event delivered when nothing was queued.
+     *
+     * Records never contain the recipient address, message body, one-time
+     * codes or SMTP settings — only the provider message id and counts.
      *
      * @param message - nodemailer message; `from` defaults to `EMAIL_FROM`,
      *                  then the authenticated mailbox.
-     * @throws {ServiceUnavailableError} when SMTP is unconfigured or the
-     *         submission fails. The original error is attached as `cause`
-     *         and logged with its credentials redacted.
+     * @throws {ServiceUnavailableError} with a distinct message for an
+     *         unconfigured transport, a submission failure and a provider
+     *         rejection. The original error is attached as `cause` and logged
+     *         with sensitive fields redacted.
      */
     public async send(message: SendMailOptions): Promise<MailSubmission> {
         if (!this.isConfigured()) {
@@ -75,14 +89,33 @@ export class Mailer {
         }
 
         const from = message.from ?? env.EMAIL_FROM ?? env.SMTP_USERNAME;
+
+        let info: SentMessageInfo;
         try {
-            const info = await this.transporter().sendMail({ ...message, from });
-            logger.info({ to: message.to, messageId: info.messageId }, "email submission accepted");
-            return { accepted: true, messageId: info.messageId, response: info.response ?? "" };
+            info = await this.transporter().sendMail({ ...message, from });
         } catch (err) {
-            logger.error({ err, to: message.to }, "email submission failed");
+            // No recipient address in the record: a mailbox is personal data
+            // and the message may carry a one-time code or reset token.
+            logger.error({ err }, "email submission failed");
             throw new ServiceUnavailableError("Email submission failed", { cause: err });
         }
+
+        const acceptedCount = info.accepted?.length ?? 0;
+        const rejectedCount = info.rejected?.length ?? 0;
+
+        if (acceptedCount === 0 && rejectedCount > 0) {
+            logger.warn(
+                { rejectedCount, messageId: info.messageId },
+                "email submission rejected by provider",
+            );
+            throw new ServiceUnavailableError("Email submission rejected by provider");
+        }
+
+        logger.info(
+            { messageId: info.messageId, acceptedCount, rejectedCount },
+            "email submission accepted",
+        );
+        return { accepted: true, messageId: info.messageId, response: info.response ?? "" };
     }
 
     /** Closes pooled sockets; a no-op when no message was ever sent. */

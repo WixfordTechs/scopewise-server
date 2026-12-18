@@ -1,11 +1,13 @@
-import type { ClientSession, Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import { withTransaction } from "@shared/database/transaction.js";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import { auditRepository, type AuditRepository } from "@shared/audit/audit.repository.js";
 import {
     BadRequestError,
+    ConflictError,
     ErrorCode,
     ForbiddenError,
+    NotFoundError,
     UnauthorizedError,
 } from "@shared/errors/app.error.js";
 import { verifyPassword } from "@shared/security/password.service.js";
@@ -18,6 +20,7 @@ import {
     export_link_ttl_ms,
     export_request_cooldown_ms,
 } from "@modules/user-auth/constants/user-auth.constants.js";
+import { briefService } from "@modules/brief/services/brief.service.js";
 import { UserRoleModel } from "@modules/user-auth/models/user-role.model.js";
 import { UserSessionModel } from "@modules/user-auth/models/user-session.model.js";
 import { UserTokenModel } from "@modules/user-auth/models/user-token.model.js";
@@ -47,6 +50,12 @@ import {
     userMailService,
     type UserMailService,
 } from "@modules/user-auth/services/user-mail.service.js";
+import {
+    defaultMailHandlerDeps,
+    mail_event_types,
+    sealMailSecret,
+} from "@modules/notifications/mail-handlers.js";
+import { outboxService, type OutboxService } from "@shared/outbox/outbox.service.js";
 import type { AuthenticatedUser } from "@modules/user-auth/types/user-auth.types.js";
 
 export interface ReauthProof {
@@ -81,6 +90,7 @@ export class UserDataService {
         private readonly audit: AuditService = auditService,
         private readonly mail: UserMailService = userMailService,
         private readonly google: GoogleTokenVerifier = googleTokenVerifier,
+        private readonly outbox: OutboxService = outboxService,
     ) {}
 
     /** Needs the password, or a fresh Google sign-in for accounts without one. */
@@ -112,10 +122,20 @@ export class UserDataService {
                 },
                 { session },
             );
+            await this.outbox.enqueue(
+                {
+                    aggregateType: "user",
+                    aggregateId: user._id.toString(),
+                    type: mail_event_types.userDeletionScheduled,
+                    payload: {
+                        userId: user._id.toString(),
+                        scheduledFor: scheduledFor.toISOString(),
+                    },
+                    dedupeKey: `user:${user._id.toString()}:deletion-scheduled:${scheduledFor.toISOString()}`,
+                },
+                { session },
+            );
         });
-        void this.mail
-            .sendDeletionScheduled({ to: user.email, name: user.name, scheduledFor })
-            .catch((err: unknown) => logger.error({ err }, "deletion email failed"));
         return { scheduledFor };
     }
 
@@ -164,10 +184,20 @@ export class UserDataService {
                 },
                 { session },
             );
+            await this.outbox.enqueue(
+                {
+                    aggregateType: "user",
+                    aggregateId: user._id.toString(),
+                    type: mail_event_types.userDataExport,
+                    payload: {
+                        userId: user._id.toString(),
+                        sealedToken: sealMailSecret(token, defaultMailHandlerDeps().sealingKey),
+                    },
+                    dedupeKey: `user:${user._id.toString()}:data-export:${now.toISOString()}`,
+                },
+                { session },
+            );
         });
-        void this.mail
-            .sendDataExport({ to: user.email, name: user.name, token })
-            .catch((err: unknown) => logger.error({ err }, "data export email failed"));
     }
 
     /** The link works once, and only for the account it was sent to. */
@@ -212,7 +242,31 @@ export class UserDataService {
         return erased;
     }
 
-    private async erase(user: UserDoc, now: Date): Promise<void> {
+    /**
+     * M4-T13 / DS-11: a staff member erases an account immediately (no grace period), through the same module erase
+     * steps a self-service deletion runs. The staff decision and its reason are audited in the same transaction.
+     */
+    public async eraseByStaff(
+        staffId: string,
+        userId: string,
+        reason: string,
+        now = new Date(),
+    ): Promise<UserDoc> {
+        if (!Types.ObjectId.isValid(userId)) throw new BadRequestError("That is not a valid id.");
+        const user = await this.users.findById(new Types.ObjectId(userId));
+        if (!user) throw new NotFoundError("That account no longer exists.");
+        if (user.status === "deleted") throw new ConflictError("That account is already deleted.");
+        await this.erase(user, now, { staffId, reason });
+        const erased = await this.users.findById(user._id);
+        if (!erased) throw new NotFoundError("That account no longer exists.");
+        return erased;
+    }
+
+    private async erase(
+        user: UserDoc,
+        now: Date,
+        by?: { staffId: string; reason: string },
+    ): Promise<void> {
         const { email, name } = user;
         await withTransaction(async (session) => {
             await this.users.updateById(
@@ -242,6 +296,22 @@ export class UserDataService {
             await UserTokenModel.deleteMany({ userId: user._id }, { session });
             await UserVerificationCodeModel.deleteOne({ _id: user._id }, { session });
             await UserRoleModel.deleteMany({ userId: user._id }, { session });
+            // DS-11 (2026-12-15): a module cannot ship without its erase step. The brief is kept because it is
+            // the basis of what was agreed with an agency; the client is anonymised. Runs in this transaction so
+            // a failure rolls the whole erase back rather than leaving a half-anonymised account.
+            const briefs = await briefService.eraseStep(user._id.toString(), now, { session });
+            if (briefs > 0) {
+                await this.audit.record(
+                    {
+                        event: "brief.anonymised",
+                        actorId: user._id,
+                        targetType: "user",
+                        targetId: user._id,
+                        metadata: { briefs },
+                    },
+                    { session },
+                );
+            }
             await this.audit.record(
                 {
                     event: "user.account_erased",
@@ -251,10 +321,33 @@ export class UserDataService {
                 },
                 { session },
             );
+            if (by) {
+                await this.audit.record(
+                    {
+                        event: "user.deleted_by_staff",
+                        actorId: by.staffId,
+                        targetType: "user",
+                        targetId: user._id,
+                        metadata: { reason: by.reason },
+                    },
+                    { session },
+                );
+            }
+            // Erased notice: payload carries the pre-erasure snapshot needed
+            // to address the email (the user row is already anonymised, so
+            // the handler cannot re-read it). Enqueue stays inside the
+            // transaction; no external side effect runs in the callback.
+            await this.outbox.enqueue(
+                {
+                    aggregateType: "user",
+                    aggregateId: user._id.toString(),
+                    type: mail_event_types.userAccountErased,
+                    payload: { userId: user._id.toString(), to: email, name },
+                    dedupeKey: `user:${user._id.toString()}:account-erased:${now.toISOString()}`,
+                },
+                { session },
+            );
         });
-        void this.mail
-            .sendAccountErased({ to: email, name })
-            .catch((err: unknown) => logger.error({ err }, "account erased email failed"));
     }
 
     private async clearSchedule(

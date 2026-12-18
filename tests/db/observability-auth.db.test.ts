@@ -1,6 +1,8 @@
 import type { Express } from "express";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { authFailureLogLimiter } from "@shared/security/auth-failure.js";
+import { logger } from "@utils/logger.js";
 import { MetricsRegistry } from "@middleware/metrics.middleware.js";
 import { StaffLoginAttemptModel } from "@modules/staff-auth/models/staff-login-attempt.model.js";
 import { StaffSessionModel } from "@modules/staff-auth/models/staff-session.model.js";
@@ -189,5 +191,96 @@ describe("auth failure metrics over HTTP (M2-T10)", () => {
         expect((await read("missing_token")) - beforeMissing).toBe(1);
         expect((await read("invalid_credentials")) - beforeCreds).toBe(1);
         expect((await read("bff_auth")) - beforeBff).toBe(1);
+    });
+
+    it("never writes credentials, tokens or identities into auth-failure logs", async () => {
+        await seedStaff("obs.log@example.com", "admin");
+        authFailureLogLimiter.reset();
+
+        const capture = async (): Promise<{
+            records: Record<string, unknown>[];
+            responses: number[];
+        }> => {
+            const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+            const debug = vi.spyOn(logger, "debug").mockImplementation(() => undefined);
+            try {
+                const wrongPassword = "S3cret-Wrong-Password-999";
+                const fakeToken = "S3cret-Bearer-Token-777";
+                const fakeBffKey = "S3cret-Wrong-Bff-Key-555";
+
+                const wrongLogin = await request(app)
+                    .post("/api/v1/staff/auth/login")
+                    .set({ ...staffBff(), "x-staff-client-ip": nextIp() })
+                    .send({ email: "obs.log@example.com", password: wrongPassword });
+
+                const badToken = await request(app)
+                    .get("/api/v1/staff/overview")
+                    .set({
+                        ...staffBff(),
+                        authorization: `Bearer ${fakeToken}`,
+                        "x-staff-user-agent": "SecretAgent/1.0",
+                    });
+
+                const badBff = await request(app).get("/api/v1/staff/overview").set({
+                    "x-staff-bff-key": fakeBffKey,
+                    "x-staff-client-ip": nextIp(),
+                });
+
+                return {
+                    responses: [wrongLogin.status, badToken.status, badBff.status],
+                    // The wrapper is overloaded; these calls use the bindings form.
+                    records: [
+                        ...(warn.mock.calls as unknown as unknown[][]),
+                        ...(debug.mock.calls as unknown as unknown[][]),
+                    ].map(([bindings]) => bindings as Record<string, unknown>),
+                };
+            } finally {
+                warn.mockRestore();
+                debug.mockRestore();
+            }
+        };
+
+        const { records, responses } = await capture();
+
+        // Existing response contract is unchanged by observability.
+        expect(responses).toEqual([401, 401, 401]);
+
+        const serialised = JSON.stringify(records);
+        for (const secret of [
+            "S3cret-Wrong-Password-999",
+            "S3cret-Bearer-Token-777",
+            "S3cret-Wrong-Bff-Key-555",
+            "SecretAgent/1.0",
+            "obs.log@example.com",
+            "10.7.",
+            staffSecret,
+        ]) {
+            // The seeded BFF secret is legitimately used by the test client, but
+            // it must never appear in an auth-failure record either.
+            expect(serialised).not.toContain(secret);
+        }
+
+        const authRecords = records.filter(
+            (record) => record["audience"] !== undefined && record["reason"] !== undefined,
+        );
+        expect(authRecords.length).toBeGreaterThanOrEqual(3);
+        for (const record of authRecords) {
+            expect(Object.keys(record).sort()).toEqual(
+                expect.arrayContaining(["audience", "reason"]),
+            );
+            for (const key of Object.keys(record)) {
+                expect([
+                    "audience",
+                    "reason",
+                    "method",
+                    "route",
+                    "requestId",
+                    "suppressed",
+                ]).toContain(key);
+            }
+            expect(String(record["reason"])).toMatch(
+                /^(missing_token|invalid_token|forbidden|bff_auth|invalid_credentials|unavailable)$/,
+            );
+        }
     });
 });

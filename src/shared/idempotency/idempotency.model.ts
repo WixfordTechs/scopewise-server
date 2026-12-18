@@ -34,9 +34,24 @@ export interface IdempotencyDoc {
     apiVersion: string;
     key: string;
     payloadHash: string;
+    /** Per-attempt id: completion is conditional on it (see service). */
+    claimId?: string;
     status: IdempotencyStatus;
     responseStatus?: number;
     responseBody?: string;
+    /**
+     * v2 executor fields (R1). v2 records are created already `completed`
+     * inside the transaction that commits the effect; v1 records have no
+     * `fpVersion` and are never replayed by the v2 executor.
+     */
+    fpVersion?: number;
+    /** Allow-listed response headers only (`Location`, `Content-Type`); never cookies or credentials. */
+    responseHeaders?: Record<string, string>;
+    responseBytes?: number;
+    /** The created/affected entity, for support and tests. Never a ledger identifier. */
+    resourceRef?: { type: string; id: string };
+    /** Request id of the ORIGINAL execution (support correlation). */
+    requestId?: string;
     expiresAt: Date;
     createdAt: Date;
     updatedAt: Date;
@@ -50,9 +65,18 @@ const idempotencySchema = new Schema<IdempotencyDoc>(
         apiVersion: { type: String, required: true, trim: true, maxlength: 16 },
         key: { type: String, required: true, trim: true, maxlength: 64 },
         payloadHash: { type: String, required: true, maxlength: 128 },
+        claimId: { type: String, maxlength: 64 },
         status: { type: String, enum: idempotency_statuses, required: true, default: "processing" },
         responseStatus: Number,
         responseBody: String,
+        fpVersion: { type: Number, min: 1 },
+        responseHeaders: { type: Schema.Types.Mixed },
+        responseBytes: { type: Number, min: 0 },
+        resourceRef: {
+            type: new Schema({ type: String, id: String }, { _id: false }),
+            required: false,
+        },
+        requestId: { type: String, maxlength: 128 },
         expiresAt: { type: Date, required: true },
     },
     { collection: "idempotency_records", timestamps: true, versionKey: false },

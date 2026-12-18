@@ -1,7 +1,6 @@
 import { withTransaction } from "@shared/database/transaction.js";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import { ErrorCode, ServiceUnavailableError, UnauthorizedError } from "@shared/errors/app.error.js";
-import { logger } from "@utils/logger.js";
 import { current_terms_version } from "@modules/user-auth/constants/user-auth.constants.js";
 import type { UserDoc } from "@modules/user-auth/models/user.model.js";
 import {
@@ -20,6 +19,8 @@ import {
     userMailService,
     type UserMailService,
 } from "@modules/user-auth/services/user-mail.service.js";
+import { mail_event_types } from "@modules/notifications/mail-handlers.js";
+import { outboxService, type OutboxService } from "@shared/outbox/outbox.service.js";
 import { UserTokenModel } from "@modules/user-auth/models/user-token.model.js";
 import { UserVerificationCodeModel } from "@modules/user-auth/models/user-verification-code.model.js";
 import type { SignInResult } from "@modules/user-auth/services/user-auth.service.js";
@@ -57,6 +58,7 @@ export class UserGoogleAuthService {
         private readonly sessions: UserSessionService = userSessionService,
         private readonly audit: AuditService = auditService,
         private readonly mail: UserMailService = userMailService,
+        private readonly outbox: OutboxService = outboxService,
     ) {}
 
     /**
@@ -193,11 +195,18 @@ export class UserGoogleAuthService {
                 },
                 { session: txn },
             );
+            await this.outbox.enqueue(
+                {
+                    aggregateType: "user",
+                    aggregateId: user._id.toString(),
+                    type: mail_event_types.userGoogleActivated,
+                    payload: { userId: user._id.toString() },
+                    dedupeKey: `user:${user._id.toString()}:google-activated:${now.toISOString()}`,
+                },
+                { session: txn },
+            );
             return { user, session: created };
         });
-        void this.mail
-            .sendGoogleActivated({ to: user.email, name: user.name })
-            .catch((error: unknown) => logger.warn({ error }, "google activation email failed"));
         return this.result(user, session);
     }
 

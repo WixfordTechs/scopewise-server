@@ -1,4 +1,9 @@
 import { Schema, model, type Types } from "mongoose";
+import {
+    outbox_collection,
+    outbox_statuses,
+    type OutboxStatus,
+} from "@shared/outbox/outbox.constants.js";
 
 /**
  * Transactional outbox event (M2-T07 infrastructure).
@@ -18,8 +23,7 @@ import { Schema, model, type Types } from "mongoose";
  * - `attempts`/`nextAttemptAt` drive backoff; at the attempt ceiling the
  *   row becomes `failed` (dead-letter) and stays queryable for ops.
  */
-export const outbox_statuses = ["pending", "processing", "delivered", "failed"] as const;
-export type OutboxStatus = (typeof outbox_statuses)[number];
+export { outbox_statuses, type OutboxStatus } from "@shared/outbox/outbox.constants.js";
 
 export interface OutboxDoc {
     readonly _id: Types.ObjectId;
@@ -56,7 +60,7 @@ const outboxSchema = new Schema<OutboxDoc>(
         claimedAt: Date,
         deliveredAt: Date,
     },
-    { collection: "outbox_events", timestamps: true, versionKey: false },
+    { collection: outbox_collection, timestamps: true, versionKey: false },
 );
 
 // Worker claim query: due pending rows, oldest first.

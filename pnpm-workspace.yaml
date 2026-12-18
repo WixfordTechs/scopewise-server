@@ -9,3 +9,11 @@ allowBuilds:
   # Only downloads a mongod binary at install time. Tests fetch/reuse the binary
   # lazily (see tests/helpers/mongo-replset.ts), so keep installs script-free.
   mongodb-memory-server: false
+
+# GHSA-rfgr-cjwv-66j6: node-semver ReDoS below 7.8.6 (reached through firebase-admin > jsonwebtoken).
+overrides:
+  "semver@>=7.0.0 <7.8.6": "7.8.6"
+  # basic-ftp advisories reached through puppeteer-core > @puppeteer/browsers > proxy-agent.
+  "basic-ftp@<6.2.4": "6.2.4"
+  # zod memory-exhaustion advisory reached through puppeteer-core > chromium-bidi.
+  "zod@<4.6.6": "4.6.6"

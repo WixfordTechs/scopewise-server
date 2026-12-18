@@ -31,6 +31,11 @@ export interface UserDoc {
     lastLoginAt?: Date;
     passwordChangedAt?: Date;
     suspendedAt?: Date;
+    /**
+     * Why staff suspended the account (X-AUTH-05: "suspend and unsuspend with a reason, audited").
+     * The same text is written to the audit event, so it must not carry client personal data.
+     */
+    suspensionReason?: string;
     preferences?: UserPreferences;
     deletionScheduledAt?: Date;
     erasedAt?: Date;
@@ -53,6 +58,7 @@ const userSchema = new Schema<UserDoc>(
         lastLoginAt: Date,
         passwordChangedAt: Date,
         suspendedAt: Date,
+        suspensionReason: { type: String, trim: true, maxlength: 500 },
         // Nested paths without defaults: a partial update must not fill in the rest.
         preferences: {
             language: { type: String, enum: user_languages },
@@ -71,6 +77,9 @@ const userSchema = new Schema<UserDoc>(
 );
 
 userSchema.index({ deletionScheduledAt: 1 }, { sparse: true });
+// Customer list paging (createdAt + _id tie-breaker, optional status filter).
+userSchema.index({ createdAt: 1, _id: 1 });
+userSchema.index({ status: 1, createdAt: 1, _id: 1 });
 userSchema.index(
     { googleSubject: 1 },
     { unique: true, partialFilterExpression: { googleSubject: { $type: "string" } } },

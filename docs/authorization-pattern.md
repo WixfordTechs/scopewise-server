@@ -11,7 +11,7 @@ letting code existence imply approval.
 | SA-03/SA-16 — 13 permissions, fixed role matrix, no per-user overrides, `payouts` admin-only | **APPROVED**      | Canonical permission set + matrix below; changing either needs a new decision                                                                                                                             |
 | SA-19 / RBAC-04 — staff-wide scope; assignment is not an access boundary                     | **APPROVED**      | Permission applies to all records; no per-record staff scoping                                                                                                                                            |
 | RBAC-05 — field-level (`review.assign` vs persisted owner)                                   | `PROPOSED`        | **Not implemented.** No field-level rules anywhere                                                                                                                                                        |
-| RBAC-07 — default-deny at middleware + service layers                                        | `PROPOSED` (row)  | The row itself is unapproved, but SA-16's approved text already says "Default-deny; no overrides" and the guard implements exactly that. No _new_ default-deny surface is introduced by this task         |
+| RBAC-07 — default-deny at middleware + service layers                                        | **APPROVED**      | Approved 2026-12-14 (G1-01) as satisfied by SA-16's "Default-deny; no overrides", which the guard implements exactly. No new rule or code. The service-layer checks below deny before querying            |
 | RBAC-09 — audit permission changes + session rotation                                        | `PROPOSED`        | **Not implemented as its own policy.** Role changes are already audited under the approved SA-21 event set (`staff.role_changed` + session revocation) — that pre-existing behavior is kept, not extended |
 | RQ-01…RQ-18 (Review Queue)                                                                   | `OPEN`/`PROPOSED` | No Review Queue access rules exist or are implied                                                                                                                                                         |
 | UA-01…UA-25 (customer identity)                                                              | **APPROVED**      | Customer side pattern (`customer-policy.ts`) as implemented                                                                                                                                               |
@@ -77,20 +77,37 @@ explicitly.
 
 ## Route inventory (staff, from `staff_endpoints` registry)
 
-Registry is the single source: routers, OpenAPI and the matrix test all
-derive from it. "open" = BFF key only (public auth flows with their own
-token/secret checks); "session" = any signed-in staff.
+Registry is the single source: routers, OpenAPI, the matrix test and the
+idempotency scope check all derive from it. "open" = BFF key only (public
+auth flows with their own token/secret checks); "session" = any signed-in
+staff.
 
-| Group                                                                                                                                                                                                   | Access                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `POST /auth/login`, `2fa/enroll/*`, `2fa/verify`, `invitations/inspect`, `invitations/accept`, `password/forgot`, `password/reset`                                                                      | open (own token checks)                         |
-| `GET /auth/me`, `PATCH /auth/me/preferences`, `POST /auth/logout`, `POST /auth/logout-all`                                                                                                              | session                                         |
-| `POST /auth/invitations`, `.../resend`, `GET /members`, `GET /permissions`, `PATCH /members/{id}/role`, `POST .../suspend`, `.../2fa/reset`, `.../reactivate`, `GET /sessions`, `DELETE /sessions/{id}` | `staff` permission                              |
-| `GET /audit`                                                                                                                                                                                            | `audit` permission (admin only)                 |
-| `GET /overview`                                                                                                                                                                                         | `review` permission (admin, analyst)            |
-| `GET /settings`                                                                                                                                                                                         | `settings` permission (admin only)              |
-| `GET /notifications`                                                                                                                                                                                    | session (recipient = caller, service-scoped)    |
-| `GET /search`                                                                                                                                                                                           | session (sections permission-scoped in service) |
+The same registry carries three compile-enforced declarations per entry:
+`access` (who may call it) and, for every non-GET route, `idempotency`
+(Part H I1/I2: `{ kind: "required"; domainGuard }` or `{ kind: "none"; reason }`)
+and `audit` (AUDIT-01: `{ kind: "events"; events: [...] }` or
+`{ kind: "none"; reason }`). See `docs/idempotency.md` → "Scope declaration".
+A new admin mutation therefore cannot be mounted without answering all three.
+
+**Audit is not optional for a privileged mutation.** A route whose `access` is
+`permission` must declare at least one event; `tests/unit/staff-endpoint-audit.test.ts`
+fails otherwise, and it also fails when a declared event is not in the approved
+allow-list (`audit_event_metadata`) or when a registered `staff.*` event is
+declared by no route. The event names are therefore checked against the code that
+writes them, not copied from a document.
+
+| Group                                                                                                                                                                                                   | Access                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `POST /auth/login`, `2fa/enroll/*`, `2fa/verify`, `invitations/inspect`, `invitations/accept`, `password/forgot`, `password/reset`                                                                      | open (own token checks)                           |
+| `GET /auth/me`, `PATCH /auth/me/preferences`, `POST /auth/logout`, `POST /auth/logout-all`                                                                                                              | session                                           |
+| `POST /auth/invitations`, `.../resend`, `GET /members`, `GET /permissions`, `PATCH /members/{id}/role`, `POST .../suspend`, `.../2fa/reset`, `.../reactivate`, `GET /sessions`, `DELETE /sessions/{id}` | `staff` permission                                |
+| `GET /audit`                                                                                                                                                                                            | `audit` permission (admin only)                   |
+| `GET /overview`                                                                                                                                                                                         | `review` permission (admin, analyst)              |
+| `GET /settings`                                                                                                                                                                                         | `settings` permission (admin only)                |
+| `GET /settings/calendar`, `PATCH /settings/calendar`                                                                                                                                                    | `settings` permission (admin only)                |
+| `GET /notifications`                                                                                                                                                                                    | session (recipient = caller, service-scoped)      |
+| `POST /notifications/read-all`, `PATCH /notifications/{id}/read`                                                                                                                                        | session (recipient = caller; a foreign id is 404) |
+| `GET /search`                                                                                                                                                                                           | session (sections permission-scoped in service)   |
 
 No staff route lacks a declared access kind in the registry — the matrix
 test fails if a mounted route is missing from it. Customer routes follow
@@ -116,7 +133,6 @@ the M7 organisation record (the `canActFor` extension point).
 ## Unresolved (do not implement without approval)
 
 - **RBAC-05** field-level restrictions (owner-assignment rules) — proposed.
-- **RBAC-07** row — proposed; current guard behavior rests on SA-16 text.
 - **RBAC-09** audit of permission denials/changes beyond SA-21 events.
 - **RQ-01…18** Review Queue assignment/visibility rules.
 - **Agency team `canActFor`** extension (M7 organisation record).

@@ -20,7 +20,8 @@ export const settings_section_keys = [
 export type SettingsSectionKey = (typeof settings_section_keys)[number];
 
 const pendingSection = z.object({
-    status: z.literal("pending"),
+    /** pending = waiting on a decision; live = editable here; readonly = shown, not editable; closed = intentionally not a setting. */
+    status: z.enum(["pending", "live", "readonly", "closed"]),
     milestone: z.string(),
     decision: z.string(),
     reason: z.string(),

@@ -86,7 +86,7 @@ export class StaffMailService {
         if (this.config.logLinks) logger.info({ to, kind, link }, "staff email link (development)");
 
         if (!this.transport.isConfigured()) {
-            logger.warn({ to, kind }, "smtp is not configured; staff email was not sent");
+            logger.warn({ kind }, "smtp is not configured; staff email was not sent");
             return false;
         }
         try {

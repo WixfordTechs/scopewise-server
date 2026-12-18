@@ -7,8 +7,10 @@ approval** — no RPO/RTO, dashboard URL or alert destination is invented here.
 
 Companion documents: [`mongodb-production-setup.md`](./mongodb-production-setup.md)
 (deploy users, index sync), [`observability-alerts.md`](./observability-alerts.md)
-(alert conditions, severity, calibration), [`local-development.md`](./local-development.md)
-(local boot/smoke), [`hosting-and-proxies.md`](./hosting-and-proxies.md) (proxy facts).
+(alert conditions, severity, calibration),
+[`logging-and-redaction.md`](./logging-and-redaction.md) (what may be logged),
+[`local-development.md`](./local-development.md) (local boot/smoke),
+[`hosting-and-proxies.md`](./hosting-and-proxies.md) (proxy facts).
 
 ## 1. Service health
 
@@ -25,13 +27,17 @@ stack traces ever appear.
 Dependency statuses: `healthy` · `degraded` · `unavailable` ·
 `not_configured`.
 
-- `database` — mandatory. `down` ⇒ readiness 503.
+- `database` — mandatory. `down` ⇒ readiness 503. `up` only after a real
+  `ping` on the existing connection; a connected state without a database
+  handle, or a ping that throws, is reported `down` (never a guessed `up`).
 - `scheduler` — mandatory after startup (bootstrap order: DB connect →
   register jobs → scheduler start → listen → startup-complete). Reported
   from `JobScheduler.isStarted()`; lease owner/host are never exposed.
-- `notifications` — **pending M2-T07** (X-NOT-01 OPEN). Always
-  `not_configured` today: never healthy, never blocking readiness. This is
-  an honest limitation, not a defect to "fix" by reporting green.
+- `notifications` — outbox worker (M2-T07): `healthy` only when the
+  scheduler is started **and** the `outbox-delivery` job is registered,
+  else `not_configured`. It never blocks readiness (optional subsystem).
+  Channel/retention policy beyond approved lifecycle mail stays
+  X-NOT-01 OPEN — see [`notifications-outbox.md`](./notifications-outbox.md).
 
 Distinguish the two probes: liveness failing means _restart the process_;
 readiness failing means _stop routing new work here, investigate the named
@@ -67,8 +73,16 @@ each tick acquires a Mongo lease (`job_leases`), heartbeats at
 waits for them to settle.
 
 Signals (see §5 for names): `job_runs_total{status}`, `job_retries_total`,
-`job_lease_lost_total`, `job_last_success_timestamp_seconds`,
+`job_lease_lost_total`, `job_lease_failures_total{operation}`,
+`job_lease_recovered_total`, `job_last_success_timestamp_seconds`,
 `job_duration_seconds`.
+
+Lifecycle logs (M2-T10): `job scheduler started` (`registered`, `scheduled`,
+`disabled`, `pollMs`), `job scheduler stopping`/`stopped` (`inFlight`,
+`waitedMs`), `job scheduled`/`job disabled` per job, `recovered expired job
+lease from previous owner`, `job lease renewal failed` (renew error),
+`job run aborted after lease loss`, `job run aborted by shutdown`. None of
+these log the lease owner, job payloads or raw credential values.
 
 Recovery behavior (verified in `job-scheduler.db.test.ts`,
 `observability-scheduler.db.test.ts`, `recovery-scheduler-shutdown.db.test.ts`):
@@ -76,8 +90,21 @@ Recovery behavior (verified in `job-scheduler.db.test.ts`,
 - Job throws → retried with backoff → final failure recorded once per run;
   `job_last_success` does **not** advance on failure.
 - Lease stolen/lost → heartbeat detects, run aborts, `job_lease_lost_total`
-  increments; readiness is **not** gated on lease loss (no approved
-  semantics) — it stays observable, not fatal.
+  increments, the run records the bounded reason `aborted: lease lost` and
+  logs `job run aborted after lease loss`; readiness is **not** gated on
+  lease loss (no approved semantics) — it stays observable, not fatal.
+- Renewal **error** (DB/driver throw) → `job_lease_failures_total{operation="renew"}`
+  and a `job lease renewal failed` warning; it is deliberately _not_ also
+  counted as a lease loss, so one incident cannot appear as two signals.
+- Contended acquisition (another instance is the leader) →
+  `job_lease_failures_total{operation="acquire"}` at `debug` level. This is
+  normal on non-leader instances; alert only together with a stale
+  `job_last_success_timestamp_seconds` (A8).
+- Recovered stale lease (previous owner died, lease expiry passed) →
+  `job_lease_recovered_total` and a `recovered expired job lease` warning.
+- Shutdown abort → the run records `aborted: scheduler shutdown`; shutdown
+  waits for in-flight runs, then logs `job scheduler stopped` with
+  `inFlight`/`waitedMs`.
 - Process restart → old instance releases (or its lease lapses); a fresh
   scheduler re-acquires and runs the job. Verified end-to-end (instance A
   stops, instance B takes over).
@@ -118,17 +145,118 @@ calibration live in [`observability-alerts.md`](./observability-alerts.md).
 | `job_last_success_timestamp_seconds` | `job`                                                                                                                                    | last success (lag alert input)                              |
 | `job_retries_total`                  | `job`                                                                                                                                    | retry attempts beyond the first                             |
 | `job_lease_lost_total`               | `job`                                                                                                                                    | heartbeat/release lease losses                              |
+| `job_lease_failures_total`           | `job`, `operation` (`acquire`\|`renew`\|`release`)                                                                                       | lease operation failures (renew errors, not renew-false)    |
+| `job_lease_recovered_total`          | `job`                                                                                                                                    | stale leases taken over after the previous owner expired    |
+| `outbox_deliveries_total`            | `type`, `outcome` (`delivered`, `retry`, `dead_letter`, `no_handler`, `superseded`)                                                      | recorded outbox transitions only                            |
+| `outbox_pending`                     | `type` (registered types only)                                                                                                           | pending+processing outbox backlog                           |
+| `outbox_pending_unhandled`           | none                                                                                                                                     | outbox backlog with no registered handler                   |
 | `process_uptime_seconds`, `nodejs_*` | `service`                                                                                                                                | process/runtime (prom-client defaults)                      |
 
 Logs: structured Pino JSON in production (pretty in development). Every
 record carries `env`/`pid`; HTTP access logs carry `requestId` and never
-bodies (serializers whitelist method/url/status). Redaction covers
-authorization/cookie headers, BFF shared secrets and forwarded client
-IP/UA, passwords and token-ish fields (`challengeToken`, `recoveryCodes`).
-Unexpected errors log full stack server-side; clients only ever receive
-the standard envelope.
+bodies or query strings (serializers whitelist method/url/status, and the
+query is replaced with `?[REDACTED]` so `?token=` links cannot leak).
+Redaction is two-layer: deep key-based redaction on every wrapper record
+(nested objects, arrays, `Error` properties, Maps, cycles, binary) plus
+pino path redaction for direct `raw` records — covering
+authorization/cookie headers, BFF shared secrets, forwarded client IP/UA,
+passwords/hashes and token-ish fields (`challengeToken`, `recoveryCodes`,
+`verificationCode`, reset/invite tokens). Unexpected errors log full stack
+server-side; clients only ever receive the standard envelope. Full rules:
+[`logging-and-redaction.md`](./logging-and-redaction.md).
 
-## 6. Failure response runbook
+Auth failures emit a bounded record (`audience`, `reason`, `method`, route
+pattern, `requestId`) — never email/user id/IP/token — with `warn` capped
+per `(audience, reason)` per minute and suppressed counts reported on the
+next record. See §R4 and alert A1.
+
+## 6. Outbox inspection (read-only CLI)
+
+`pnpm outbox:status` (`scripts/outbox-status.ts`) prints a snapshot of the
+transactional outbox: pending backlog, unhandled backlog, in-flight claims,
+dead-letter counts and a bounded list of recent dead-letter records. It is
+the executable form of the queries in
+[`notifications-outbox.md`](./notifications-outbox.md) §5.
+
+```bash
+pnpm outbox:status                                   # full snapshot
+pnpm outbox:status --limit 50                        # more dead-letter rows (max 200)
+pnpm outbox:status --type user.verification_code.requested
+pnpm outbox:status --help                            # usage, options, exit codes
+```
+
+| Option         | Rule                                                                     |
+| -------------- | ------------------------------------------------------------------------ |
+| `--limit <n>`  | Dead-letter rows to list. Integer 1–200, default 20. Enforced strictly.  |
+| `--type <t>`   | One **registered** event type (the handler list). Invented types exit 2. |
+| `--help`, `-h` | Usage; no database connection is opened.                                 |
+
+Exit codes: `0` report printed · `1` database unavailable/query failed ·
+`2` invalid arguments. Unknown options, duplicate options, missing values,
+out-of-range limits and unregistered types all exit `2` before connecting.
+
+### Output fields
+
+| Field                                       | Meaning                                                                                                                                                                                        |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Pending backlog (status=pending)`          | Rows waiting to be claimed. The total includes unhandled types.                                                                                                                                |
+| Registered-type lines                       | One line per registered event type, **zeros included**, sorted — a stable diff between runs.                                                                                                   |
+| `Unhandled pending (no registered handler)` | Pending rows whose `type` has no handler in this release.                                                                                                                                      |
+| `Processing (status=processing)`            | Rows a worker holds a claim on right now (in flight, not backlog).                                                                                                                             |
+| `Dead letters (status=failed)`              | Rows that reached the attempt ceiling and are retained for inspection/requeue.                                                                                                                 |
+| `Recent dead letters`                       | Newest first (`updatedAt` desc, `_id` desc), capped by `--limit`; `more exist` marks truncation. Each row shows `type`, `status`, `attempts`, `created`, `updated` and a sanitised last error. |
+
+### Interpreting unhandled backlog
+
+Non-zero `Unhandled pending` means events were enqueued for a type no handler
+in this release registers (e.g. a rollback to an older build, or a typo in an
+enqueue path). Those rows stay `pending` and are never claimed. **Do not
+delete them** — they carry the only record of the intended delivery. Compare
+the type against the handler list in `src/modules/notifications/mail-event-types.ts`;
+the fix is deploying/registering the handler, not data surgery. The same
+condition is exported label-free as `outbox_pending_unhandled`
+(see [`observability-alerts.md`](./observability-alerts.md) A9).
+
+### Interpreting dead letters
+
+`Dead letters` counts rows with `status=failed`. A non-zero
+`outbox_deliveries_total{outcome="dead_letter"}` rate usually explains them.
+Read the sanitised last error for the cause class (SMTP/provider vs internal),
+then follow the manual requeue procedure in
+[`notifications-outbox.md`](./notifications-outbox.md) §5. A rising
+`outcome="superseded"` counter means claims are being lost (duplicate workers
+or slow DB writes), not that deliveries failed.
+
+### Database access and safety
+
+- Uses the application's own connection configuration (`MONGODB_URI`, the
+  same `connectDb`/`disconnectDb` used by the server). Any account that can
+  read `outbox_events` is sufficient; no elevated role or extra grant is
+  required for the tool.
+- **Read-only by construction and by test.** Only `aggregate`, `find` and
+  `countDocuments` are issued, and the module that connects does not compile
+  any mongoose model (model compilation would build indexes as a side effect).
+  `tests/db/outbox-status.db.test.ts` spies on the driver's write methods,
+  asserts no `$out`/`$merge` aggregation stage, and diffs the collection
+  before/after.
+- **This CLI does not retry, replay, delete, repair, claim or release
+  events.** Requeueing is a manual, reviewed operation per
+  `notifications-outbox.md` §5.
+- Never printed: payloads, recipients, aggregate/event ids, OTPs, tokens,
+  sealed secrets, connection strings or environment values. `lastError` is
+  masked (emails, URLs, bearer material, `token=`/`secret=`-style fragments)
+  and truncated to 200 characters.
+
+### Troubleshooting
+
+| Symptom                                                                   | Meaning                                                           | Action                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Exit `1`, "cannot read the outbox - database unavailable or query failed" | No connection, wrong `MONGODB_URI`, or the user lacks read access | Confirm `MONGODB_URI` is present in this environment and the database is reachable (`/health/ready` reports `database`); then retry. The tool deliberately does not echo the driver error (it can contain hosts/credentials). |
+| Exit `2`, "not a registered event type"                                   | The type is not in `mail_event_types`                             | Use a listed type; a new type needs a registered handler first.                                                                                                                                                               |
+| Empty report with a non-empty database                                    | Filter is too narrow, or the rows are `delivered`                 | Re-run without `--type`; `delivered` rows are intentionally excluded.                                                                                                                                                         |
+| Slow response                                                             | Query budget is 5s per query                                      | Investigate DB health/latency; large collections are covered by the `status, nextAttemptAt, createdAt` index.                                                                                                                 |
+
+## 7. Failure response runbook
 
 ### R1. Database unreachable (readiness 503, `database: down`)
 
@@ -178,7 +306,125 @@ the standard envelope.
   stop are safe no-ops when already down (test-verified). Do not kill -9
   unless the forced-exit timer fires.
 
-## 7. Backup and disaster recovery — pending approval
+### R6. MongoDB outage detected mid-run
+
+- **Signal:** `/health/ready` 503 with `data.database: "down"` while
+  `/health/live` stays 200; DB-backed requests fail with the standard error
+  envelope (no driver internals, verified in `recovery-health.db.test.ts`).
+- **Meaning:** the process is healthy, its database dependency is not. The
+  `readyState` check returns `down` **without** logging (a disconnected probe
+  must not flood logs); only a _connected-but-ping-that-throws_ case logs one
+  bounded `readiness ping failed` warning.
+- **Read-only checks:**
+  ```bash
+  curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/health/live   # expect 200
+  curl -s http://127.0.0.1:3000/health/ready                                  # expect 503 + database: down
+  pnpm smoke:health http://127.0.0.1:3000                                     # non-zero exit
+  ```
+- **Do not** restart the app to "fix" a database outage: readiness recovers by
+  itself once the driver reconnects (see R7). Restarting only adds a cold
+  start and drops in-flight work.
+
+### R7. MongoDB reconnection (no process restart)
+
+- **Signal:** `/health/ready` returns 200 again with `data.database: "up"`;
+  the next DB-backed request succeeds. Same process, same connection pool.
+- **What happens:** the driver reconnects in place; readiness reports the new
+  state on the next probe. No stale readiness is cached (the probe pings on
+  every call) — verified in `recovery-health.db.test.ts`.
+- **Verify (read-only):**
+  ```bash
+  pnpm smoke:health http://127.0.0.1:3000
+  pnpm outbox:status            # backlog must be readable again
+  ```
+- If readiness stays 503 while MongoDB is confirmed reachable, the connection
+  may be established but pinging failing (pool/socket exhaustion): check for
+  `readiness ping failed` warnings and treat a restart as the last resort.
+
+### R8. Scheduler restart and expired-lease recovery
+
+- **Normal restart:** graceful shutdown stops new work, aborts and awaits the
+  active run, then releases the lease (§4). The restarted process acquires it
+  and resumes on the next interval — verified in
+  `recovery-scheduler-shutdown.db.test.ts` and
+  `recovery-lease-safety.db.test.ts` (a stale owner can never overwrite the
+  new owner's recorded state).
+- **Crashed process (no graceful shutdown):** the lease stays owned until
+  `nextRunAt` (its expiry) passes; the next tick takes it over, emits
+  `job_lease_recovered_total` and logs `recovered expired job lease`. The job
+  then runs normally — a crash cannot block a job permanently (verified).
+- **Read-only inspection** (no manual lease surgery is documented or needed):
+  ```bash
+  pnpm outbox:status                      # confirms the worker heartbeat path is alive
+  # job_leases: _id, owner, nextRunAt, lastStatus, lastFinishedAt (read-only fields)
+  ```
+- **Never** edit or delete `job_leases` by hand. If a job keeps recovering,
+  treat it as restart-loop/DB-latency diagnosis (§3, alert A8), not a lease
+  edit.
+
+### R9. Outbox backlog, unhandled and dead-letter investigation
+
+`pnpm outbox:status` is the read-only inspection tool (§6). Use it before and
+**after** any recovery action to prove the state did not move unexpectedly.
+
+| Situation                                | Read-only check                                                        | Meaning / safe action                                                                                                                                                                                              |
+| ---------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Backlog growing                          | `pnpm outbox:status` (`Pending backlog`)                               | Worker is not running, or the DB/lease is unhealthy (§3). Fix the cause; do not delete rows.                                                                                                                       |
+| Pending but not draining, no errors      | `Processing` count > 0 for a long time                                 | A worker crashed mid-batch. Rows older than 10 minutes are released automatically and retried — wait one tick, then re-check.                                                                                      |
+| `Unhandled pending` > 0                  | `pnpm outbox:status`                                                   | Events exist for an event type this build does not register. They stay pending by design. Compare with `src/modules/notifications/mail-event-types.ts`; the fix is deploying the handler, **never** deleting rows. |
+| Dead letters                             | `pnpm outbox:status --limit 50` (`Dead letters`, sanitised last error) | Rows at the attempt ceiling. Diagnose the provider/cause; requeueing is a separate **mutating** operation (not provided by this tool) documented in `notifications-outbox.md` §5.                                  |
+| Deliveries failing but not dead-lettered | `outbox_deliveries_total{outcome="retry"}` (metrics)                   | Expected backoff. Only the ceiling creates a dead letter.                                                                                                                                                          |
+
+**Read-only vs mutating:** `pnpm outbox:status` and the metrics endpoint only
+read. Requeueing, replaying, deleting or repairing an event is mutating,
+requires an approved procedure (`notifications-outbox.md` §5), and is
+**not** implemented as a command in this repository.
+
+### R10. Post-recovery verification checklist (all read-only)
+
+1. `curl -s http://127.0.0.1:3000/health/live` → 200.
+2. `curl -s http://127.0.0.1:3000/health/ready` → 200 with `database: "up"`,
+   `dependencies.scheduler: "healthy"`.
+3. `pnpm smoke:health http://127.0.0.1:3000` → exit 0.
+4. `pnpm outbox:status` → backlog draining, no new unhandled types, dead-letter
+   count not growing.
+5. Metrics (if enabled): `job_runs_total{status="success"}` advancing for each
+   job, `job_last_success_timestamp_seconds` recent, `job_lease_lost_total`
+   flat, `auth_failures_total{reason="unavailable"}` zero.
+6. Only then restore traffic to the instance. Nothing in this checklist
+   mutates data.
+
+### R11. Email delivery failing
+
+- **Signals:** `outbox_deliveries_total{type=~"user\\.|staff\\.",outcome="retry"}`
+  rising (or `dead_letter`), growing `pnpm outbox:status` backlog for mail
+  types, and one of these log lines:
+  - `smtp is not configured — outgoing email is disabled` (boot),
+  - `smtp connection could not be verified` (boot, configured but unreachable),
+  - `email submission failed` (send attempt failed),
+  - `email submission rejected by provider` (provider refused every recipient).
+- **Distinguish the three cases before acting:**
+
+  | Case                | Evidence                                                                          | Action                                                                                                   |
+  | ------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+  | Not configured      | boot warning; sends never attempted                                               | set the SMTP group (all three values) and restart. Email is optional; the app is healthy without it.     |
+  | Configured, failing | `smtp connection could not be verified` / `email submission failed` with an `err` | fix connectivity or the provider-side auth/config; the outbox retries with backoff.                      |
+  | Recipients rejected | `email submission rejected by provider` (message id + rejected count only)        | investigate the address/provider policy. The event stays retryable; it is **not** recorded as delivered. |
+
+- **Read-only checks:** `pnpm outbox:status` (backlog/dead letters by type),
+  the metrics listed above, and the logs. Recipient addresses, codes and
+  tokens are never logged; do not add them while debugging.
+- **Do not** call the mailer by hand, replay events or write to
+  `outbox_events`. Requeueing a dead letter is a separate **mutating**
+  operation (`notifications-outbox.md` §5) and remains an approved-procedure
+  action, not a command in this repository.
+- **Bounce handling is not implemented.** `accepted` only means the provider
+  queued the message; there is no webhook/DSN consumer, so a mailbox bounce
+  is invisible here. Do not claim delivery from the log line, and do not
+  improvise provider webhooks — the provider decision is still OPEN
+  (`notifications-outbox.md` §4).
+
+## 8. Backup and disaster recovery — pending approval
 
 **Not implemented.** Backup configuration, restore drills, RPO/RTO and DR
 objectives are OPEN under X-OPS-01 (see M16-T10). No backup provider is
@@ -188,6 +434,95 @@ creation/verification, isolated restore drill, and the approved RPO/RTO —
 each with its own verified test, following the same evidence standard as
 §§2–4.
 
-Also pending (do not improvise): outbox/delivery recovery (M2-T07,
-X-NOT-01), external error tracking and alert delivery (X-OPS-01 →
-M16-T12), hosting-topology draining (X-OPS-01).
+Outbox/delivery recovery (M2-T07) is implemented for approved lifecycle
+mail — see [`notifications-outbox.md`](./notifications-outbox.md) §5
+(backlog/dead-letter signals, stuck-claim release after 10 minutes,
+dead-letter query + manual requeue). Broader channel/retention policy
+stays X-NOT-01 OPEN.
+
+Also pending (do not improvise): external error tracking and alert
+delivery (X-OPS-01 → M16-T12), hosting-topology draining (X-OPS-01).
+
+## 8a. Money operations (P8) and cutover checklist (P9)
+
+**Daily run.** The `money-daily` job ticks hourly and, once a day after 06:00 Asia/Dhaka, auto-releases milestones
+submitted 14 or more days ago (never disputed ones), sends the day-7 and day-13 client reminders, and runs the
+reconciliation. It marks the day done only after the work finished, and every step is idempotent, so a failed run is
+retried on the next tick and a double run changes nothing. To run the release now, an admin uses **Funds → Run release**.
+
+**Reconciliation.** Finance records the partner's statement balance in **Funds → Client-money account**. The daily run
+compares it with the ledger's cash at the partner. Three outcomes: _no statement_ (never shown as matched), _matched_,
+_discrepancy_ (audited, alerted to everyone with `revenue`, open until resolved by hand with a note). If the panel says
+"The ledger does not balance", stop all payouts and escalate to an engineer: that is a bug, not a bookkeeping difference.
+
+**Payouts.** Approving a payout needs all four checks green. There is no override. A failed transfer is reversed with
+`failPayout` (an internal command used by the future provider webhook), which returns the amount to the agency's
+balance with a reversing posting. Never edit or delete ledger rows: the model refuses it.
+
+**No fee scheduled.** Releases are refused (HTTP 412) until a `transaction` fee version exists. In development
+`pnpm seed:fees-demo` schedules placeholder versions; never run it against production (it refuses).
+
+**Legal pages.** Nothing is public until an admin publishes it under Settings → Legal pages; a published version is
+immutable and the earlier text is kept. The public read is `GET /api/v1/auth/legal/{page}` and answers 404 until then.
+
+**Cutover checklist (before real users).**
+
+1. `USE_MOCK_DATA=false` on admin (production refuses mock at startup) and `NEXT_PUBLIC_DISPLAY_CURRENCY=BDT`.
+2. `TRUST_PROXY` set to the real proxy count (see `hosting-and-proxies.md`); `CORS_ORIGINS` set to the web and admin origins.
+3. SMTP, Cloudinary and AI provider configured; regions recorded (N-LEG-02 is still open).
+4. Consent wording set (the demo seed is development only), legal pages drafted by the legal adviser and published.
+5. A transaction fee version scheduled with the owner's real value; the minimum withdrawal confirmed.
+6. First statement balance recorded so reconciliation is not "no statement".
+7. Backups and a restore drill (section 8) — still not done.
+
+**Incident playbook (money).**
+
+- _Reconciliation discrepancy_: do not resolve until the cause is written down; check the last statement date, then
+  unconfirmed refunds (`processing`) and payouts (`sent`) — those are in transit and explain most differences.
+- _Double-looking payout_: look up the payout and its two ledger keys (`payout:{id}:sent`, `:paid`); keys are unique, so a
+  true double posting cannot exist. A second request is a second payout and needs its own approval.
+- _Client says money left but no fund_: no money enters from the console; funding is recorded only by the payment
+  partner's webhook, which is not built. Escalate to the owner; do not create a fund by hand in the database.
+
+## 9. M2-T12 / M2-T13 status and evidence
+
+Status reflects only what code and tests in this repository demonstrate.
+
+### M2-T12 — Health and readiness: **DONE** (engineering scope)
+
+| Criterion                                                  | Status                 | Evidence                                                                                                         |
+| ---------------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Liveness independent of the database                       | Verified               | `health-readiness.db.test.ts`, `recovery-health.db.test.ts`                                                      |
+| Readiness fails when MongoDB is disconnected               | Verified               | `health-readiness.db.test.ts`, `recovery-health.db.test.ts`                                                      |
+| Readiness fails when a real ping fails                     | Verified               | `health-readiness.test.ts` (ping throws)                                                                         |
+| `up` is never reported without a verified ping             | Implemented + verified | `get-health-status.query.ts` (missing DB handle ⇒ down + bounded warn), `health-readiness.test.ts`               |
+| Failed ping logs safely                                    | Verified               | `health-readiness.test.ts`: message is `readiness ping failed`, bindings carry only `err`/`reason`               |
+| Scheduler startup/shutdown/restart reported                | Verified               | `health-states.db.test.ts` (503 on stop, 200 on restart, no stale state)                                         |
+| Optional notifications provider never blocks readiness     | Verified               | `health-readiness.db.test.ts`, `health-states.db.test.ts` (`not_configured` with 200)                            |
+| No credentials, hosts, stacks or config in responses       | Verified               | health suites assert exact schema + forbidden patterns                                                           |
+| Response schema/HTTP semantics preserved                   | Verified               | `health-states.db.test.ts` asserts exact key sets; 200/503 unchanged                                             |
+| Outbox backlog does not affect readiness; no new threshold | Verified               | `health-states.db.test.ts` (pending/dead-letter/unhandled present, readiness stays 200, no backlog fields added) |
+
+### M2-T13 — Operations runbook and recovery verification: **IN PROGRESS**
+
+| Criterion                                                                | Status      | Evidence                                                                     |
+| ------------------------------------------------------------------------ | ----------- | ---------------------------------------------------------------------------- |
+| MongoDB disconnect detection + readiness 503                             | Verified    | `health-readiness.db.test.ts`, `recovery-health.db.test.ts`                  |
+| Recovery after reconnect, no restart, no stale state                     | Verified    | `recovery-health.db.test.ts`                                                 |
+| DB-dependent operations fail safely during the outage                    | Verified    | `recovery-health.db.test.ts` (standard envelope, no driver internals)        |
+| Scheduler start / lease ownership / no duplicate execution               | Verified    | `job-scheduler.db.test.ts`, `recovery-lease-safety.db.test.ts`               |
+| Expired lease recovered; a crash never blocks a job                      | Verified    | `observability-lease.db.test.ts`, `recovery-lease-safety.db.test.ts`         |
+| Stale worker cannot overwrite newer lease state                          | Verified    | `recovery-lease-safety.db.test.ts`                                           |
+| Shutdown stops new work and completes the active run                     | Verified    | `recovery-lease-safety.db.test.ts`, `recovery-scheduler-shutdown.db.test.ts` |
+| Restart resumes jobs without overlapping execution                       | Verified    | `recovery-lease-safety.db.test.ts`, `recovery-scheduler-shutdown.db.test.ts` |
+| Outbox backlog/unhandled/dead letters stay inspectable during failures   | Verified    | `recovery-outbox.db.test.ts`, `outbox-status.db.test.ts`                     |
+| Recovery never resets delivery state; inspection never delivers          | Verified    | `recovery-outbox.db.test.ts`                                                 |
+| Runbook procedures use real commands, read-only vs mutating is explicit  | Documented  | §6, §7 (R6–R10)                                                              |
+| Backup/DR provider, frequency, retention, RPO/RTO, restore authorization | **BLOCKED** | X-OPS-01 + owner decision (M16-T10); §8                                      |
+| Production alert delivery and threshold calibration                      | **BLOCKED** | X-OPS-01 → M16-T12; `observability-alerts.md`                                |
+
+T13 therefore stays **IN PROGRESS**: every independently testable recovery
+behaviour is implemented, documented and covered by tests, but the
+backup/disaster-recovery half cannot be completed without the hosting and
+retention decisions named above. No RPO/RTO, backup schedule or restore
+procedure is claimed here.

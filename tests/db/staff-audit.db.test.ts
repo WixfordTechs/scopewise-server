@@ -15,7 +15,9 @@ import { hashPassword } from "@shared/security/password.service.js";
 import { StaffInviteExpiryService } from "@modules/staff-auth/services/staff-invite-expiry.job.js";
 import { hashToken } from "@shared/security/token.service.js";
 import type { StaffRole, StaffStatus } from "@modules/staff-auth/constants/staff-auth.constants.js";
+import { OutboxModel } from "@shared/outbox/outbox.model.js";
 import { connectIsolatedDb } from "./helpers.js";
+import { driveOutbox, waitForOutboxMail } from "./outbox-drive.js";
 
 const mail = vi.hoisted(() => ({ sent: [] as { to: string; text: string }[] }));
 
@@ -24,7 +26,11 @@ vi.mock("@utils/mailer.js", () => ({
         isConfigured: () => true,
         send: (message: { to: string; text: string }) => {
             mail.sent.push(message);
-            return Promise.resolve({});
+            return Promise.resolve({
+                accepted: true,
+                messageId: "test-message",
+                response: "250 ok",
+            });
         },
         verify: () => Promise.resolve(true),
         close: () => Promise.resolve(),
@@ -49,6 +55,7 @@ beforeAll(async () => {
         StaffTokenModel.init(),
         StaffLoginAttemptModel.init(),
         AuditEventModel.init(),
+        OutboxModel.init(),
     ]);
     const { AppFactory } = await import("@app");
     app = AppFactory.create({ rateLimit: false });

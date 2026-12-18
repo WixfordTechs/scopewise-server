@@ -13,7 +13,17 @@
  * storage/processing concern), and text detection is heuristic.
  */
 
-export type SniffedKind = "png" | "jpeg" | "gif" | "webp" | "pdf" | "zip" | "text" | "unknown";
+export type SniffedKind =
+    | "png"
+    | "jpeg"
+    | "gif"
+    | "webp"
+    | "pdf"
+    | "zip"
+    /** The old Word/Excel/PowerPoint container; X-FILE-01 allows `doc`, so its bytes are recognised. */
+    | "ole"
+    | "text"
+    | "unknown";
 
 const kinds_by_extension: Readonly<Record<string, SniffedKind>> = {
     png: "png",
@@ -26,6 +36,9 @@ const kinds_by_extension: Readonly<Record<string, SniffedKind>> = {
     xlsx: "zip",
     pptx: "zip",
     zip: "zip",
+    doc: "ole",
+    xls: "ole",
+    ppt: "ole",
     txt: "text",
 };
 
@@ -74,6 +87,9 @@ export const sniffKind = (bytes: Buffer): SniffedKind => {
         return "webp";
     }
     if (bytes.length >= 5 && bytes.subarray(0, 5).toString("ascii") === "%PDF-") return "pdf";
+    if (bytes.length >= 8 && startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) {
+        return "ole";
+    }
     if (bytes.length >= 4 && startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) return "zip";
     if (bytes.length >= 2 && startsWith(bytes, [0x50, 0x4b])) return "zip";
     if (isMostlyText(bytes)) return "text";
@@ -89,6 +105,13 @@ export type FileValidation =
  * Unknown content and extension/content mismatches are rejected — an
  * executable renamed to `.png` must not reach storage.
  */
+/** True when the name has a real suffix after a dot (`.env` and `notes` do not). */
+const hasExtension = (filename: string | undefined): boolean => {
+    if (!filename) return false;
+    const dot = filename.lastIndexOf(".");
+    return dot > 0 && dot < filename.length - 1;
+};
+
 export const validateFileBytes = (bytes: Buffer, filename: string | undefined): FileValidation => {
     const kind = sniffKind(bytes);
     if (kind === "unknown") {
@@ -99,6 +122,16 @@ export const validateFileBytes = (bytes: Buffer, filename: string | undefined): 
         return {
             ok: false,
             reason: "The file content does not match its extension. Rename or re-export the file.",
+        };
+    }
+    // A suffix outside the allowlist is rejected instead of being treated as
+    // "unknown, so allow": `.exe`/`.html`/`.svg` payloads would otherwise be
+    // stored whenever their bytes happened to sniff as a supported format.
+    // Nameless files still pass on content alone.
+    if (declared === undefined && hasExtension(filename)) {
+        return {
+            ok: false,
+            reason: "The file extension is not supported. Use PDF, DOC, DOCX, TXT, PNG, JPG, JPEG, WEBP or GIF.",
         };
     }
     return { ok: true, kind };

@@ -1,9 +1,9 @@
 import { isIP } from "node:net";
 import { timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import { MetricsRegistry } from "@middleware/metrics.middleware.js";
 import { RequestContextStore } from "@middleware/request-context.middleware.js";
 import { ServiceUnavailableError, UnauthorizedError } from "@shared/errors/app.error.js";
+import { authFailureContextFromRequest, recordAuthFailure } from "@shared/security/auth-failure.js";
 import { hashToken } from "@shared/security/token.service.js";
 
 export interface BffClient {
@@ -40,19 +40,17 @@ export const createBffGuard =
         const secret = options.secret();
         if (!secret) {
             if (options.audience) {
-                MetricsRegistry.get().authFailuresTotal.inc({
-                    audience: options.audience,
-                    reason: "unavailable",
-                });
+                recordAuthFailure(
+                    options.audience,
+                    "unavailable",
+                    authFailureContextFromRequest(req),
+                );
             }
             return next(new ServiceUnavailableError(options.notConfiguredMessage));
         }
         if (!secretMatches(req.header(options.keyHeader), secret)) {
             if (options.audience) {
-                MetricsRegistry.get().authFailuresTotal.inc({
-                    audience: options.audience,
-                    reason: "bff_auth",
-                });
+                recordAuthFailure(options.audience, "bff_auth", authFailureContextFromRequest(req));
             }
             return next(new UnauthorizedError());
         }

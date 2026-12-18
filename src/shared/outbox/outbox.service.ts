@@ -97,39 +97,64 @@ export class OutboxService {
         return claimed;
     }
 
-    public async markDelivered(id: string, now = new Date()): Promise<void> {
-        await OutboxModel.updateOne(
-            { _id: id },
-            { $set: { status: "delivered", deliveredAt: now } },
+    /**
+     * Releases this worker's claim without consuming an attempt (no-handler
+     * path). Returns whether the claim was still ours, so callers do not count
+     * a release that did not happen.
+     */
+    public async releaseClaim(id: string, workerId: string): Promise<boolean> {
+        const result = await OutboxModel.updateOne(
+            { _id: id, status: "processing", claimedBy: workerId },
+            { $set: { status: "pending" }, $unset: { claimedBy: "", claimedAt: "" } },
         ).exec();
+        return result.matchedCount === 1;
     }
 
     /**
-     * Records a failed attempt. Returns the resulting status: `pending`
-     * (retry scheduled) or `failed` (attempt ceiling reached).
+     * Marks a claimed row delivered.
+     *
+     * Returns `false` when the row is no longer owned by this worker (claim
+     * gone or reclaimed). Callers must only count a delivery metric when this
+     * returns `true`, otherwise a lost lease would be counted as a success.
+     */
+    public async markDelivered(id: string, now = new Date()): Promise<boolean> {
+        const result = await OutboxModel.updateOne(
+            { _id: id, status: "processing" },
+            { $set: { status: "delivered", deliveredAt: now } },
+        ).exec();
+        return result.matchedCount === 1;
+    }
+
+    /**
+     * Records a failed attempt. Returns the resulting persisted status:
+     * `pending` (retry scheduled), `failed` (attempt ceiling reached), or
+     * `superseded` (another worker owns the row now — nothing was recorded, so
+     * the caller must not count this attempt).
      */
     public async markFailed(
         doc: OutboxDoc,
         errorMessage: string,
         now = new Date(),
-    ): Promise<"pending" | "failed"> {
+    ): Promise<"pending" | "failed" | "superseded"> {
         const attempts = doc.attempts + 1;
         const dead = attempts >= outbox_max_attempts;
-        await OutboxModel.updateOne(
-            { _id: doc._id },
+        const result = await OutboxModel.updateOne(
+            { _id: doc._id, status: "processing", claimedBy: doc.claimedBy },
             {
                 $set: {
                     status: dead ? "failed" : "pending",
                     attempts,
                     lastError: errorMessage.slice(0, 500),
-                    claimedBy: undefined,
-                    claimedAt: undefined,
                     ...(dead
                         ? {}
                         : { nextAttemptAt: new Date(now.getTime() + outbox_backoff_ms(attempts)) }),
                 },
+                $unset: { claimedBy: "", claimedAt: "" },
             },
         ).exec();
+        // Another worker owns the row now (lease lost/reclaimed): leave its
+        // state alone and tell the caller no outcome was recorded.
+        if (result.matchedCount === 0) return "superseded";
         if (dead) {
             logger.error(
                 { eventId: doc.eventId, type: doc.type, attempts },
@@ -139,16 +164,85 @@ export class OutboxService {
         return dead ? "failed" : "pending";
     }
 
-    /** Re-queues stuck `processing` rows (worker died mid-batch). */
-    public async releaseStuck(olderThan: Date): Promise<number> {
-        const result = await OutboxModel.updateMany(
-            { status: "processing", claimedAt: { $lt: olderThan } },
-            {
-                $set: { status: "pending", claimedBy: undefined, claimedAt: undefined },
-            },
-        ).exec();
-        return result.modifiedCount;
+    /**
+     * Re-queues stuck `processing` rows (worker died mid-batch), counting the
+     * crashed attempt.
+     *
+     * Returns the release count *and* the event types that the release
+     * dead-lettered, so the worker can emit bounded delivery metrics for lease
+     * recovery instead of leaving it observable only through a log line.
+     */
+    public async releaseStuck(olderThan: Date): Promise<StuckRelease> {
+        const stuck = await OutboxModel.find({
+            status: "processing",
+            claimedAt: { $lt: olderThan },
+        })
+            .select({ _id: 1, attempts: 1, type: 1 })
+            .lean()
+            .exec();
+        const deadLetteredTypes: string[] = [];
+        let released = 0;
+        for (const row of stuck) {
+            const attempts = row.attempts + 1;
+            const dead = attempts >= outbox_max_attempts;
+            const result = await OutboxModel.updateOne(
+                { _id: row._id, status: "processing", claimedAt: { $lt: olderThan } },
+                {
+                    $set: {
+                        status: dead ? "failed" : "pending",
+                        attempts,
+                        ...(dead
+                            ? { lastError: "worker crashed during delivery (stuck lease released)" }
+                            : { nextAttemptAt: new Date() }),
+                    },
+                    $unset: { claimedBy: "", claimedAt: "" },
+                },
+            ).exec();
+            if (result.matchedCount === 0) continue;
+            released += 1;
+            if (dead) {
+                deadLetteredTypes.push(row.type);
+                logger.error(
+                    { eventId: row._id.toString(), type: row.type, attempts },
+                    "outbox event dead-lettered after stuck-lease release",
+                );
+            }
+        }
+        return { released, deadLetteredTypes };
     }
+
+    /**
+     * Pending + processing backlog for the gauge refresh.
+     *
+     * Types come from stored rows, but only *registered* types get a labelled
+     * gauge; everything else is aggregated into one label-free count, so metric
+     * cardinality stays bounded by code rather than by data volume.
+     */
+    public async pendingCounts(types: readonly string[]): Promise<PendingCounts> {
+        const byType: Record<string, number> = {};
+        for (const type of types) {
+            byType[type] = await OutboxModel.countDocuments({
+                type,
+                status: { $in: ["pending", "processing"] },
+            }).exec();
+        }
+        const unhandled = await OutboxModel.countDocuments({
+            status: { $in: ["pending", "processing"] },
+            ...(types.length > 0 && { type: { $nin: [...types] } }),
+        }).exec();
+        return { byType, unhandled };
+    }
+}
+
+export interface StuckRelease {
+    readonly released: number;
+    /** Event types dead-lettered by this release (one entry per affected row). */
+    readonly deadLetteredTypes: readonly string[];
+}
+
+export interface PendingCounts {
+    readonly byType: Readonly<Record<string, number>>;
+    readonly unhandled: number;
 }
 
 export const outboxService = new OutboxService();

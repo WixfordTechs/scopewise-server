@@ -109,6 +109,42 @@ account identifiers — by construction (closed label enums).
 - **Investigate:** error logs grouped by `code`; most frequent `route` label;
   recent deploys.
 
+### A8. Scheduler lease churn
+
+- **Signal:** `increase(job_lease_failures_total{operation="acquire"}[5m])`,
+  `job_lease_recovered_total`, `job_lease_lost_total`.
+- **Condition (provisional):** recovered leases or renewal errors rising
+  while job success rate is flat; acquisition failures continuously non-zero
+  on the _only_ intended leader instance.
+- **Severity:** warning.
+- **Meaning:** `acquire` failures on non-leader instances are normal in a
+  multi-instance deployment (every tick is a no-op there). Treat as a
+  problem only when combined with stale `job_last_success_timestamp_seconds`,
+  or when `renew` errors / `recovered` keep climbing (DB latency, crash
+  loop, overlapping deploys).
+- **Investigate:** `job_leases` owner/expiry, instance count, DB latency;
+  recovery means the previous owner died mid-run — correlate with restart
+  logs.
+
+### A9. Outbox backlog and unhandled events
+
+- **Signal:** `outbox_pending{type}` growth, `outbox_pending_unhandled > 0`,
+  `increase(outbox_deliveries_total{outcome="dead_letter"}[15m])`, and
+  `outcome="superseded"`.
+- **Condition (provisional):** any sustained `outbox_pending_unhandled`
+  (nobody can ever deliver it until a handler is registered), `dead_letter`
+  increasing, or `pending` not draining for several ticks.
+- **Severity:** warning; `dead_letter` for lifecycle mail (verification,
+  password reset) is critical in effect because the user cannot complete
+  the flow.
+- **Meaning:** SMTP/provider failure, a missing handler registration, a
+  poisoned payload retrying to the ceiling, or lost claims (`superseded`
+  means another worker reclaimed the row — check for duplicate workers).
+- **Investigate:** `outbox_deliveries_total` by `type`/`outcome`, worker
+  logs (`outbox delivery attempt failed`, `dead-lettered`), row
+  `lastError`; follow [`notifications-outbox.md`](./notifications-outbox.md)
+  §5 for manual requeue.
+
 ## Error tracking — status and future integration
 
 - **Today:** centralized internal boundary only — `ErrorNormalizer` +
@@ -122,6 +158,30 @@ account identifiers — by construction (closed label enums).
   normalized error (code, status, requestId, stack) there, behind an env
   flag, with the same redaction rules as the logger. Aggregation/grouping
   belongs to the vendor; this codebase must not grow a second error path.
+
+## Implementation evidence (M2-T10)
+
+Status is limited to what code and tests in this repository demonstrate.
+The independent engineering work below is complete; **M2-T10 itself is still
+not DONE**, because alert delivery/evaluation (X-OPS-01 → M16-T12), money
+metrics (M14) and threshold calibration (no production traffic, no staging)
+remain blocked on decisions this sprint did not make.
+
+| Area                                                                                                           | Status                                                                                        | Evidence                                                                    |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| HTTP metrics + route-pattern labels                                                                            | Implemented, tested                                                                           | `MetricsMiddleware`, `observability.test.ts`                                |
+| Auth failure counter (closed `audience`/`reason` enums)                                                        | Implemented, tested                                                                           | `observability-auth.db.test.ts`                                             |
+| Auth failure structured logs (bounded, redacted, rate-limited)                                                 | Implemented, tested                                                                           | `auth-failure-observability.test.ts`, `observability-auth.db.test.ts`       |
+| Job success/failure, duration, last-success                                                                    | Implemented, tested                                                                           | `observability-scheduler.db.test.ts`                                        |
+| Job retry counting                                                                                             | Implemented, tested                                                                           | `observability-scheduler.db.test.ts`                                        |
+| Lease loss (renewal false / release lost)                                                                      | Implemented, tested                                                                           | `observability-scheduler.db.test.ts`, `job-scheduler.db.test.ts`            |
+| Lease acquisition/renewal/release failures, lease recovery, startup/shutdown logs, unexpected-termination logs | Implemented, tested                                                                           | `observability-lease.db.test.ts`                                            |
+| Outbox delivery/pending metrics + outcome correctness                                                          | Implemented, tested (M2-T10 audit fixed superseded/lost-claim and stuck-dead-letter counting) | `outbox-metrics.db.test.ts`                                                 |
+| Deep log redaction (nested, arrays, Errors, headers, URLs)                                                     | Implemented, tested                                                                           | `redaction.test.ts`, `logger-redaction.test.ts`, `logging-and-redaction.md` |
+| Alert **delivery** / evaluation stack                                                                          | **Blocked**                                                                                   | X-OPS-01 (hosting) → M16-T12                                                |
+| Threshold calibration against real traffic                                                                     | **Blocked**                                                                                   | no production traffic; no staging (X-OPS-01)                                |
+| Error tracking vendor hook                                                                                     | **Blocked**                                                                                   | X-OPS-01 + explicit vendor approval                                         |
+| Money-event metrics                                                                                            | **Blocked**                                                                                   | M14: no money-moving service exists yet                                     |
 
 ## Money-event metrics — pending (no instrumentation yet)
 

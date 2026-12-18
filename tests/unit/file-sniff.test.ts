@@ -37,6 +37,22 @@ describe("validateFileBytes", () => {
         expect(validateFileBytes(png, undefined).ok).toBe(true);
     });
 
+    it("rejects a real extension outside the allowlist even when content is supported", () => {
+        // `.exe`/`.html` bytes are unsupported anyway; the interesting case is
+        // a supported payload stored under a non-allowlisted suffix.
+        const renamed = validateFileBytes(png, "avatar.exe");
+        expect(renamed.ok).toBe(false);
+        if (!renamed.ok) expect(renamed.reason).toContain("extension is not supported");
+
+        expect(validateFileBytes(png, "page.html").ok).toBe(false);
+        expect(validateFileBytes(png, "vector.svg").ok).toBe(false);
+        // No suffix / dotfile: content-only check still applies.
+        expect(validateFileBytes(png, "avatar").ok).toBe(true);
+        expect(validateFileBytes(png, ".env").ok).toBe(true);
+        // Case-insensitive allowlisted suffixes remain accepted.
+        expect(validateFileBytes(png, "AVATAR.PNG").ok).toBe(true);
+    });
+
     it("rejects extension/content mismatch (spoofed upload)", () => {
         const result = validateFileBytes(exe, "avatar.png");
         expect(result.ok).toBe(false);

@@ -71,6 +71,24 @@ Admin and web: "No known vulnerabilities found".
 6. For build scripts: `allowBuilds` decision recorded.
 7. No unrelated formatting or `package.json` reordering.
 
+## 4a. Dependency change: `puppeteer-core` (R5-05, 2026-12-17, D9)
+
+The owner chose, on 2026-12-17, a server-side Chromium that the deployment provides over a bundled browser (X-FILE-02-style reasoning: keep the npm tree and the image lean). The task authorised the change (R5-05, D9), so D4 does not apply.
+
+| D8 field        | Answer                                                                                                                                                                                                                                                                                                                                              |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Need            | PDFs for the Scope Pack, the requirements document and the issued estimate (M9-T17, N-PDF-01), with Bangla conjuncts rendered correctly.                                                                                                                                                                                                            |
+| Alternatives    | Full `puppeteer` (downloads ~170 MB of Chromium at install; rejected — image size and an install script), a PDF library without a browser (no HTML/CSS, weak Bangla shaping), the browser's own print dialog (rejected: no server-built document, no admin export).                                                                                 |
+| License         | Apache-2.0.                                                                                                                                                                                                                                                                                                                                         |
+| Maintenance     | Actively released (24.43.1, published 2026-12); Google's `puppeteer` org.                                                                                                                                                                                                                                                                           |
+| Install scripts | **None** in `puppeteer-core` — it deliberately ships no browser. Nothing to add to `allowBuilds`.                                                                                                                                                                                                                                                   |
+| Transitives     | 38 packages added (`@puppeteer/browsers`, `ws`, `devtools-protocol`, proxy chain, `extract-zip`, `basic-ftp`, …).                                                                                                                                                                                                                                   |
+| Audit before    | 10 findings (4 moderate, 4 high, 2 critical) at the 2026-12-10 baseline; `mongoose`/`mongodb` advisories were the production ones.                                                                                                                                                                                                                  |
+| Audit after     | **6 findings (2 moderate, 4 high, 0 critical)**. The new ones are in the browser _downloader_ path we never call (`extract-zip` ≤2.0.1, no patch released; `basic-ftp` via `proxy-agent`), plus pre-existing toolchain ones. `mongoose`/`mongodb` versions did **not** change (only peer-resolution annotations, because `socks` entered the tree). |
+| Accepted risk   | The `extract-zip`/`basic-ftp` advisories are unreachable here: the deployment supplies the browser binary and this server never downloads or extracts archives or uses an FTP proxy. Revisit if that changes, or when patches exist.                                                                                                                |
+
+The lockfile diff was reviewed: `package.json` gained one line and `pnpm-lock.yaml` only the new package and its transitive closure.
+
 ## 5. Open items and findings
 
 | #   | Item                                                                                                                     | Status                                                                                                         |

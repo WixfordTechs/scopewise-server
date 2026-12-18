@@ -51,6 +51,15 @@ describe("production index tooling", () => {
         expect(emailIndex?.unique).toBe(true);
     });
 
+    it("declares the cursor tie-breaker indexes on the customer list and the audit list (R8-05)", async () => {
+        await applyIndexes();
+        const keys = async (collection: string) =>
+            (await mongoose.connection.collection(collection).indexes()).map((index) => index.key);
+        expect(await keys("users")).toContainEqual({ createdAt: 1, _id: 1 });
+        expect(await keys("users")).toContainEqual({ status: 1, createdAt: 1, _id: 1 });
+        expect(await keys("audit_events")).toContainEqual({ createdAt: -1, _id: -1 });
+    });
+
     it("keeps an index it does not know about instead of dropping it", async () => {
         await applyIndexes();
         await mongoose.connection

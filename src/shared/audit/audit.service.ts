@@ -18,6 +18,8 @@ export interface AuditInput {
     readonly targetType?: AuditTargetType;
     readonly targetId?: string | Types.ObjectId;
     readonly metadata?: Readonly<Record<string, unknown>>;
+    /** AUDIT-03: `{ type, id, displaySnapshot }`. Sanitized through `cleanTargetSnapshot`. */
+    readonly targetSnapshot?: Readonly<Record<string, unknown>>;
 }
 
 const max_text_length = 200;
@@ -30,6 +32,28 @@ const cleanValue = (value: unknown): unknown => {
         return value.slice(0, max_list_items).map((v) => v.slice(0, max_text_length));
     }
     return undefined;
+};
+
+/**
+ * AUDIT-03 (approved 2026-12-14): a target snapshot is a *minimal, immutable display* of the
+ * target, never a copy of the record. Only these keys are stored, each truncated.
+ */
+export const target_snapshot_keys = ["reference", "title", "name", "company"] as const;
+const max_snapshot_value_length = 120;
+
+export const cleanTargetSnapshot = (
+    snapshot: Readonly<Record<string, unknown>> | undefined,
+): Record<string, string> | undefined => {
+    if (!snapshot) return undefined;
+
+    const clean: Record<string, string> = {};
+    for (const key of target_snapshot_keys) {
+        const value = snapshot[key];
+        if (typeof value === "string" && value.trim() !== "") {
+            clean[key] = value.trim().slice(0, max_snapshot_value_length);
+        }
+    }
+    return Object.keys(clean).length > 0 ? clean : undefined;
 };
 
 /** Keeps only the keys allowed for the event, with primitive values. */
@@ -79,6 +103,9 @@ export class AuditService {
                         : { actorEmail: input.actorEmail })),
                 ...(input.targetType && { targetType: input.targetType }),
                 ...(input.targetId !== undefined && { targetId: toId(input.targetId) }),
+                ...(cleanTargetSnapshot(input.targetSnapshot) && {
+                    targetSnapshot: cleanTargetSnapshot(input.targetSnapshot),
+                }),
                 ...(context?.client?.ip && { ip: context.client.ip }),
                 ...(context?.client?.userAgent && { userAgent: context.client.userAgent }),
                 ...(context?.requestId && { requestId: context.requestId }),

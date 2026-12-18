@@ -5,7 +5,11 @@ const mocks = vi.hoisted(() => {
     const destroy = vi.fn();
     const resources = vi.fn();
     const config = vi.fn();
-    return { uploadStream, destroy, resources, config };
+    const privateDownload = vi.fn(
+        (publicId: string, format: string, options: { expires_at?: number }) =>
+            `https://api.cloudinary.com/v1_1/test-cloud/raw/download?public_id=${encodeURIComponent(publicId)}&format=${format}&expires_at=${options.expires_at ?? 0}&signature=test`,
+    );
+    return { uploadStream, destroy, resources, config, privateDownload };
 });
 
 vi.mock("cloudinary", () => ({
@@ -13,6 +17,7 @@ vi.mock("cloudinary", () => ({
         config: mocks.config,
         uploader: { upload_stream: mocks.uploadStream, destroy: mocks.destroy },
         api: { resources: mocks.resources },
+        utils: { private_download_url: mocks.privateDownload },
     },
 }));
 
@@ -107,6 +112,46 @@ describe("CloudinaryStorage upload", () => {
             width: 64,
             height: 64,
         });
+    });
+
+    it("stores a confidential file as private and signs a short-lived link to it", async () => {
+        const { storage } = await loadStorage();
+
+        const result = await storage.upload({
+            bytes: Buffer.from("%PDF-1.4"),
+            scope: "market-files",
+            filename: "notes.pdf",
+            deliveryType: "private",
+        });
+        expect(mocks.uploadStream).toHaveBeenCalledWith(
+            expect.objectContaining({ folder: "scopewise/market-files", type: "private" }),
+            expect.any(Function),
+        );
+        expect(result.deliveryType).toBe("private");
+
+        const before = Math.floor(Date.now() / 1000);
+        const link = storage.signedDownloadUrl({
+            publicId: "scopewise/market-files/notes.pdf",
+            resourceType: "raw",
+            format: "pdf",
+            deliveryType: "private",
+            ttlSeconds: 300,
+        });
+        // Raw assets keep the extension in the public id; the download endpoint wants id and format apart.
+        expect(mocks.privateDownload).toHaveBeenCalledWith(
+            "scopewise/market-files/notes",
+            "pdf",
+            expect.objectContaining({
+                resource_type: "raw",
+                type: "private",
+                expires_at: expect.any(Number),
+            }),
+        );
+        const expiresAt = mocks.privateDownload.mock.calls.at(-1)?.[2]?.expires_at ?? 0;
+        expect(expiresAt).toBeGreaterThanOrEqual(before + 300);
+        expect(expiresAt).toBeLessThanOrEqual(before + 302);
+        expect(link.url).toContain("expires_at=");
+        expect(Date.parse(link.expiresAt)).toBe(expiresAt * 1000);
     });
 
     it("rejects an empty buffer before calling the API", async () => {

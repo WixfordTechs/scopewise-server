@@ -109,6 +109,8 @@ Browsers for Playwright must already be installed (`pnpm exec playwright install
 
 `pnpm test` never connects to MongoDB. `pnpm test:db` (✅ 2026-12-10, 9 tests) starts its own throwaway single-node **replica set** on a random 127.0.0.1 port with a temporary data directory — it never touches your MongoDB or `MONGODB_URI`. The first run downloads a mongod binary (≈90 MB); set `MONGOMS_SYSTEM_BINARY` or `MONGOMS_DOWNLOAD_DIR` to reuse a local one. Test files live in `tests/db/*.db.test.ts`.
 
+**Spike suite — `pnpm test:db:spike`.** Investigations that need MongoDB _test commands_ (fail points such as `failCommand`, enabled with `--setParameter enableTestCommands=1`) or killable child processes live in `tests/db/spike/` and run **only** through this command, using `vitest.db.spike.config.ts`. `pnpm test:db` excludes that directory and never depends on fail points. Requirements: MongoDB **8.x** (`MONGOMS_VERSION`, default 8.2.6) started as a **replica set** by the spike file itself (single node, random 127.0.0.1 port, never port 27017). Each spike file runs a preflight (8.x, replica set, `failCommand` available) and fails with a `PREFLIGHT:` message otherwise. Cleanup is deterministic: spawned child processes are SIGKILLed and server-side orphan sessions are `killSessions`-ed in `afterAll`. Spike results are investigation evidence, not product guarantees; see `IDEMPOTENCY_ARCHITECTURE_PROPOSAL_2026-12-14.md` §16.
+
 ## 7. OpenAPI
 
 ```bash

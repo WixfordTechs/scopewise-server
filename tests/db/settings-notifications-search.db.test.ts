@@ -9,6 +9,9 @@ import { StaffModel } from "@modules/staff-auth/models/staff.model.js";
 import { staffRepository } from "@modules/staff-auth/repositories/staff.repository.js";
 import { StaffNotificationModel } from "@modules/notifications/models/staff-notification.model.js";
 import { UserModel } from "@modules/user-auth/models/user.model.js";
+import { ReviewModel } from "@modules/review/models/review.model.js";
+import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
+import { VerificationApplicationModel } from "@modules/verification/models/verification-application.model.js";
 import { hashPassword } from "@shared/security/password.service.js";
 import type { StaffRole } from "@modules/staff-auth/constants/staff-auth.constants.js";
 import { connectIsolatedDb } from "./helpers.js";
@@ -30,6 +33,9 @@ beforeAll(async () => {
         StaffLoginAttemptModel.init(),
         StaffNotificationModel.init(),
         UserModel.init(),
+        ReviewModel.init(),
+        AgencyProfileModel.init(),
+        VerificationApplicationModel.init(),
     ]);
     const { AppFactory } = await import("@app");
     app = AppFactory.create({ rateLimit: false });
@@ -68,7 +74,7 @@ const call = (path: string, token?: string) =>
         .set({ ...bff(), ...(token ? { authorization: `Bearer ${token}` } : {}) });
 
 describe("GET /api/v1/staff/settings", () => {
-    it("returns pending sections naming their decisions to the settings holder", async () => {
+    it("returns each section's status and the decision that owns it to the settings holder", async () => {
         const member = await seedStaff("settings.admin@example.com", "admin");
         const token = await signIn(member.email);
 
@@ -77,17 +83,18 @@ describe("GET /api/v1/staff/settings", () => {
         expect(res.status).toBe(200);
         expect(res.body.data.viewer).toMatchObject({ id: member._id.toString(), role: "admin" });
         expect(res.body.data.sections.legal).toMatchObject({
-            status: "pending",
+            status: "live",
             decision: "X-POL-01",
         });
-        expect(res.body.data.sections.fx).toMatchObject({
-            status: "pending",
-            decision: "N-FIN-03",
+        expect(res.body.data.sections.fx).toMatchObject({ status: "closed", decision: "N-FIN-03" });
+        expect(res.body.data.sections.templates.status).toBe("readonly");
+        expect(res.body.data.sections.templates.reason).toContain("dispute.decided");
+        expect(res.body.data.sections.privacy).toMatchObject({
+            status: "readonly",
+            decision: "DS-11",
         });
-        expect(res.body.data.sections.templates.decision).toContain("NOT-08");
-        expect(res.body.data.sections.privacy.decision).toBe("DS-11");
-        expect(res.body.data.sections.service.status).toBe("pending");
-        expect(res.body.data.sections.tenants.status).toBe("pending");
+        expect(res.body.data.sections.service.status).toBe("readonly");
+        expect(res.body.data.sections.tenants.status).toBe("closed");
     });
 
     it("forbids roles without the settings permission", async () => {
@@ -107,7 +114,7 @@ describe("GET /api/v1/staff/settings", () => {
 });
 
 describe("GET /api/v1/staff/notifications", () => {
-    it("returns an empty, unavailable feed while the store has no records for the caller", async () => {
+    it("returns an empty, available feed while the caller has no notifications", async () => {
         const member = await seedStaff("notif.empty@example.com", "support");
         const token = await signIn(member.email);
 
@@ -117,8 +124,8 @@ describe("GET /api/v1/staff/notifications", () => {
         expect(res.body.data.viewer.id).toBe(member._id.toString());
         expect(res.body.data.items).toEqual([]);
         expect(res.body.data.unreadCount).toBe(0);
-        // The collection exists in this test DB (init), so the feed is available-but-empty.
         expect(res.body.data.available).toBe(true);
+        expect(res.body.data.meta).toMatchObject({ hasNext: false, limit: 20 });
     });
 
     it("never returns another staff member's notifications", async () => {
@@ -186,7 +193,89 @@ describe("GET /api/v1/staff/search", () => {
         expect(kinds).toContain("staff:Zebra Analyst");
         expect(kinds).toContain("user:Zebra Customer");
         expect(kinds.join(",")).not.toContain("Zebra Pending");
-        expect(res.body.data.pendingKinds).toContain("lead");
+        // Every registry kind is searchable now, so nothing is reported as pending.
+        expect(res.body.data.pendingKinds).toEqual([]);
+    });
+
+    it("finds leads, projects, bids, change requests and disputes for the roles that hold the screen", async () => {
+        const { CrmLeadModel } = await import("@modules/crm/models/crm-lead.model.js");
+        const { ProjectModel } = await import("@modules/marketplace/models/project.model.js");
+        const { BidModel } = await import("@modules/marketplace/models/bid.model.js");
+        const { ChangeRequestModel } =
+            await import("@modules/delivery/models/change-request.model.js");
+        const { DisputeModel } = await import("@modules/delivery/models/dispute.model.js");
+        const ownerId = new Types.ObjectId();
+        const lead = await CrmLeadModel.create({
+            kind: "client",
+            name: "Walrus Client",
+            project: "Walrus booking platform",
+            stage: "Visitor",
+            lastActivityAt: new Date(),
+            createdAt: new Date(),
+        });
+        const project = await ProjectModel.create({
+            title: "Walrus booking platform",
+            clientId: ownerId,
+            status: "published",
+            budgetMinor: 60_000_000,
+        });
+        const bid = await BidModel.create({
+            projectId: project._id,
+            agencyId: new Types.ObjectId(),
+            amountMinor: 60_000_000,
+            weeks: 8,
+            milestones: [{ scope: "All", sharePercent: 100 }],
+        });
+        const change = await ChangeRequestModel.create({
+            projectId: project._id,
+            raisedBy: "client",
+            raisedById: ownerId,
+            scopeVersion: 1,
+            request: "Add a Walrus loyalty programme",
+            costMinor: 1_000_000,
+            weeks: 1,
+            mvp: "loyalty",
+            status: "awaiting",
+        });
+        const dispute = await DisputeModel.create({
+            milestoneId: new Types.ObjectId(),
+            projectId: project._id,
+            openedBy: "client",
+            openedById: ownerId,
+            title: "Walrus milestone disagreement",
+        });
+
+        const support = await seedStaff("search.walrus.support@example.com", "support");
+        const token = await signIn(support.email);
+        const res = await call("/search?q=walrus", token);
+        expect(res.status).toBe(200);
+        const entries = res.body.data.entries as { kind: string; id: string; href: string }[];
+        expect(entries.find((e) => e.kind === "lead")).toMatchObject({
+            id: lead._id.toString(),
+            href: `/crm?kind=client&view=list&drawer=lead&id=${lead._id.toString()}`,
+        });
+        expect(entries.find((e) => e.kind === "mproj")).toMatchObject({
+            id: project._id.toString(),
+            href: `/moderation?drawer=mproj&id=${project._id.toString()}`,
+        });
+        expect(entries.find((e) => e.kind === "bid")).toMatchObject({
+            id: bid._id.toString(),
+            href: "/moderation?tab=bids",
+        });
+        expect(entries.find((e) => e.kind === "cr")).toMatchObject({
+            id: change._id.toString(),
+            href: "/change-requests?tab=all",
+        });
+        expect(entries.find((e) => e.kind === "dispute")).toMatchObject({
+            id: dispute._id.toString(),
+            href: `/disputes?drawer=dispute&id=${dispute._id.toString()}`,
+        });
+
+        // An analyst may open neither CRM nor moderation: no ops section leaks to them.
+        const analyst = await seedStaff("search.walrus.analyst@example.com", "analyst");
+        const analystToken = await signIn(analyst.email);
+        const hidden = await call("/search?q=walrus", analystToken);
+        expect(hidden.body.data.entries).toEqual([]);
     });
 
     it("hides customer results from roles without the audit permission", async () => {
@@ -199,6 +288,79 @@ describe("GET /api/v1/staff/search", () => {
         const entries = res.body.data.entries as { kind: string }[];
         // Analyst holds neither staff/settings nor audit: no section at all.
         expect(entries).toEqual([]);
+    });
+
+    it("finds review requests and agency applications for the roles that may open those queues", async () => {
+        const review = await ReviewModel.create({
+            reference: "R-9101",
+            status: "open",
+            version: 1,
+            type: "scope",
+            confidence: 62,
+            language: "en",
+            brief: "Confidential brief text that search must never read.",
+            clientSnapshot: { name: "Quokka Client", company: "Quokka Co" },
+            projectSnapshot: { title: "Quokka Marketplace" },
+            items: [],
+            openQuestions: [],
+            answeredQuestions: [],
+            note: "",
+            estimate: { buildHours: 60, lowMinor: 210_000, highMinor: 320_000, currency: "BDT" },
+            createdBy: new Types.ObjectId(),
+        });
+        const agencyUserId = new Types.ObjectId();
+        await AgencyProfileModel.create({
+            userId: agencyUserId,
+            agencyName: "Quokka Studio",
+            slug: "quokka-studio",
+            city: "Dhaka",
+        });
+        const application = await VerificationApplicationModel.create({
+            agencyUserId,
+            status: "review",
+            tier: "listed",
+            checks: {},
+            checkMeta: {},
+            documents: [],
+            references: [],
+            version: 1,
+        });
+
+        const analyst = await seedStaff("search.quokka.analyst@example.com", "analyst");
+        const token = await signIn(analyst.email);
+        const res = await call("/search?q=quokka", token);
+
+        expect(res.status).toBe(200);
+        const entries = res.body.data.entries as {
+            kind: string;
+            id: string;
+            title: string;
+            subtitle: string;
+            href: string;
+        }[];
+        expect(entries.find((e) => e.kind === "review")).toMatchObject({
+            id: review._id.toString(),
+            title: "R-9101 · Quokka Marketplace",
+            href: `/queue?drawer=review&id=${review._id.toString()}`,
+        });
+        expect(entries.find((e) => e.kind === "app")).toMatchObject({
+            id: application._id.toString(),
+            title: "Quokka Studio",
+            subtitle: "Agency application · In review",
+            href: `/vetting?drawer=app&id=${application._id.toString()}`,
+        });
+        expect(JSON.stringify(entries)).not.toContain("Confidential brief");
+        // These kinds are searchable now, so they are no longer reported as pending.
+        expect(res.body.data.pendingKinds).not.toContain("review");
+        expect(res.body.data.pendingKinds).not.toContain("app");
+
+        // Search never widens access: finance and support cannot open either queue.
+        for (const role of ["finance", "support"] as const) {
+            const member = await seedStaff(`search.quokka.${role}@example.com`, role);
+            const memberToken = await signIn(member.email);
+            const hidden = await call("/search?q=quokka", memberToken);
+            expect([role, hidden.body.data.entries]).toEqual([role, []]);
+        }
     });
 
     it("rejects short and unknown queries with the standard envelope", async () => {

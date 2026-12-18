@@ -35,10 +35,25 @@ export class MetricsRegistry {
     /** Heartbeat/release lease losses per job — leader-election disturbance. */
     public readonly jobLeaseLostTotal: Counter<"job">;
     /**
+     * Lease operation failures by bounded operation (`acquire|renew|release`).
+     * `renew` counts *errors* (throw); a renew that returns false is a lease
+     * loss and lands on {@link jobLeaseLostTotal} instead, so the two never
+     * double-count the same event.
+     */
+    public readonly jobLeaseFailuresTotal: Counter<"job" | "operation">;
+    /** Stale leases (previous owner's lease had expired) successfully taken over. */
+    public readonly jobLeaseRecoveredTotal: Counter<"job">;
+    /** Outbox rows whose event type has no registered handler (bounded, label-free). */
+    public readonly outboxUnhandledPending: Gauge<never>;
+    /**
      * Authentication failures by audience and bounded reason. Labels are
      * closed enums only — never email, user id, IP, session or token.
      */
     public readonly authFailuresTotal: Counter<"audience" | "reason">;
+    /** Outbox deliveries by event type and outcome. Type is a closed registry; no payload/recipient labels. */
+    public readonly outboxDeliveriesTotal: Counter<"type" | "outcome">;
+    /** Pending outbox backlog gauge, refreshed by the worker each tick. */
+    public readonly outboxPending: Gauge<"type">;
 
     private constructor() {
         this.registry.setDefaultLabels({ service: service_name });
@@ -103,10 +118,44 @@ export class MetricsRegistry {
             registers: [this.registry],
         });
 
+        this.jobLeaseFailuresTotal = new Counter({
+            name: "job_lease_failures_total",
+            help: "Background job lease operation failures by job and bounded operation (acquire|renew|release).",
+            labelNames: ["job", "operation"] as const,
+            registers: [this.registry],
+        });
+
+        this.jobLeaseRecoveredTotal = new Counter({
+            name: "job_lease_recovered_total",
+            help: "Background job leases taken over after the previous owner's lease expired, by job.",
+            labelNames: ["job"] as const,
+            registers: [this.registry],
+        });
+
         this.authFailuresTotal = new Counter({
             name: "auth_failures_total",
             help: "Authentication/authorization failures by audience and bounded reason. No identities or credentials are labelled.",
             labelNames: ["audience", "reason"] as const,
+            registers: [this.registry],
+        });
+
+        this.outboxDeliveriesTotal = new Counter({
+            name: "outbox_deliveries_total",
+            help: "Outbox delivery attempts by registered event type and outcome (delivered|retry|dead_letter|no_handler). No payloads, recipients or secrets are labelled.",
+            labelNames: ["type", "outcome"] as const,
+            registers: [this.registry],
+        });
+
+        this.outboxPending = new Gauge({
+            name: "outbox_pending",
+            help: "Pending outbox rows by registered event type (worker-refreshed gauge).",
+            labelNames: ["type"] as const,
+            registers: [this.registry],
+        });
+
+        this.outboxUnhandledPending = new Gauge({
+            name: "outbox_pending_unhandled",
+            help: "Pending outbox rows whose event type has no registered handler (deliberately label-free).",
             registers: [this.registry],
         });
 

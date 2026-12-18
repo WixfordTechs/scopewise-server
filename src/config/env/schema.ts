@@ -148,6 +148,24 @@ export const envSchema = z
         MEDIA_CLEANUP_INTERVAL_MS: EnvPrimitives.duration(15 * 60_000),
 
         /**
+         * How often files nobody attached are looked for. The rule is seven days of age (N-FILE-01), so a daily pass
+         * with a six-hour interval is already generous; `0` turns the job off.
+         */
+        FILE_SWEEP_INTERVAL_MS: EnvPrimitives.duration(6 * 60 * 60_000),
+
+        /**
+         * How long a project file's signed download link lasts (X-FILE-02 private delivery). Every read of a file
+         * mints a fresh link, so a screen never holds one longer than a click. Kept short on purpose.
+         */
+        FILE_URL_TTL_SECONDS: EnvPrimitives.integer(300, { min: 30, max: 3_600 }),
+
+        /**
+         * D9: the Chromium binary the deployment provides for rendering PDFs (`puppeteer-core` ships no browser).
+         * Unset turns PDF rendering off and the route answers 503; the rest of the product is unaffected.
+         */
+        CHROMIUM_EXECUTABLE_PATH: z.string().trim().min(1).optional(),
+
+        /**
          * Firebase Cloud Messaging. Optional as a group: without credentials
          * push notifications are skipped and the app still boots.
          */
@@ -159,6 +177,15 @@ export const envSchema = z
          * read.
          */
         FIREBASE_PRIVATE_KEY: z.string().min(1).optional(),
+
+        /**
+         * AI provider (X-AI-01): any OpenAI-compatible chat endpoint. Optional as a group; without it AI stays off and
+         * the deterministic estimate engine keeps working. `AI_MODEL` is the default model name, never hardcoded.
+         */
+        AI_BASE_URL: z.string().trim().url().optional(),
+        AI_API_KEY: z.string().min(1).optional(),
+        AI_MODEL: z.string().trim().min(1).max(80).optional(),
+        AI_TIMEOUT_MS: EnvPrimitives.duration(60_000),
 
         /**
          * Email domains staff may be invited with (comma-separated, e.g.
@@ -284,6 +311,17 @@ export const envSchema = z
             });
         }
 
+        // Port 465 is implicit TLS: `secure: false` there means the client
+        // would start a plaintext session against a TLS port and every send
+        // fails at runtime. Reject the combination at boot instead.
+        if (data.SMTP_SECURE === false && data.SMTP_PORT === 465) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["SMTP_SECURE"],
+                message: "SMTP_SECURE must be true for SMTP_PORT 465 (implicit TLS)",
+            });
+        }
+
         if (
             isPartiallySet([
                 data.CLOUDINARY_CLOUD_NAME,
@@ -296,6 +334,14 @@ export const envSchema = z
                 path: ["CLOUDINARY_CLOUD_NAME"],
                 message:
                     "CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET must be set together",
+            });
+        }
+
+        if (isPartiallySet([data.AI_BASE_URL, data.AI_API_KEY, data.AI_MODEL])) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["AI_BASE_URL"],
+                message: "AI_BASE_URL, AI_API_KEY and AI_MODEL must be set together",
             });
         }
 

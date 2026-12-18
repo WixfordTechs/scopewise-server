@@ -7,11 +7,34 @@ import { UserSessionModel } from "@modules/user-auth/models/user-session.model.j
 import { UserModel } from "@modules/user-auth/models/user.model.js";
 import { userRepository } from "@modules/user-auth/repositories/user.repository.js";
 import { userRoleRepository } from "@modules/user-auth/repositories/user-role.repository.js";
-import { userMailService } from "@modules/user-auth/services/user-mail.service.js";
 import { UserVerificationCodeModel } from "@modules/user-auth/models/user-verification-code.model.js";
 import { UserGoogleAuthService } from "@modules/user-auth/services/user-google-auth.service.js";
 import { googleToken, jwksResponse } from "../helpers/google.js";
+import { OutboxModel } from "@shared/outbox/outbox.model.js";
 import { connectIsolatedDb } from "./helpers.js";
+import { driveOutbox } from "./outbox-drive.js";
+
+interface SentMail {
+    to: string;
+    subject: string;
+    text: string;
+}
+const sentMail = vi.hoisted(() => ({ sent: [] as SentMail[] }));
+vi.mock("@utils/mailer.js", () => ({
+    mailer: {
+        isConfigured: () => true,
+        send: (message: SentMail) => {
+            sentMail.sent.push(message);
+            return Promise.resolve({
+                accepted: true,
+                messageId: "test-message",
+                response: "250 ok",
+            });
+        },
+        verify: () => Promise.resolve(true),
+        close: () => Promise.resolve(),
+    },
+}));
 
 const secret = "test-user-bff-secret-0123456789-abcdefgh";
 let app: Express;
@@ -21,7 +44,12 @@ let ipCounter = 0;
 
 beforeAll(async () => {
     cleanup = await connectIsolatedDb("usergoogle");
-    await Promise.all([UserModel.init(), UserRoleModel.init(), UserSessionModel.init()]);
+    await Promise.all([
+        UserModel.init(),
+        UserRoleModel.init(),
+        UserSessionModel.init(),
+        OutboxModel.init(),
+    ]);
     vi.stubGlobal(
         "fetch",
         vi.fn(async () => jwksResponse()),
@@ -179,7 +207,7 @@ describe("Google sign-in", () => {
         it("is taken over: password gone, active, Google linked, one audit event, one email", async () => {
             const p = person();
             const squatter = await squat(p.email);
-            const sent = vi.spyOn(userMailService, "sendGoogleActivated").mockResolvedValue(true);
+            sentMail.sent.length = 0;
 
             const res = await post({
                 idToken: googleToken({ ...p, name: "Real Person" }),
@@ -205,8 +233,16 @@ describe("Google sign-in", () => {
                     targetId: squatter._id,
                 }),
             ).toBe(1);
-            expect(sent).toHaveBeenCalledWith({ to: p.email, name: user?.name });
-            sent.mockRestore();
+            await driveOutbox();
+            expect(sentMail.sent.some((m) => m.to === p.email && /active/i.test(m.subject))).toBe(
+                true,
+            );
+            expect(
+                await OutboxModel.countDocuments({
+                    type: "user.google_activated",
+                    aggregateId: squatter._id.toString(),
+                }),
+            ).toBeGreaterThan(0);
         });
 
         it("leaves the squatter unable to sign in with the old password", async () => {

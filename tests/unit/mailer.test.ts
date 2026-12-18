@@ -27,11 +27,12 @@ const smtpEnv: Readonly<Record<string, string>> = {
  */
 const loadMailer = async () => {
     vi.resetModules();
-    const [{ mailer }, errors] = await Promise.all([
+    const [{ mailer }, errors, { logger }] = await Promise.all([
         import("@utils/mailer.js"),
         import("@shared/errors/app.error.js"),
+        import("@utils/logger.js"),
     ]);
-    return { mailer, errors };
+    return { mailer, errors, logger };
 };
 
 beforeEach(() => {
@@ -143,5 +144,131 @@ describe("Mailer with SMTP configuration", () => {
         await mailer.close();
 
         expect(mocks.close).toHaveBeenCalledTimes(1);
+    });
+
+    it("treats a fully rejected recipient list as a failure, not a delivery", async () => {
+        // nodemailer RESOLVES when the server rejects every recipient
+        // (e.g. SMTP 550 for a mailbox); the outbox must retry, not mark the
+        // event delivered.
+        const { mailer, errors, logger } = await loadMailer();
+        const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+        mocks.sendMail.mockResolvedValueOnce({
+            messageId: "rejected-1",
+            response: "550 5.1.1 recipient address rejected",
+            accepted: [],
+            rejected: ["user@example.test"],
+        });
+
+        try {
+            await expect(
+                mailer.send({ to: "user@example.test", subject: "Hello", text: "Hi" }),
+            ).rejects.toMatchObject({
+                code: errors.ErrorCode.SERVICE_UNAVAILABLE,
+                message: "Email submission rejected by provider",
+            });
+
+            const [bindings, message] =
+                (warn.mock.calls as unknown as [Record<string, unknown>, string][])[0] ?? [];
+            expect(message).toBe("email submission rejected by provider");
+            expect(bindings).toEqual({ rejectedCount: 1, messageId: "rejected-1" });
+            // Neither the recipient nor the server response text is logged.
+            expect(JSON.stringify(bindings)).not.toContain("user@example.test");
+            expect(JSON.stringify(bindings)).not.toContain("550");
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
+    it("keeps acceptance when at least one recipient was accepted", async () => {
+        const { mailer } = await loadMailer();
+        mocks.sendMail.mockResolvedValueOnce({
+            messageId: "partial-1",
+            accepted: ["good@example.test"],
+            rejected: ["bad@example.test"],
+        });
+
+        const submission = await mailer.send({
+            to: ["good@example.test", "bad@example.test"],
+            subject: "Hello",
+            text: "Hi",
+        });
+
+        expect(submission.accepted).toBe(true);
+        expect(submission.messageId).toBe("partial-1");
+    });
+
+    it("never writes the recipient or message body into delivery logs", async () => {
+        const { mailer, logger } = await loadMailer();
+        const info = vi.spyOn(logger, "info").mockImplementation(() => undefined);
+        const error = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+
+        try {
+            await mailer.send({
+                to: "person@example.test",
+                subject: "Your code",
+                text: "OTP 998877",
+            });
+            mocks.sendMail.mockRejectedValueOnce(new Error("connection reset"));
+            await mailer
+                .send({
+                    to: "person@example.test",
+                    subject: "Your code",
+                    text: "OTP 998877",
+                })
+                .catch(() => undefined);
+
+            const accepted =
+                (info.mock.calls as unknown as [Record<string, unknown>, string][]).find(
+                    ([, message]) => message === "email submission accepted",
+                ) ?? [];
+            expect(accepted[0]).toEqual({
+                messageId: "message-1",
+                acceptedCount: 0,
+                rejectedCount: 0,
+            });
+
+            const failed =
+                (error.mock.calls as unknown as [Record<string, unknown>, string][])[0] ?? [];
+            expect(failed[1]).toBe("email submission failed");
+            expect(JSON.stringify(failed)).not.toContain("person@example.test");
+            expect(JSON.stringify(failed)).not.toContain("998877");
+        } finally {
+            info.mockRestore();
+            error.mockRestore();
+        }
+    });
+
+    it("distinguishes a configured transport that cannot verify from an unconfigured one", async () => {
+        const { mailer } = await loadMailer();
+        mocks.verify.mockRejectedValueOnce(new Error("EAUTH invalid login"));
+
+        await expect(mailer.verify()).rejects.toThrow("EAUTH");
+        // The transport preference is unchanged: configured, just unhealthy.
+        expect(mailer.isConfigured()).toBe(true);
+    });
+
+    it("closes twice safely and rebuilds the transport on the next send", async () => {
+        const { mailer } = await loadMailer();
+        await mailer.send({ to: "a@example.test", subject: "One", text: "1" });
+        expect(mocks.createTransport).toHaveBeenCalledTimes(1);
+
+        await mailer.close();
+        await mailer.close();
+        expect(mocks.close).toHaveBeenCalledTimes(1);
+
+        await mailer.send({ to: "b@example.test", subject: "Two", text: "2" });
+        expect(mocks.createTransport).toHaveBeenCalledTimes(2);
+    });
+
+    it("uses implicit TLS without STARTTLS on port 465", async () => {
+        vi.stubEnv("SMTP_PORT", "465");
+        vi.stubEnv("SMTP_SECURE", "true");
+        const { mailer } = await loadMailer();
+
+        await mailer.verify();
+
+        expect(mocks.createTransport).toHaveBeenCalledWith(
+            expect.objectContaining({ port: 465, secure: true, requireTLS: false }),
+        );
     });
 });

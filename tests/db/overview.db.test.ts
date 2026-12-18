@@ -1,6 +1,9 @@
 import type { Express } from "express";
 import request from "supertest";
+import { Types } from "mongoose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ReviewModel } from "@modules/review/models/review.model.js";
+import { VerificationApplicationModel } from "@modules/verification/models/verification-application.model.js";
 import { StaffLoginAttemptModel } from "@modules/staff-auth/models/staff-login-attempt.model.js";
 import { StaffSessionModel } from "@modules/staff-auth/models/staff-session.model.js";
 import { StaffTokenModel } from "@modules/staff-auth/models/staff-token.model.js";
@@ -25,6 +28,8 @@ beforeAll(async () => {
         StaffSessionModel.init(),
         StaffTokenModel.init(),
         StaffLoginAttemptModel.init(),
+        ReviewModel.init(),
+        VerificationApplicationModel.init(),
     ]);
     const { AppFactory } = await import("@app");
     app = AppFactory.create({ rateLimit: false });
@@ -82,17 +87,36 @@ describe("GET /api/v1/staff/overview", () => {
             status: "pending",
             milestone: "M14",
         });
-        expect(res.body.data.metrics.activeProjects).toMatchObject({
+        // M5, M8, M9 and M10 exist, so these are counted, not placeholders; an empty table is a real zero.
+        expect(res.body.data.metrics.activeProjects).toEqual({ status: "available", value: 0 });
+        expect(res.body.data.metrics.consultationsToday).toEqual({ status: "available", value: 0 });
+        expect(res.body.data.metrics.openReviews).toEqual({ status: "available", value: 0 });
+        expect(res.body.data.metrics.assignedToMe).toEqual({ status: "available", value: 0 });
+        expect(res.body.data.metrics.agenciesToVet).toEqual({ status: "available", value: 0 });
+        expect(res.body.data.sections.oldestReviews).toEqual({ status: "available", items: [] });
+        // R7-01: both funnels are real aggregates now (empty counts on a fresh database).
+        expect(res.body.data.sections.clientFunnel).toMatchObject({ status: "available" });
+        expect(
+            (res.body.data.sections.clientFunnel.rows as { label: string }[]).map((r) => r.label),
+        ).toEqual([
+            "Leads",
+            "Briefs",
+            "Locked scopes",
+            "Published projects",
+            "Hired",
+            "First funded milestone",
+        ]);
+        expect(
+            (res.body.data.sections.agencyFunnel.rows as { label: string }[]).map((r) => r.label),
+        ).toEqual(["Applications", "Verified", "Bids placed", "Shortlisted", "Won"]);
+        // RQ-13: nothing assigns due dates yet, so "at risk" must not be invented.
+        expect(res.body.data.metrics.slaAtRisk).toMatchObject({
             status: "pending",
-            milestone: "M10",
-        });
-        expect(res.body.data.sections.oldestReviews).toMatchObject({
-            status: "pending",
-            milestone: "M5",
+            milestone: "M9",
         });
     });
 
-    it("returns the analyst variant for an analyst", async () => {
+    it("returns the analyst variant for an analyst without leaking the admin-only sections", async () => {
         const member = await seed("overview.analyst@example.com", "analyst");
         const token = await signIn(member.email);
 
@@ -101,6 +125,10 @@ describe("GET /api/v1/staff/overview", () => {
         expect(res.status).toBe(200);
         expect(res.body.data.variant).toBe("analyst");
         expect(res.body.data.viewer.role).toBe("analyst");
+        // An analyst cannot open the moderation, CRM or money screens, so those stay pending for them.
+        expect(res.body.data.metrics.activeProjects).toMatchObject({ status: "pending" });
+        expect(res.body.data.metrics.consultationsToday).toMatchObject({ status: "pending" });
+        expect(res.body.data.sections.clientFunnel).toMatchObject({ status: "pending" });
     });
 
     it("accepts exactly the UI periods", async () => {
@@ -139,5 +167,81 @@ describe("GET /api/v1/staff/overview", () => {
             expect([role, res.status]).toEqual([role, 403]);
             expect(res.body.error.code).toBe("FORBIDDEN");
         }
+    });
+});
+
+describe("overview counts real queues (M4-T03)", () => {
+    let sequence = 0;
+    const seedReview = (overrides: Record<string, unknown> = {}) => {
+        sequence += 1;
+        return ReviewModel.create({
+            reference: `R-${7000 + sequence}`,
+            status: "open",
+            version: 1,
+            type: "scope",
+            confidence: 62,
+            language: "en",
+            brief: "A booking platform.",
+            clientSnapshot: { name: `Client ${sequence}`, company: `Company ${sequence}` },
+            projectSnapshot: { title: `Project ${sequence}` },
+            items: [
+                {
+                    itemId: "item-1",
+                    featureKey: "base",
+                    name: "Accounts",
+                    status: "confirmed",
+                    hours: { o: 40, m: 60, p: 90 },
+                },
+            ],
+            openQuestions: [],
+            answeredQuestions: [],
+            note: "",
+            estimate: { buildHours: 60, lowMinor: 210_000, highMinor: 320_000, currency: "BDT" },
+            createdBy: new Types.ObjectId(),
+            ...overrides,
+        });
+    };
+
+    it("counts open work, my own queue and the oldest reviews, and ignores closed ones", async () => {
+        const analyst = await seed("overview.real@example.com", "analyst");
+        const token = await signIn(analyst.email);
+        const before = (await overview(token)).body.data.metrics.openReviews.value as number;
+
+        const oldest = await seedReview({ createdAt: new Date("2026-01-01T00:00:00Z") });
+        await seedReview({ ownerId: analyst._id });
+        await seedReview({ status: "approved" });
+        await VerificationApplicationModel.create({
+            agencyUserId: new Types.ObjectId(),
+            status: "new",
+            tier: "listed",
+            checks: {},
+            checkMeta: {},
+            documents: [],
+            references: [],
+            version: 1,
+        });
+        await VerificationApplicationModel.create({
+            agencyUserId: new Types.ObjectId(),
+            status: "more",
+            tier: "listed",
+            checks: {},
+            checkMeta: {},
+            documents: [],
+            references: [],
+            version: 1,
+        });
+
+        const res = await overview(token);
+
+        expect(res.status).toBe(200);
+        expect(res.body.data.metrics.openReviews.value).toBe(before + 2);
+        expect(res.body.data.metrics.assignedToMe.value).toBe(1);
+        // `more` is waiting on the agency, so it is not work for the analyst.
+        expect(res.body.data.metrics.agenciesToVet.value).toBe(1);
+        const items = res.body.data.sections.oldestReviews.items as { id: string }[];
+        expect(items[0]?.id).toBe(oldest._id.toString());
+        expect(items.length).toBeLessThanOrEqual(5);
+        // Summaries only: no brief or scope text reaches the dashboard.
+        expect(JSON.stringify(items)).not.toContain("A booking platform.");
     });
 });

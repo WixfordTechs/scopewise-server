@@ -19,6 +19,12 @@ export interface AuditEventDoc {
     userAgent?: string;
     requestId?: string;
     metadata: Record<string, unknown>;
+    /**
+     * Minimal, immutable display snapshot of the target (AUDIT-03, approved 2026-12-14 as
+     * `{ type, id, displaySnapshot }`). Only the keys in `target_snapshot_keys` survive, each a
+     * short string, so no confidential record content can reach the audit log.
+     */
+    targetSnapshot?: Readonly<Record<string, string>>;
     createdAt: Date;
 }
 
@@ -36,6 +42,7 @@ const auditEventSchema = new Schema<AuditEventDoc>(
         userAgent: immutable(String),
         requestId: immutable(String),
         metadata: { ...immutable(Schema.Types.Mixed), default: {} },
+        targetSnapshot: immutable(Schema.Types.Mixed),
     },
     {
         collection: "audit_events",
@@ -46,6 +53,8 @@ const auditEventSchema = new Schema<AuditEventDoc>(
 );
 
 auditEventSchema.index({ createdAt: -1 });
+// Cursor paging orders by createdAt then _id, so the tie-breaker belongs in the list index.
+auditEventSchema.index({ createdAt: -1, _id: -1 });
 auditEventSchema.index({ event: 1, createdAt: -1 });
 auditEventSchema.index({ actorId: 1, createdAt: -1 });
 auditEventSchema.index({ targetId: 1, createdAt: -1 });

@@ -7,6 +7,8 @@ import { logger } from "@utils/logger.js";
 const pingState = vi.hoisted(() => ({
     readyState: 0,
     pingShouldFail: false,
+    /** False simulates "connected" with no database handle yet. */
+    dbAvailable: true,
 }));
 
 vi.mock("mongoose", async (importOriginal) => {
@@ -19,14 +21,17 @@ vi.mock("mongoose", async (importOriginal) => {
                 get readyState() {
                     return pingState.readyState;
                 },
-                db: {
-                    admin: () => ({
-                        command: vi.fn(async () => {
-                            if (pingState.pingShouldFail)
-                                throw new Error("ping boom secret-detail");
-                            return { ok: 1 };
+                get db() {
+                    if (!pingState.dbAvailable) return undefined;
+                    return {
+                        admin: () => ({
+                            command: vi.fn(async () => {
+                                if (pingState.pingShouldFail)
+                                    throw new Error("ping boom secret-detail");
+                                return { ok: 1 };
+                            }),
                         }),
-                    }),
+                    };
                 },
             },
             ConnectionStates: { connected: 1 },
@@ -86,6 +91,32 @@ describe("GetHealthStatusQuery", () => {
         } finally {
             pingState.readyState = 0;
             pingState.pingShouldFail = false;
+        }
+    });
+
+    it("never reports up without a verified ping when the connection handle is missing", async () => {
+        pingState.readyState = mongoose.ConnectionStates.connected;
+        pingState.dbAvailable = false;
+        pingState.pingShouldFail = false;
+        const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+
+        try {
+            const status = await GetHealthStatusQuery.execute();
+
+            expect(status.database).toBe("down");
+            expect(status.dependencies.database).toBe("down");
+            expect(status.status).toBe("degraded");
+            // Safe, bounded operational log: a reason only, no connection detail.
+            expect(warn).toHaveBeenCalledTimes(1);
+            const [bindings, message] =
+                (warn.mock.calls as unknown as [Record<string, unknown>, string][])[0] ?? [];
+            expect(message).toBe("readiness ping failed");
+            expect(bindings).toEqual({ reason: "connection handle unavailable" });
+            expect(JSON.stringify(bindings)).not.toMatch(/mongodb:\/\/|passw|secret/i);
+        } finally {
+            pingState.readyState = 0;
+            pingState.dbAvailable = true;
+            warn.mockRestore();
         }
     });
 
