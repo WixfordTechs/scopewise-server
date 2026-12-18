@@ -20,6 +20,10 @@ import {
 } from "@modules/quotes/quotes.schemas.js";
 import { disputeEvidenceSchema } from "@modules/delivery/delivery.schemas.js";
 import {
+    consultationRequestResultSchema,
+    customerConsultationsSchema,
+} from "@modules/crm/crm.schemas.js";
+import {
     addTaskSchema,
     backlogFileSchema,
     exportQuerySchema,
@@ -678,5 +682,31 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         summary: "How many messages are waiting for you across all projects",
         success: { status: 200, description: "Unread count", data: unreadSchema },
         errors: [401, 503],
+    },
+    {
+        method: "get",
+        path: "/market/consultations",
+        role: "client",
+        summary:
+            "The client's own consultations and whether a consultation request is already recorded",
+        success: {
+            status: 200,
+            description: "Consultations",
+            data: customerConsultationsSchema,
+        },
+        errors: [401, 503],
+    },
+    {
+        method: "post",
+        path: "/market/consultations/request",
+        role: "client",
+        summary:
+            "Ask for a consultation on your estimate (recorded once on your CRM lead; staff book the slot)",
+        success: {
+            status: 200,
+            description: "Request recorded",
+            data: consultationRequestResultSchema,
+        },
+        errors: [401, 404, 409, 503],
     },
 ];

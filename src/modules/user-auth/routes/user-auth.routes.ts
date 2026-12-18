@@ -21,11 +21,17 @@ import { ConflictError, NotFoundError, UnauthorizedError } from "@shared/errors/
 import { idempotentCommand } from "@shared/idempotency/idempotent-command.js";
 import { scopePackService } from "@modules/scope/services/scope-pack.service.js";
 import { AgencyRateCardController } from "@modules/rates/controllers/agency-rate-card.controller.js";
-import { captureLeadSchema, type CaptureLeadInput } from "@modules/crm/crm.schemas.js";
+import {
+    captureLeadSchema,
+    publicConsultationRequestSchema,
+    type CaptureLeadInput,
+    type PublicConsultationRequestInput,
+} from "@modules/crm/crm.schemas.js";
 import { registerMarketRoutes } from "@modules/marketplace/routes/market.customer.routes.js";
 import { legalPageParamSchema, legalService } from "@modules/settings/legal.service.js";
 import { consentService } from "@modules/crm/services/consent.service.js";
 import { crmService } from "@modules/crm/services/crm.service.js";
+import { consultationService } from "@modules/crm/services/consultation.service.js";
 import { withTransaction } from "@shared/database/transaction.js";
 import { ApiResponse } from "@shared/http/api-response.js";
 import { userNotificationService } from "@modules/notifications/services/user-notification.service.js";
@@ -292,6 +298,20 @@ export const createUserAuthRouter = (): Router => {
                 // A simultaneous capture of the same email lost the race: the lead exists, which is the goal.
                 if (!(error instanceof ConflictError)) throw error;
             }
+            ApiResponse.ok(res, null, { statusCode: 202, message: "Thanks. We will be in touch." });
+        }),
+    );
+    // R7-04: the public Quick Estimate button asks for a consultation on a lead captured with consent. The answer is
+    // always the same, so it cannot be used to find out whether an email is a lead.
+    router.post(
+        "/leads/consultation-request",
+        limiter("lead-capture", signup_ip_max_requests),
+        validateBody(publicConsultationRequestSchema),
+        asyncHandler(async (req, res) => {
+            const body = req.body as PublicConsultationRequestInput;
+            await withTransaction((session) =>
+                consultationService.requestForEmail(body.email, session),
+            );
             ApiResponse.ok(res, null, { statusCode: 202, message: "Thanks. We will be in touch." });
         }),
     );

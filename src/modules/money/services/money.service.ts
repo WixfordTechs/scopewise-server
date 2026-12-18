@@ -17,6 +17,7 @@ import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { FlagModel } from "@modules/marketplace/models/flag.model.js";
 import { queueNotice } from "@modules/marketplace/services/marketplace-notice.js";
+import { staffNotificationProducer } from "@modules/notifications/staff-notification.producer.js";
 import { loadNames } from "@modules/delivery/services/names.js";
 import {
     auto_release_days,
@@ -580,6 +581,8 @@ export class MoneyService {
             },
             { session },
         );
+        // R7-10: the payout permission holder gets the bell row for the approval queue.
+        await staffNotificationProducer.payoutRequested({ payoutId: doc!._id.toString() }, session);
         return doc!._id.toString();
     }
 

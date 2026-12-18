@@ -2,8 +2,10 @@ import type { Types } from "mongoose";
 import { Types as MongooseTypes } from "mongoose";
 import { ValidationError } from "@shared/errors/app.error.js";
 import { logger } from "@utils/logger.js";
+import { withTransaction } from "@shared/database/transaction.js";
 import { ContactAttemptModel } from "@modules/marketplace/models/contact-attempt.model.js";
 import { FlagModel } from "@modules/marketplace/models/flag.model.js";
+import { staffNotificationProducer } from "@modules/notifications/staff-notification.producer.js";
 
 /** D8: the third refused attempt raises a moderation flag, and every third one after it. */
 export const contact_attempts_per_flag = 3;
@@ -44,14 +46,28 @@ export const recordContactAttempt = async (
             { upsert: true, returnDocument: "after" },
         ).exec();
         if (row.count % contact_attempts_per_flag !== 0) return;
-        await FlagModel.create({
-            kind: "contact",
-            severity: row.count >= red_from ? "red" : "amber",
-            agencyId: id,
-            projectId: toId(where.projectId),
-            bidId: toId(where.bidId),
-            location: where.location,
-            text: `Tried to share contact details ${row.count} times (latest in: ${where.location.toLowerCase()}).`,
+        const severity = row.count >= red_from ? "red" : "amber";
+        // M4-T04/R7-10: the flag and the staff bell row commit together, so staff never see a notice for a flag
+        // that rolled back, nor a flag nobody was told about.
+        await withTransaction(async (session) => {
+            const [flag] = await FlagModel.create(
+                [
+                    {
+                        kind: "contact",
+                        severity,
+                        agencyId: id,
+                        projectId: toId(where.projectId),
+                        bidId: toId(where.bidId),
+                        location: where.location,
+                        text: `Tried to share contact details ${row.count} times (latest in: ${where.location.toLowerCase()}).`,
+                    },
+                ],
+                { session },
+            );
+            await staffNotificationProducer.flagRaised(
+                { flagId: flag!._id.toString(), severity, location: where.location },
+                session,
+            );
         });
     } catch (error) {
         logger.error({ err: error }, "could not record a contact attempt");

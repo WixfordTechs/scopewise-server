@@ -198,6 +198,35 @@ export type ConsultationOutcomeInput = z.infer<typeof consultationOutcomeSchema>
 export const due_hours_allowed = task_due_hours;
 
 /** Quick Estimate capture from the web (M9-T16). The visitor agrees to the wording whose version they were shown. */
+/** R7-04: a customer's own consultations, as the web may show them (no internal outcome notes). */
+export const customerConsultationSchema = z
+    .object({
+        id: z.string(),
+        startsAt: iso,
+        channel: z.enum(consultation_channels),
+        status: z.enum(["scheduled", "done"]),
+        questions: z.array(z.string()),
+        answered: z.array(z.number().int()),
+        ownerName: z.string(),
+        project: z.string(),
+    })
+    .strict();
+
+export const customerConsultationsSchema = z
+    .object({
+        consultations: z.array(customerConsultationSchema),
+        requested: z.boolean(),
+    })
+    .strict();
+
+export const consultationRequestResultSchema = z
+    .object({ requested: z.boolean(), already: z.boolean() })
+    .strict();
+
+/** The public web asks for a consultation for an email that already left a lead (Quick Estimate). */
+export const publicConsultationRequestSchema = z.object({ email: z.email().max(254) }).strict();
+export type PublicConsultationRequestInput = z.infer<typeof publicConsultationRequestSchema>;
+
 export const captureLeadSchema = z
     .object({
         name: z.string().trim().min(crm_limits.name.min).max(crm_limits.name.max),

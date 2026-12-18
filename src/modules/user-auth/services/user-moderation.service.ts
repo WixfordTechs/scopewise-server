@@ -19,12 +19,14 @@ import {
 } from "@modules/user-auth/services/user-session.service.js";
 import type { UserDoc } from "@modules/user-auth/models/user.model.js";
 import type {
+    DeleteCustomerInput,
     StaffCustomer,
     StaffCustomerList,
     StaffCustomerQuery,
     SuspendCustomerInput,
     ReinstateCustomerInput,
 } from "@modules/user-auth/user-moderation.schemas.js";
+import { userDataService } from "@modules/user-auth/services/user-data.service.js";
 
 /**
  * Staff-side customer account status (M6-T08).
@@ -117,6 +119,19 @@ export class UserModerationService {
         input: ReinstateCustomerInput,
     ): Promise<StaffCustomer> {
         return this.transition(staff, id, "reinstate", input.reason);
+    }
+
+    /** M4-T13 + DS-11: erase an account now, through the same module erase steps a self-service deletion runs. */
+    public async delete(
+        staff: AuthenticatedStaff,
+        id: string,
+        input: DeleteCustomerInput,
+    ): Promise<StaffCustomer> {
+        const userId = toObjectId(id, "userId");
+        await userDataService.eraseByStaff(staff.id, userId.toString(), input.reason);
+        const doc = await this.users.findById(userId);
+        if (!doc) throw new NotFoundError("That account no longer exists.");
+        return this.toCustomer(doc);
     }
 
     /**

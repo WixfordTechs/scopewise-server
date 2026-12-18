@@ -81,6 +81,7 @@ export const audit_event_metadata = {
     "crm.outcome_set": ["outcome", "reason"],
     "crm.estimate_refreshed": [],
     "consultation.booked": ["channel", "questions"],
+    "consultation.requested": ["source"],
     // P6 (M-06): every marketplace staff action is audited with its reason.
     "marketplace.project_held": ["from", "reason"],
     "marketplace.project_released": ["to"],
@@ -120,6 +121,7 @@ export const audit_event_metadata = {
     "delivery.kickoff_written": ["tasks"],
     "dispute.asked": ["who"],
     "dispute.decided": ["kind", "agencyPercent", "reason"],
+    "marketplace.review_submitted": ["stars"],
     "marketplace.review_published": [],
     "marketplace.review_hidden": ["from", "reason"],
     "marketplace.review_restored": ["to"],
@@ -194,6 +196,7 @@ export const audit_event_metadata = {
     "user.deletion_requested": ["method"],
     "user.deletion_cancelled": ["reason"],
     "user.account_erased": [],
+    "user.deleted_by_staff": ["reason"],
     "user.export_requested": [],
     "user.export_downloaded": [],
 } as const satisfies Record<string, readonly string[]>;

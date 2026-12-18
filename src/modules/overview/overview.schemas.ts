@@ -47,6 +47,20 @@ export const overviewSectionSchema = z.discriminatedUnion("status", [
     }),
 ]);
 
+/** One funnel stage: a label and the count of records in it for the selected period. */
+export const overviewFunnelRowSchema = z
+    .object({ label: z.string(), count: z.number().int().min(0) })
+    .strict();
+
+export const overviewFunnelSchema = z.discriminatedUnion("status", [
+    z.object({ status: z.literal("available"), rows: z.array(overviewFunnelRowSchema) }),
+    z.object({
+        status: z.literal("pending"),
+        milestone: z.string(),
+        reason: z.string(),
+    }),
+]);
+
 /**
  * Stable overview contract. Every KPI the UI can render is present in the same
  * place for both variants; unavailable values carry an owning milestone so no
@@ -81,8 +95,8 @@ export const overviewOldestReviewsSchema = z.discriminatedUnion("status", [
 
 export const overviewSectionsSchema = z.object({
     keyMetric: overviewSectionSchema,
-    clientFunnel: overviewSectionSchema,
-    agencyFunnel: overviewSectionSchema,
+    clientFunnel: overviewFunnelSchema,
+    agencyFunnel: overviewFunnelSchema,
     targets: overviewSectionSchema,
     oldestReviews: overviewOldestReviewsSchema,
 });

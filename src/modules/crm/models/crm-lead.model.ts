@@ -52,6 +52,8 @@ export interface CrmLeadDoc {
     estimateAt: Date | null;
     /** The customer's brief behind the estimate, when the lead came from Quick Estimate. */
     briefRef: { userId: Types.ObjectId; briefId: Types.ObjectId } | null;
+    /** R7-04: when the customer asked for a consultation (from the web); null until then. */
+    consultationRequestedAt: Date | null;
     reminder: { channel: string; at: Date } | null;
     consentVersion: string | null;
     lastActivityAt: Date;
@@ -121,6 +123,7 @@ const schema = new Schema<CrmLeadDoc>(
             ),
             default: null,
         },
+        consultationRequestedAt: { type: Date, default: null },
         reminder: {
             type: new Schema({ channel: String, at: Date }, { _id: false }),
             default: null,

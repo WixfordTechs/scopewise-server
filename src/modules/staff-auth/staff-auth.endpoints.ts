@@ -10,6 +10,7 @@ import { audit_categories, audit_events } from "@shared/audit/audit.events.js";
 import type { audit_event_metadata } from "@shared/audit/audit.events.js";
 import { auditQuerySchema } from "@modules/staff-auth/validations/staff-audit.validation.js";
 import {
+    deleteCustomerSchema,
     reinstateCustomerSchema,
     staffCustomerListSchema,
     staffCustomerQuerySchema,
@@ -715,6 +716,20 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         audit: { kind: "events", events: ["user.reinstated"] },
         body: reinstateCustomerSchema,
         success: { status: 200, description: "Account reinstated", data: staffCustomerSchema },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/users/{userId}/delete",
+        tag: "Customer accounts",
+        summary: "Erase a customer account immediately (DS-11, audited with its reason)",
+        access: need("moderate"),
+        idempotency: repeatable(
+            "Idempotent transition: a repeat on an erased account returns 409 and changes nothing.",
+        ),
+        audit: { kind: "events", events: ["user.deleted_by_staff", "user.account_erased"] },
+        body: deleteCustomerSchema,
+        success: { status: 200, description: "Account erased", data: staffCustomerSchema },
         errors: [400, 401, 403, 404, 409, 503],
     },
     {

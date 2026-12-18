@@ -13,6 +13,10 @@ import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { queueNotice } from "@modules/marketplace/services/marketplace-notice.js";
 import { marketplaceModerationService } from "@modules/marketplace/services/marketplace-moderation.service.js";
+import {
+    staffNotificationProducer,
+    type StaffNotificationProducer,
+} from "@modules/notifications/staff-notification.producer.js";
 
 const oid = (value: string): Types.ObjectId => {
     if (!Types.ObjectId.isValid(value)) throw new InvalidIdError("Review is not a valid id.");
@@ -24,7 +28,10 @@ const oid = (value: string): Types.ObjectId => {
  * remove is final. Every action returns the moderation snapshot so the screen shows stored truth.
  */
 export class ReviewModerationService {
-    constructor(private readonly audit: AuditService = auditService) {}
+    constructor(
+        private readonly audit: AuditService = auditService,
+        private readonly notices: StaffNotificationProducer = staffNotificationProducer,
+    ) {}
 
     public async publish(staff: AuthenticatedStaff, id: string, session: ClientSession) {
         const review = await this.load(id, session);
@@ -128,6 +135,21 @@ export class ReviewModerationService {
                     },
                 ],
                 { session },
+            );
+            await this.audit.record(
+                {
+                    event: "marketplace.review_submitted",
+                    actorId: input.clientId,
+                    targetType: "client_review",
+                    targetId: doc!._id,
+                    metadata: { stars: input.stars },
+                },
+                { session },
+            );
+            // M15-T07: staff holding `moderate` hear about a review waiting for moderation.
+            await this.notices.reviewSubmitted(
+                { reviewId: doc!._id.toString(), stars: input.stars },
+                session,
             );
             return doc!._id.toString();
         } catch (error) {

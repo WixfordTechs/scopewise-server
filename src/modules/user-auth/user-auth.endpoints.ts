@@ -40,7 +40,7 @@ const notificationFeedSchema = z
         unreadCount: z.number().int(),
     })
     .strict();
-import { captureLeadSchema } from "@modules/crm/crm.schemas.js";
+import { captureLeadSchema, publicConsultationRequestSchema } from "@modules/crm/crm.schemas.js";
 import { market_endpoints } from "@modules/marketplace/market.endpoints.js";
 import { legalPublicSchema } from "@modules/settings/legal.service.js";
 import { consentSchema } from "@modules/crm/services/consent.service.js";
@@ -193,6 +193,16 @@ const core_user_endpoints: readonly UserEndpoint[] = [
         body: captureLeadSchema,
         success: { status: 202, description: "Always the same answer" },
         errors: [400, 401, 412, 429, 503],
+    },
+    {
+        method: "post",
+        path: "/leads/consultation-request",
+        summary:
+            "Ask for a consultation on a Quick Estimate lead (same answer whether or not the email is known)",
+        access: open,
+        body: publicConsultationRequestSchema,
+        success: { status: 202, description: "Always the same answer" },
+        errors: [400, 401, 429, 503],
     },
     {
         method: "post",

@@ -6,7 +6,14 @@ import { outboxService } from "@shared/outbox/outbox.service.js";
  * reason stays in the audit log. Delivery is the `marketplace.notice` outbox handler, once per `key`.
  */
 export const queueNotice = async (
-    notice: { userId: string; kind: string; title: string; subtitle: string; key: string },
+    notice: {
+        userId: string;
+        kind: string;
+        title: string;
+        subtitle: string;
+        key: string;
+        href?: string;
+    },
     session: ClientSession,
 ): Promise<void> => {
     await outboxService.enqueue(
@@ -19,7 +26,7 @@ export const queueNotice = async (
                 kind: notice.kind,
                 title: notice.title,
                 subtitle: notice.subtitle,
-                href: "/workspace",
+                href: notice.href ?? "/workspace",
             },
             dedupeKey: `marketplace:notice:${notice.key}`,
         },

@@ -82,11 +82,27 @@ describe("search section registry", () => {
             "user",
             "review",
             "app",
+            "lead",
+            "mproj",
+            "bid",
+            "cr",
+            "dispute",
         ]);
-        // Analyst holds review/vet/library only: the two queues, and no identity section.
+        // Analyst holds review/vet/library only: the two queues, and no identity or ops section.
         expect(visibleSections("analyst").map((s) => s.kind)).toEqual(["review", "app"]);
         expect(visibleSections("finance")).toEqual([]);
-        expect(visibleSections("support")).toEqual([]);
+        // Support holds moderate + crm: the CRM and moderation sections only.
+        expect(visibleSections("support").map((s) => s.kind)).toEqual([
+            "lead",
+            "mproj",
+            "bid",
+            "cr",
+            "dispute",
+        ]);
+    });
+
+    it("has no remaining planned kinds — every domain section is live", () => {
+        expect(pendingKinds()).toEqual([]);
     });
 
     it("escapes user input so a query can never become a regex", () => {

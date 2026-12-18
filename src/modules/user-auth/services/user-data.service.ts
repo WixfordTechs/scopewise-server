@@ -1,11 +1,13 @@
-import type { ClientSession, Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import { withTransaction } from "@shared/database/transaction.js";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import { auditRepository, type AuditRepository } from "@shared/audit/audit.repository.js";
 import {
     BadRequestError,
+    ConflictError,
     ErrorCode,
     ForbiddenError,
+    NotFoundError,
     UnauthorizedError,
 } from "@shared/errors/app.error.js";
 import { verifyPassword } from "@shared/security/password.service.js";
@@ -240,7 +242,31 @@ export class UserDataService {
         return erased;
     }
 
-    private async erase(user: UserDoc, now: Date): Promise<void> {
+    /**
+     * M4-T13 / DS-11: a staff member erases an account immediately (no grace period), through the same module erase
+     * steps a self-service deletion runs. The staff decision and its reason are audited in the same transaction.
+     */
+    public async eraseByStaff(
+        staffId: string,
+        userId: string,
+        reason: string,
+        now = new Date(),
+    ): Promise<UserDoc> {
+        if (!Types.ObjectId.isValid(userId)) throw new BadRequestError("That is not a valid id.");
+        const user = await this.users.findById(new Types.ObjectId(userId));
+        if (!user) throw new NotFoundError("That account no longer exists.");
+        if (user.status === "deleted") throw new ConflictError("That account is already deleted.");
+        await this.erase(user, now, { staffId, reason });
+        const erased = await this.users.findById(user._id);
+        if (!erased) throw new NotFoundError("That account no longer exists.");
+        return erased;
+    }
+
+    private async erase(
+        user: UserDoc,
+        now: Date,
+        by?: { staffId: string; reason: string },
+    ): Promise<void> {
         const { email, name } = user;
         await withTransaction(async (session) => {
             await this.users.updateById(
@@ -295,6 +321,18 @@ export class UserDataService {
                 },
                 { session },
             );
+            if (by) {
+                await this.audit.record(
+                    {
+                        event: "user.deleted_by_staff",
+                        actorId: by.staffId,
+                        targetType: "user",
+                        targetId: user._id,
+                        metadata: { reason: by.reason },
+                    },
+                    { session },
+                );
+            }
             // Erased notice: payload carries the pre-erasure snapshot needed
             // to address the email (the user row is already anonymised, so
             // the handler cannot re-read it). Enqueue stays inside the

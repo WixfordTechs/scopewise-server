@@ -3,6 +3,7 @@ import { UnauthorizedError } from "@shared/errors/app.error.js";
 import { ApiResponse } from "@shared/http/api-response.js";
 import { userModerationService } from "@modules/user-auth/services/user-moderation.service.js";
 import type {
+    DeleteCustomerInput,
     ReinstateCustomerInput,
     StaffCustomerQuery,
     SuspendCustomerInput,
@@ -46,5 +47,15 @@ export class StaffUserController {
             req.body as ReinstateCustomerInput,
         );
         ApiResponse.ok(res, customer, { message: "Account reinstated" });
+    };
+
+    public static erase = async (req: Request, res: Response): Promise<void> => {
+        if (!req.staff) throw new UnauthorizedError("Authentication required");
+        const customer = await userModerationService.delete(
+            req.staff,
+            req.params.userId as string,
+            req.body as DeleteCustomerInput,
+        );
+        ApiResponse.ok(res, customer, { message: "Account erased" });
     };
 }

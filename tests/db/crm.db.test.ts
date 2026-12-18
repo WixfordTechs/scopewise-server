@@ -16,6 +16,10 @@ import { CrmLeadModel } from "@modules/crm/models/crm-lead.model.js";
 import { ConsultationModel } from "@modules/crm/models/consultation.model.js";
 import { ConsentTextModel } from "@modules/crm/models/consent-text.model.js";
 import { crmService } from "@modules/crm/services/crm.service.js";
+import { consultationService } from "@modules/crm/services/consultation.service.js";
+import { StaffNotificationModel } from "@modules/notifications/models/staff-notification.model.js";
+import { OutboxModel } from "@shared/outbox/outbox.model.js";
+import { UserModel } from "@modules/user-auth/models/user.model.js";
 import { connectIsolatedDb } from "./helpers.js";
 
 /**
@@ -43,6 +47,8 @@ beforeAll(async () => {
         CrmLeadModel.init(),
         ConsultationModel.init(),
         ConsentTextModel.init(),
+        StaffNotificationModel.init(),
+        OutboxModel.init(),
     ]);
     const { AppFactory } = await import("@app");
     app = AppFactory.create({ rateLimit: false });
@@ -511,5 +517,90 @@ describe("consultations (N-ADM-06)", () => {
             .set(auth(admin.token))
             .send({ answered: [], note: "" })
             .expect(200);
+    });
+});
+
+describe("customer consultation requests and visibility (R7-04)", () => {
+    it("records a request once, tells CRM staff, and shows the booked slot to the customer", async () => {
+        const support = await staffAs("support");
+        const analyst = await staffAs("analyst");
+        const user = await UserModel.create({
+            email: "r704.client@example.com",
+            name: "R704 Client",
+            status: "active",
+            termsVersion: "draft-1",
+            termsAcceptedAt: new Date(),
+        });
+        const lead = await CrmLeadModel.create({
+            kind: "client",
+            name: "R704 Client",
+            email: user.email,
+            project: "Booking app",
+            stage: "Visitor",
+            briefRef: { userId: user._id, briefId: new Types.ObjectId() },
+            lastActivityAt: new Date(),
+            createdAt: new Date(),
+        });
+
+        const first = await withTransaction((s) =>
+            consultationService.requestForEmail(user.email, s),
+        );
+        expect(first).toEqual({ requested: true, already: false });
+        const again = await withTransaction((s) =>
+            consultationService.requestForEmail(user.email, s),
+        );
+        expect(again).toEqual({ requested: true, already: true });
+        // The signed-in route finds the same lead by its brief owner and sees the request already recorded.
+        expect(
+            await withTransaction((s) => consultationService.requestForCustomer(user.id, s)),
+        ).toEqual({ requested: true, already: true });
+        // An unknown email gets the same generic answer as a known one (no enumeration).
+        expect(
+            await withTransaction((s) =>
+                consultationService.requestForEmail("nobody-r704@example.com", s),
+            ),
+        ).toEqual({ requested: false, already: false });
+
+        const notices = await StaffNotificationModel.find({ title: /consultation/i }).lean();
+        expect(
+            notices.some(
+                (row) =>
+                    row.recipientId.toString() === support.id &&
+                    row.href.includes(lead._id.toString()),
+            ),
+        ).toBe(true);
+
+        await withTransaction((s) =>
+            consultationService.book(
+                support.id,
+                {
+                    leadId: lead._id.toString(),
+                    startsAt: new Date(Date.now() + 86_400_000).toISOString(),
+                    channel: "google-meet",
+                    ownerId: analyst.id,
+                    questions: ["Scope?"],
+                },
+                s,
+            ),
+        );
+
+        const mine = await consultationService.forCustomer(user.id);
+        expect(mine.requested).toBe(true);
+        expect(mine.consultations).toHaveLength(1);
+        expect(mine.consultations[0]).toMatchObject({
+            channel: "google-meet",
+            status: "scheduled",
+            ownerName: expect.any(String),
+            project: "Booking app",
+        });
+        // The customer's bell gets a notice through the outbox, pointing at their consultations screen.
+        const outbox = await OutboxModel.find({ type: "marketplace.notice" }).lean();
+        const notice = outbox.find(
+            (row) => (row.payload as { userId?: string }).userId === user.id,
+        );
+        expect(notice?.payload).toMatchObject({
+            kind: "consultation.booked",
+            href: "/consultations",
+        });
     });
 });

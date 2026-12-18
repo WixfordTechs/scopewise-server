@@ -64,6 +64,7 @@ import {
     withdrawSchema,
 } from "@modules/money/services/wallet.service.js";
 import { marketFlowService } from "@modules/marketplace/services/market-flow.service.js";
+import { consultationService } from "@modules/crm/services/consultation.service.js";
 
 const me = (req: Request): string => {
     if (!req.customer) throw new UnauthorizedError("Authentication required");
@@ -576,6 +577,25 @@ export const registerMarketRoutes = (router: Router): void => {
             "Only the uploader removes a file, and it is marked gone once.",
             ({ req, session }) => fileService.remove(me(req), id(req), session),
             "File removed",
+        ),
+    );
+
+    // ---- consultations (R7-04): a client sees their own booked calls and can ask for one on their lead ----
+    router.get(
+        "/market/consultations",
+        ...client,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await consultationService.forCustomer(me(req))),
+        ),
+    );
+    router.post(
+        "/market/consultations/request",
+        ...client,
+        command(
+            "consultation.request",
+            "A consultation request is recorded once per lead.",
+            ({ req, session }) => consultationService.requestForCustomer(me(req), session),
+            "Consultation requested",
         ),
     );
 

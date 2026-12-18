@@ -193,7 +193,89 @@ describe("GET /api/v1/staff/search", () => {
         expect(kinds).toContain("staff:Zebra Analyst");
         expect(kinds).toContain("user:Zebra Customer");
         expect(kinds.join(",")).not.toContain("Zebra Pending");
-        expect(res.body.data.pendingKinds).toContain("lead");
+        // Every registry kind is searchable now, so nothing is reported as pending.
+        expect(res.body.data.pendingKinds).toEqual([]);
+    });
+
+    it("finds leads, projects, bids, change requests and disputes for the roles that hold the screen", async () => {
+        const { CrmLeadModel } = await import("@modules/crm/models/crm-lead.model.js");
+        const { ProjectModel } = await import("@modules/marketplace/models/project.model.js");
+        const { BidModel } = await import("@modules/marketplace/models/bid.model.js");
+        const { ChangeRequestModel } =
+            await import("@modules/delivery/models/change-request.model.js");
+        const { DisputeModel } = await import("@modules/delivery/models/dispute.model.js");
+        const ownerId = new Types.ObjectId();
+        const lead = await CrmLeadModel.create({
+            kind: "client",
+            name: "Walrus Client",
+            project: "Walrus booking platform",
+            stage: "Visitor",
+            lastActivityAt: new Date(),
+            createdAt: new Date(),
+        });
+        const project = await ProjectModel.create({
+            title: "Walrus booking platform",
+            clientId: ownerId,
+            status: "published",
+            budgetMinor: 60_000_000,
+        });
+        const bid = await BidModel.create({
+            projectId: project._id,
+            agencyId: new Types.ObjectId(),
+            amountMinor: 60_000_000,
+            weeks: 8,
+            milestones: [{ scope: "All", sharePercent: 100 }],
+        });
+        const change = await ChangeRequestModel.create({
+            projectId: project._id,
+            raisedBy: "client",
+            raisedById: ownerId,
+            scopeVersion: 1,
+            request: "Add a Walrus loyalty programme",
+            costMinor: 1_000_000,
+            weeks: 1,
+            mvp: "loyalty",
+            status: "awaiting",
+        });
+        const dispute = await DisputeModel.create({
+            milestoneId: new Types.ObjectId(),
+            projectId: project._id,
+            openedBy: "client",
+            openedById: ownerId,
+            title: "Walrus milestone disagreement",
+        });
+
+        const support = await seedStaff("search.walrus.support@example.com", "support");
+        const token = await signIn(support.email);
+        const res = await call("/search?q=walrus", token);
+        expect(res.status).toBe(200);
+        const entries = res.body.data.entries as { kind: string; id: string; href: string }[];
+        expect(entries.find((e) => e.kind === "lead")).toMatchObject({
+            id: lead._id.toString(),
+            href: `/crm?kind=client&view=list&drawer=lead&id=${lead._id.toString()}`,
+        });
+        expect(entries.find((e) => e.kind === "mproj")).toMatchObject({
+            id: project._id.toString(),
+            href: `/moderation?drawer=mproj&id=${project._id.toString()}`,
+        });
+        expect(entries.find((e) => e.kind === "bid")).toMatchObject({
+            id: bid._id.toString(),
+            href: "/moderation?tab=bids",
+        });
+        expect(entries.find((e) => e.kind === "cr")).toMatchObject({
+            id: change._id.toString(),
+            href: "/change-requests?tab=all",
+        });
+        expect(entries.find((e) => e.kind === "dispute")).toMatchObject({
+            id: dispute._id.toString(),
+            href: `/disputes?drawer=dispute&id=${dispute._id.toString()}`,
+        });
+
+        // An analyst may open neither CRM nor moderation: no ops section leaks to them.
+        const analyst = await seedStaff("search.walrus.analyst@example.com", "analyst");
+        const analystToken = await signIn(analyst.email);
+        const hidden = await call("/search?q=walrus", analystToken);
+        expect(hidden.body.data.entries).toEqual([]);
     });
 
     it("hides customer results from roles without the audit permission", async () => {

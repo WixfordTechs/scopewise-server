@@ -3,11 +3,11 @@ import { user_statuses } from "@modules/user-auth/constants/user-auth.constants.
 import { cursor_pagination_schema, paginationMetaSchema } from "@shared/http/pagination.js";
 
 /**
- * Staff-facing customer account management (M6-T08, N-ADM-01).
+ * Staff-facing customer account management (M6-T08, M4-T13, N-ADM-01).
  *
- * The surface is deliberately narrow: find an account, look at it, suspend it with a reason, and
- * reinstate it with a reason. Deletion is **not** here — X-AUTH-05 keeps it blocked until DS-11 is
- * decided, and importing it early is how a delete path ends up shipping without a policy.
+ * Find an account, look at it, suspend or reinstate it with a reason, or erase it with a reason
+ * (DS-11, approved 2026-12-15). Every reason is written to the audit log, so AUDIT-11 requires the
+ * admin form to warn staff never to paste client personal data into it.
  */
 
 const reason = z
@@ -52,9 +52,12 @@ export const staffCustomerQuerySchema = cursor_pagination_schema
 
 export const suspendCustomerSchema = z.object({ reason }).strict();
 export const reinstateCustomerSchema = z.object({ reason }).strict();
+/** DS-11: staff-initiated erasure is immediate, keeps anonymised briefs and content, and is audited. */
+export const deleteCustomerSchema = z.object({ reason }).strict();
 
 export type StaffCustomer = z.infer<typeof staffCustomerSchema>;
 export type StaffCustomerList = z.infer<typeof staffCustomerListSchema>;
 export type StaffCustomerQuery = z.infer<typeof staffCustomerQuerySchema>;
 export type SuspendCustomerInput = z.infer<typeof suspendCustomerSchema>;
 export type ReinstateCustomerInput = z.infer<typeof reinstateCustomerSchema>;
+export type DeleteCustomerInput = z.infer<typeof deleteCustomerSchema>;

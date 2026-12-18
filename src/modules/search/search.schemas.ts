@@ -28,7 +28,7 @@ export const searchQuerySchema = z
     .strict();
 
 export const searchEntrySchema = z.object({
-    kind: z.enum(["staff", "user", "review", "app"]),
+    kind: z.enum(["staff", "user", "review", "app", "lead", "mproj", "bid", "cr", "dispute"]),
     id: z.string(),
     title: z.string(),
     subtitle: z.string(),

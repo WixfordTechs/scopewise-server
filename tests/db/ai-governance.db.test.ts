@@ -20,6 +20,9 @@ import { AiService } from "@modules/ai/services/ai.service.js";
 import type { AiTask } from "@modules/ai/ai.constants.js";
 import type { CreateGoldenCaseInput, ProposeAiInput } from "@modules/ai/ai.schemas.js";
 import type { AiEvaluator } from "@modules/ai/ai-evaluator.js";
+import { bindEvaluator } from "@modules/ai/ai-binding.js";
+import type { AiProvider } from "@modules/ai/ai-provider.js";
+import { LibraryFeatureModel } from "@modules/library/models/library-feature.model.js";
 import { connectIsolatedDb } from "./helpers.js";
 
 /**
@@ -520,5 +523,73 @@ describe("AI governance: golden set", () => {
             .set(auth(token, true))
             .send({ ...goldenCase(1), brief: "too short" })
             .expect(400);
+    });
+});
+
+describe("M9-T08 provider path end to end: evaluate, meter usage, go live", () => {
+    const actor = "64b7f0c2a1b2c3d4e5f60718";
+
+    it("calls the configured provider adapter, logs tokens, and makes the config live at the gate", async () => {
+        await LibraryFeatureModel.deleteMany({}).exec();
+        await LibraryFeatureModel.create([
+            {
+                key: "appointment-booking",
+                name: "Appointment booking",
+                category: "Operations",
+                subcategory: "Scheduling",
+                hours: { optimistic: 40, mostLikely: 60, pessimistic: 90 },
+                mvp: true,
+                aliases: [],
+                version: 1,
+            },
+            {
+                key: "sms-reminders",
+                name: "SMS reminders",
+                category: "Integrations",
+                subcategory: "Messaging",
+                hours: { optimistic: 12, mostLikely: 18, pessimistic: 30 },
+                mvp: true,
+                aliases: [],
+                version: 1,
+            },
+        ]);
+        const calls: string[] = [];
+        const provider: AiProvider = {
+            configured: true,
+            defaultModel: "model-a",
+            chat: (request) => {
+                calls.push(request.model);
+                // A code fence and an unknown key prove the output is parsed and schema-filtered.
+                return Promise.resolve({
+                    text: '```json\n{"features":["appointment-booking","sms-reminders","not-in-library"]}\n```',
+                    promptTokens: 120,
+                    completionTokens: 30,
+                });
+            },
+        };
+        const service = new AiService(undefined, bindEvaluator(provider));
+        await service.addGoldenCase(actor, goldenCase(1));
+        await service.addGoldenCase(actor, goldenCase(2));
+        await service.propose(actor, proposal());
+
+        const evaluated = await service.evaluate(actor, "pending");
+        expect(evaluated.pending?.evaluation).toMatchObject({
+            precision: 100,
+            recall: 100,
+            passes: true,
+        });
+        expect(calls).toEqual(["model-a", "model-a"]);
+        const usage = await AiUsageModel.find({ task: "brief_analysis" }).lean();
+        expect(usage.length).toBeGreaterThanOrEqual(2);
+        expect(usage.at(-1)).toMatchObject({
+            promptTokens: 120,
+            completionTokens: 30,
+            ok: true,
+            configVersion: 1,
+        });
+
+        const live = await service.makeLive(actor, { version: 1 });
+        expect(live.live).toMatchObject({ version: 1, prompt: "p-1" });
+        expect(live.pending).toBeNull();
     });
 });

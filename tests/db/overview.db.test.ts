@@ -87,15 +87,28 @@ describe("GET /api/v1/staff/overview", () => {
             status: "pending",
             milestone: "M14",
         });
-        expect(res.body.data.metrics.activeProjects).toMatchObject({
-            status: "pending",
-            milestone: "M10",
-        });
-        // M5 and M8 exist, so these are counted, not placeholders; an empty queue is a real zero.
+        // M5, M8, M9 and M10 exist, so these are counted, not placeholders; an empty table is a real zero.
+        expect(res.body.data.metrics.activeProjects).toEqual({ status: "available", value: 0 });
+        expect(res.body.data.metrics.consultationsToday).toEqual({ status: "available", value: 0 });
         expect(res.body.data.metrics.openReviews).toEqual({ status: "available", value: 0 });
         expect(res.body.data.metrics.assignedToMe).toEqual({ status: "available", value: 0 });
         expect(res.body.data.metrics.agenciesToVet).toEqual({ status: "available", value: 0 });
         expect(res.body.data.sections.oldestReviews).toEqual({ status: "available", items: [] });
+        // R7-01: both funnels are real aggregates now (empty counts on a fresh database).
+        expect(res.body.data.sections.clientFunnel).toMatchObject({ status: "available" });
+        expect(
+            (res.body.data.sections.clientFunnel.rows as { label: string }[]).map((r) => r.label),
+        ).toEqual([
+            "Leads",
+            "Briefs",
+            "Locked scopes",
+            "Published projects",
+            "Hired",
+            "First funded milestone",
+        ]);
+        expect(
+            (res.body.data.sections.agencyFunnel.rows as { label: string }[]).map((r) => r.label),
+        ).toEqual(["Applications", "Verified", "Bids placed", "Shortlisted", "Won"]);
         // RQ-13: nothing assigns due dates yet, so "at risk" must not be invented.
         expect(res.body.data.metrics.slaAtRisk).toMatchObject({
             status: "pending",
@@ -103,7 +116,7 @@ describe("GET /api/v1/staff/overview", () => {
         });
     });
 
-    it("returns the analyst variant for an analyst", async () => {
+    it("returns the analyst variant for an analyst without leaking the admin-only sections", async () => {
         const member = await seed("overview.analyst@example.com", "analyst");
         const token = await signIn(member.email);
 
@@ -112,6 +125,10 @@ describe("GET /api/v1/staff/overview", () => {
         expect(res.status).toBe(200);
         expect(res.body.data.variant).toBe("analyst");
         expect(res.body.data.viewer.role).toBe("analyst");
+        // An analyst cannot open the moderation, CRM or money screens, so those stay pending for them.
+        expect(res.body.data.metrics.activeProjects).toMatchObject({ status: "pending" });
+        expect(res.body.data.metrics.consultationsToday).toMatchObject({ status: "pending" });
+        expect(res.body.data.sections.clientFunnel).toMatchObject({ status: "pending" });
     });
 
     it("accepts exactly the UI periods", async () => {

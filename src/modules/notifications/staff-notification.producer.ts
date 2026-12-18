@@ -23,6 +23,18 @@ import {
 export class StaffNotificationProducer {
     constructor(private readonly notifications: NotificationsService = notificationsService) {}
 
+    /** Active staff holding one permission, and only them: a bell row is never sent to a role that cannot open its screen. */
+    private async recipientsFor(
+        permission: Parameters<typeof hasPermission>[1],
+        session: ClientSession,
+    ) {
+        const roles = staff_roles.filter((role) => hasPermission(role, permission));
+        return StaffModel.find({ status: "active", role: { $in: roles } })
+            .select({ _id: 1 })
+            .session(session)
+            .exec();
+    }
+
     /** A review now belongs to `assigneeId`. Self-assignment is not news to the person who did it. */
     public async reviewAssigned(
         input: {
@@ -104,6 +116,110 @@ export class StaffNotificationProducer {
                 tone: "amber" as const,
                 href: `/vetting?drawer=app&id=${input.applicationId}`,
                 sourceEventId: `verification.applied:${input.applicationId}:${input.version}:${recipient._id.toString()}`,
+            })),
+            session,
+        );
+    }
+
+    /** A customer asked for a consultation from the web (R7-04): staff with `crm` book the slot in CRM. */
+    public async consultationRequested(
+        input: { readonly leadId: string },
+        session: ClientSession,
+    ): Promise<void> {
+        const recipients = await this.recipientsFor("crm", session);
+        await this.notifications.createMany(
+            recipients.map((recipient) => ({
+                recipientId: recipient._id.toString(),
+                title: "A client asked for a consultation",
+                subtitle: "Open the lead in CRM to book a slot.",
+                icon: "clock" as const,
+                tone: "amber" as const,
+                href: `/crm?kind=client&view=list&drawer=lead&id=${input.leadId}`,
+                sourceEventId: `consultation.request:${input.leadId}:${recipient._id.toString()}`,
+            })),
+            session,
+        );
+    }
+
+    /** A client review was submitted and awaits moderation (`moderate`, N-MKT-05 D-10). Text carries ids only. */
+    public async reviewSubmitted(
+        input: { readonly reviewId: string; readonly stars: number },
+        session: ClientSession,
+    ): Promise<void> {
+        const recipients = await this.recipientsFor("moderate", session);
+        await this.notifications.createMany(
+            recipients.map((recipient) => ({
+                recipientId: recipient._id.toString(),
+                title: "A client review is waiting for moderation",
+                subtitle: `${input.stars}-star review. Publish, hide or remove it.`,
+                icon: "queue" as const,
+                tone: "amber" as const,
+                href: "/moderation?tab=reviews",
+                sourceEventId: `review:${input.reviewId}:submitted:${recipient._id.toString()}`,
+            })),
+            session,
+        );
+    }
+
+    /** A server filter raised a moderation flag (D8 contact attempts, price, duplicate). */
+    public async flagRaised(
+        input: {
+            readonly flagId: string;
+            readonly severity: "amber" | "red";
+            readonly location: string;
+        },
+        session: ClientSession,
+    ): Promise<void> {
+        const recipients = await this.recipientsFor("moderate", session);
+        await this.notifications.createMany(
+            recipients.map((recipient) => ({
+                recipientId: recipient._id.toString(),
+                title: "A moderation flag needs review",
+                subtitle: `${input.location} · ${input.severity} severity`,
+                icon: "flag" as const,
+                tone: input.severity,
+                href: "/moderation?tab=flags",
+                sourceEventId: `marketplace.flag:${input.flagId}:${recipient._id.toString()}`,
+            })),
+            session,
+        );
+    }
+
+    /** A dispute was opened by either party or by cancelling a running milestone; staff with `moderate` decide it. */
+    public async disputeOpened(
+        input: { readonly disputeId: string },
+        session: ClientSession,
+    ): Promise<void> {
+        const recipients = await this.recipientsFor("moderate", session);
+        await this.notifications.createMany(
+            recipients.map((recipient) => ({
+                recipientId: recipient._id.toString(),
+                title: "A dispute is waiting for a decision",
+                subtitle: "Open Disputes to review the statements or ask a question.",
+                icon: "flag" as const,
+                tone: "red" as const,
+                href: `/disputes?drawer=dispute&id=${input.disputeId}`,
+                sourceEventId: `dispute:${input.disputeId}:opened:${recipient._id.toString()}`,
+            })),
+            session,
+        );
+    }
+
+    /** An agency requested a withdrawal; the `payouts` holder approves or rejects it after the four checks. */
+    public async payoutRequested(
+        input: { readonly payoutId: string },
+        session: ClientSession,
+    ): Promise<void> {
+        const recipients = await this.recipientsFor("payouts", session);
+        await this.notifications.createMany(
+            recipients.map((recipient) => ({
+                recipientId: recipient._id.toString(),
+                title: "A withdrawal is waiting for approval",
+                subtitle: "Open Funds to run the payout checks.",
+                icon: "card" as const,
+                tone: "amber" as const,
+                href: "/funds?tab=payouts",
+                sourceEventId: `payout:${input.payoutId}:requested:${recipient._id.toString()}`,
             })),
             session,
         );

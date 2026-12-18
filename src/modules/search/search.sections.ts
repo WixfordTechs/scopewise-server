@@ -11,6 +11,11 @@ import { reviewPatternCondition } from "@modules/review/repositories/review.repo
 import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
 import { VerificationApplicationModel } from "@modules/verification/models/verification-application.model.js";
 import { vettingStatusLabel } from "@modules/verification/verification.constants.js";
+import { CrmLeadModel } from "@modules/crm/models/crm-lead.model.js";
+import { ProjectModel } from "@modules/marketplace/models/project.model.js";
+import { BidModel } from "@modules/marketplace/models/bid.model.js";
+import { ChangeRequestModel } from "@modules/delivery/models/change-request.model.js";
+import { DisputeModel } from "@modules/delivery/models/dispute.model.js";
 
 /**
  * Admin global search — section registry (M4-T05).
@@ -34,10 +39,9 @@ import { vettingStatusLabel } from "@modules/verification/verification.constants
 export const all_staff = "all_staff" as const;
 export type SectionAudience = typeof all_staff | readonly StaffPermission[];
 
-export type AvailableKind = "staff" | "user" | "review" | "app";
-/** Kinds that will exist once their domain milestone lands (M9/M10/M13). */
-export type PlannedKind = "lead" | "mproj" | "cr";
-export type SearchKind = AvailableKind | PlannedKind;
+export type AvailableKind =
+    "staff" | "user" | "review" | "app" | "lead" | "mproj" | "bid" | "cr" | "dispute";
+export type SearchKind = AvailableKind;
 
 export interface SearchSection {
     readonly kind: SearchKind;
@@ -153,21 +157,115 @@ export const search_sections: readonly SearchSection[] = [
     {
         kind: "lead",
         href: "/crm",
+        // Same permission that opens the CRM board (N-ADM-05): search never widens access.
         audience: ["crm"],
-        available: false,
-    },
+        available: true,
+        search: async (pattern, limit) => {
+            // Project and name only — the lead's email stays on the record, not in search results.
+            const docs = await CrmLeadModel.find({
+                open: true,
+                $or: [{ name: pattern }, { company: pattern }, { project: pattern }],
+            })
+                .sort({ lastActivityAt: -1, _id: -1 })
+                .limit(limit)
+                .exec();
 
+            return docs.map((doc) => ({
+                kind: "lead",
+                id: doc._id.toString(),
+                title: doc.project.trim() || doc.name,
+                subtitle: `CRM lead · ${doc.kind} · ${doc.stage}`,
+                href: `/crm?kind=${doc.kind}&view=list&drawer=lead&id=${doc._id.toString()}`,
+            }));
+        },
+    },
     {
         kind: "mproj",
         href: "/moderation",
         audience: ["moderate"],
-        available: false,
+        available: true,
+        search: async (pattern, limit) => {
+            const docs = await ProjectModel.find({ title: pattern })
+                .sort({ createdAt: -1, _id: -1 })
+                .limit(limit)
+                .exec();
+
+            return docs.map((doc) => ({
+                kind: "mproj",
+                id: doc._id.toString(),
+                title: doc.title,
+                subtitle: `Marketplace project · ${doc.status}`,
+                href: `/moderation?drawer=mproj&id=${doc._id.toString()}`,
+            }));
+        },
+    },
+    {
+        kind: "bid",
+        href: "/moderation?tab=bids",
+        audience: ["moderate"],
+        available: true,
+        search: async (pattern, limit) => {
+            // A bid has no title of its own; it is found by the project it is on.
+            const projects = await ProjectModel.find({ title: pattern })
+                .select({ title: 1 })
+                .limit(limit)
+                .exec();
+            if (projects.length === 0) return [];
+            const titles = new Map(projects.map((p) => [p._id.toString(), p.title]));
+            const docs = await BidModel.find({ projectId: { $in: projects.map((p) => p._id) } })
+                .sort({ createdAt: -1, _id: -1 })
+                .limit(limit)
+                .exec();
+
+            return docs.map((doc) => ({
+                kind: "bid",
+                id: doc._id.toString(),
+                title: `Bid on ${titles.get(doc.projectId.toString()) ?? "a project"}`,
+                subtitle: `Marketplace bid · ${doc.status}`,
+                href: "/moderation?tab=bids",
+            }));
+        },
     },
     {
         kind: "cr",
         href: "/change-requests",
         audience: ["moderate"],
-        available: false,
+        available: true,
+        search: async (pattern, limit) => {
+            // The request text is what staff wrote down for the scope change; no customer identity is read.
+            const docs = await ChangeRequestModel.find({ request: pattern })
+                .sort({ createdAt: -1, _id: -1 })
+                .limit(limit)
+                .exec();
+
+            return docs.map((doc) => ({
+                kind: "cr",
+                id: doc._id.toString(),
+                title: doc.request.slice(0, 120),
+                subtitle: `Change request · ${doc.status}`,
+                href: "/change-requests?tab=all",
+            }));
+        },
+    },
+    {
+        kind: "dispute",
+        href: "/disputes",
+        audience: ["moderate"],
+        available: true,
+        search: async (pattern, limit) => {
+            const docs = await DisputeModel.find({ title: pattern })
+                .sort({ openedAt: -1, _id: -1 })
+                .limit(limit)
+                .exec();
+
+            return docs.map((doc) => ({
+                kind: "dispute",
+                id: doc._id.toString(),
+                title: doc.title,
+                subtitle: `Dispute · ${doc.status}`,
+                href: `/disputes?drawer=dispute&id=${doc._id.toString()}`,
+            }));
+        },
     },
 ];
 
@@ -178,11 +276,9 @@ const maySee = (role: StaffRole, audience: SectionAudience): boolean =>
 export const visibleSections = (role: StaffRole): readonly SearchSection[] =>
     search_sections.filter((section) => section.available && maySee(role, section.audience));
 
-/** Kinds that are not searchable yet, in registry order. */
-export const pendingKinds = (): readonly PlannedKind[] =>
-    search_sections
-        .filter((section) => !section.available)
-        .map((section) => section.kind as PlannedKind);
+/** Kinds that are not searchable yet, in registry order. Empty now that every domain kind is live. */
+export const pendingKinds = (): readonly string[] =>
+    search_sections.filter((section) => !section.available).map((section) => section.kind);
 
 /** Escape user input so the query can never become a regex. */
 export const searchPattern = (query: string): RegExp =>

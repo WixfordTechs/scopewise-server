@@ -351,16 +351,67 @@ describe("staff customer account management (M6-T08)", () => {
         ]);
     });
 
-    it("never exposes a delete path (DS-11 open)", async () => {
-        const admin = await seedStaff("mod.nodelete@example.com", "admin");
-        const token = await signInStaff(admin.email);
+    it("erases an account for `moderate` with a reason, audits the staff decision, and refuses a repeat", async () => {
+        const support = await seedStaff("mod.delete@example.com", "support");
+        const token = await signInStaff(support.email);
         const customer = await seedCustomer();
+        await UserSessionModel.create({
+            userId: customer._id,
+            tokenHash: "delete-test-session-hash-0001",
+            persistent: false,
+            lastSeenAt: new Date(),
+            expiresAt: new Date(Date.now() + 3_600_000),
+        });
+        const url = `${prefix}/users/${customer._id.toString()}/delete`;
 
         const res = await request(app)
-            .delete(
-                `${prefix}/users/${Types.ObjectId.createFromHexString(customer._id.toString()).toString()}`,
-            )
-            .set(auth(token));
-        expect([404, 405]).toContain(res.status);
+            .post(url)
+            .set(auth(token))
+            .send({ reason: "Verified fraud report" })
+            .expect(200);
+        expect(res.body.data).toMatchObject({
+            status: "deleted",
+            name: "Deleted user",
+            roles: [],
+        });
+        expect(res.body.data.email).toContain("@erased.invalid");
+
+        // DS-11: the account is anonymised, its sessions are gone, and the staff decision is audited with its reason.
+        expect(await UserSessionModel.countDocuments({ userId: customer._id })).toBe(0);
+        const event = await AuditEventModel.findOne({
+            event: "user.deleted_by_staff",
+            targetId: customer._id.toString(),
+        }).exec();
+        expect(event?.actorId?.toString()).toBe(support._id.toString());
+        expect(event?.metadata).toMatchObject({ reason: "Verified fraud report" });
+        expect(
+            await AuditEventModel.countDocuments({
+                event: "user.account_erased",
+                targetId: customer._id.toString(),
+            }),
+        ).toBe(1);
+
+        // Erasing twice is a conflict, never a second erase.
+        const again = await request(app)
+            .post(url)
+            .set(auth(token))
+            .send({ reason: "Verified fraud report" })
+            .expect(409);
+        expect(again.body.error.code).toBe("CONFLICT");
+
+        // A reason is required, and a role without `moderate` is refused.
+        const second = await seedCustomer();
+        await request(app)
+            .post(`${prefix}/users/${second._id.toString()}/delete`)
+            .set(auth(token))
+            .send({ reason: "x" })
+            .expect(400);
+        const analyst = await seedStaff("mod.delete.analyst@example.com", "analyst");
+        const analystToken = await signInStaff(analyst.email);
+        await request(app)
+            .post(`${prefix}/users/${second._id.toString()}/delete`)
+            .set(auth(analystToken))
+            .send({ reason: "Verified fraud report" })
+            .expect(403);
     });
 });

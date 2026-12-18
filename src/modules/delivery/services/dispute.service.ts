@@ -17,6 +17,7 @@ import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { queueNotice } from "@modules/marketplace/services/marketplace-notice.js";
 import { loadNames } from "@modules/delivery/services/names.js";
 import { fileService } from "@modules/media/services/file.service.js";
+import { staffNotificationProducer } from "@modules/notifications/staff-notification.producer.js";
 
 const oid = (value: string, what: string): Types.ObjectId => {
     if (!Types.ObjectId.isValid(value)) throw new InvalidIdError(`${what} is not a valid id.`);
@@ -378,6 +379,23 @@ export class DisputeService {
             ],
             { session },
         );
+        // M15-T07: the other party hears a dispute was opened, and staff with `moderate` get the bell row that
+        // points at the decision screen. Copy is fixed; neither statement text leaves the record.
+        const other: Party = by === "client" ? "agency" : "client";
+        const party = await this.partyId(milestone.projectId, other, session);
+        if (party) {
+            await queueNotice(
+                {
+                    userId: party.toString(),
+                    kind: "dispute.opened",
+                    title: "A dispute was opened on your project",
+                    subtitle: "Open the dispute to read the statement and answer.",
+                    key: `dispute:${doc!._id.toString()}:opened:${other}`,
+                },
+                session,
+            );
+        }
+        await staffNotificationProducer.disputeOpened({ disputeId: doc!._id.toString() }, session);
         return doc!._id.toString();
     }
 

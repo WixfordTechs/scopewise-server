@@ -10,6 +10,7 @@ import {
     requirePermission,
 } from "@modules/staff-auth/middleware/staff-authenticate.middleware.js";
 import {
+    deleteCustomerSchema,
     reinstateCustomerSchema,
     suspendCustomerSchema,
 } from "@modules/user-auth/user-moderation.schemas.js";
@@ -18,7 +19,7 @@ import {
  * Customer account management for staff (M6-T08).
  *
  * `moderate` is the same permission the staff suspension endpoints use: this is a Trust & Safety
- * action (X-AUTH-05), not a billing or CRM one. Deletion is absent until DS-11 is decided.
+ * action (X-AUTH-05), not a billing or CRM one. Erasure follows DS-11 (approved 2026-12-15).
  */
 export const createStaffUserRouter = (): Router => {
     const router = Router();
@@ -46,6 +47,12 @@ export const createStaffUserRouter = (): Router => {
         ...guards,
         validateBody(reinstateCustomerSchema),
         asyncHandler(StaffUserController.reinstate),
+    );
+    router.post(
+        "/:userId/delete",
+        ...guards,
+        validateBody(deleteCustomerSchema),
+        asyncHandler(StaffUserController.erase),
     );
 
     return router;
