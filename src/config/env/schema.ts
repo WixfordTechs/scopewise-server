@@ -154,6 +154,12 @@ export const envSchema = z
         FILE_SWEEP_INTERVAL_MS: EnvPrimitives.duration(6 * 60 * 60_000),
 
         /**
+         * How long a project file's signed download link lasts (X-FILE-02 private delivery). Every read of a file
+         * mints a fresh link, so a screen never holds one longer than a click. Kept short on purpose.
+         */
+        FILE_URL_TTL_SECONDS: EnvPrimitives.integer(300, { min: 30, max: 3_600 }),
+
+        /**
          * D9: the Chromium binary the deployment provides for rendering PDFs (`puppeteer-core` ships no browser).
          * Unset turns PDF rendering off and the route answers 503; the rest of the product is unaffected.
          */

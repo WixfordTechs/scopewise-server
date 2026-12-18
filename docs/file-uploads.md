@@ -1,8 +1,11 @@
 # File uploads and storage (M2-T09 evidence)
 
-Status: **built** (R5-01, R5-02, R5-03, R5-04, R5-07, 2026-12-17). Owner decisions X-FILE-01, X-FILE-02 and
-N-FILE-01 are recorded in `PRODUCT_DECISIONS.md`; the routes below are mounted on the customer router
-(`/api/v1/auth/market/...`) and appear in `docs/openapi.json`.
+Status: **built** (R5-01, R5-02, R5-03, R5-04, R5-07, R5-08, 2026-12-17; private signed delivery added
+2026-12-18). Owner decisions X-FILE-01, X-FILE-02 and N-FILE-01 are recorded in `PRODUCT_DECISIONS.md`; the
+routes below are mounted on the customer router (`/api/v1/auth/market/...`) and appear in `docs/openapi.json`.
+
+**Malware scanning is still the one open item in X-FILE-01** (no tool chosen yet) — every file is stored and
+returned as `unscanned`.
 
 ## The routes as built
 
@@ -19,10 +22,17 @@ N-FILE-01 are recorded in `PRODUCT_DECISIONS.md`; the routes below are mounted o
 file rather than a second state. A failed attachment row rolls the stored bytes back, so storage is never left with a
 file nobody tracks.
 
-**The address is not the secret.** Cloudinary returns a public URL and the owner kept that adapter for now with the
-risk recorded (X-FILE-02). Authorization therefore happens on the record (`media_attachments`), and the code says so
-plainly rather than claiming signed URLs. Moving to private delivery with short-lived signed URLs is the remaining
-X-FILE-02 follow-up, and it is the only thing between this and "confidential documents are private".
+**Project files are private and delivered by a short-lived signed link (X-FILE-02).** A project upload is stored in
+Cloudinary as delivery type `private` — there is no open CDN address. Authorization still happens first on the record
+(`media_attachments`): only after the caller is shown to be a party of the project, message or dispute does the server
+ask Cloudinary for a signed download link (`private_download_url` with `expires_at`). The link is minted per read and
+its life is `FILE_URL_TTL_SECONDS` (default 300 s); the file view carries `url` plus `urlExpiresAt`, and a message
+thread re-mints the link on every read rather than storing a usable address. Nothing is stored for a link — a copied
+one simply stops working.
+
+Rows written before this change have no delivery type and default to `upload`, so their stored asset is still public
+even though the API hands out a signed, expiring link for it. Converting those old assets to `private` (Cloudinary
+re-type) is a deployment step, not something existing rows can do themselves.
 
 **Nothing scans for malware yet.** X-FILE-01 requires a scanner before launch and names no tool, so every file is
 stored as `unscanned` and the API returns that state; the quarantine path and the seven-day orphan sweep (N-FILE-01,
@@ -44,6 +54,8 @@ stored as `unscanned` and the API returns that state; the quarantine path and th
 | Row-write failure destroys the uploaded asset (no untracked leak)        | `MediaService.upload` rollback               |
 | Delete marks a tombstone and retries via cleanup when Cloudinary fails   | `MediaService.delete`, `MediaCleanupService` |
 | Destructive calls only inside this deployment's folder, no traversal     | `isOwnedPublicId`                            |
+| Project files stored `private` (no open address)                         | `FileService.upload`, `CloudinaryStorage`    |
+| Every delivered link is signed, expires in `FILE_URL_TTL_SECONDS`        | `CloudinaryStorage.signedDownloadUrl`        |
 | Logs carry only `publicId`/counts — never file bytes or URLs with tokens | `media.service`, `cloudinary.storage`        |
 
 Content sniffing recognises PNG, JPEG, GIF, WebP, PDF, ZIP (and
@@ -58,17 +70,18 @@ content alone.
   `.svg`), nameless/dotfile acceptance, case-insensitive suffixes.
 - `tests/unit/media-service.test.ts` — empty/oversized/mismatched
   uploads, rollback after row failure, delete tombstones, cleanup.
+- `tests/db/files.db.test.ts` — uploads are stored `private`, the returned link is signed with
+  `expires_at`/`type=private`, cross-tenant reads are 404, and a message thread mints a fresh signed link.
+- `tests/unit/cloudinary-storage.test.ts` — private upload option, signed link expiry window, raw-id format
+  handling.
 
-## Approval boundaries (not implemented here)
+## Open items (not implemented here)
 
-| Decision                                                         | ID               | Status             |
-| ---------------------------------------------------------------- | ---------------- | ------------------ |
-| Public vs private file policy, signed-URL authorization          | X-FILE-01        | **NEEDS APPROVAL** |
-| File retention/deletion periods, data residency                  | X-FILE-02        | **NEEDS APPROVAL** |
-| Malware scanning provider                                        | (policy)         | **NEEDS APPROVAL** |
-| Storage quota policy beyond the existing 10 MiB per-file ceiling | (policy)         | **NEEDS APPROVAL** |
-| Upload route(s) and who may write to which scope                 | (scope)          | **NEEDS APPROVAL** |
-| Storage provider replacement                                     | X-OPS-01 / owner | **BLOCKED**        |
+| Item                                                              | ID / owner          | Status                                        |
+| ----------------------------------------------------------------- | ------------------- | --------------------------------------------- |
+| Malware scanning provider and scan on upload                      | X-FILE-01           | open — no tool chosen; files stay `unscanned` |
+| Convert pre-existing public (`upload`) project files to `private` | X-FILE-02 follow-up | deployment step, no migration script yet      |
+| File retention periods, data residency, processor regions         | N-LEG-02            | owner / legal before launch                   |
+| Storage provider replacement                                      | X-OPS-01 / owner    | deferred (Cloudinary kept)                    |
 
-No provider was added, no quota or retention number was invented, and
-no authorization semantics were changed.
+No provider was added, no quota or retention number was invented, and no authorization semantics were changed.

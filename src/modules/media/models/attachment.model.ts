@@ -1,4 +1,5 @@
 import { Schema, model, type Types } from "mongoose";
+import { media_delivery_types, type MediaDeliveryType } from "@shared/media/media-delivery.js";
 
 /** What a file can hang off. Membership of the resource is what decides who may read the file (R5-01). */
 export const attachment_resources = ["project", "message", "dispute"] as const;
@@ -16,16 +17,24 @@ export type AttachmentScanState = (typeof attachment_scan_states)[number];
  * One uploaded file, as the product sees it: bytes live in storage, this row says who uploaded it and what it
  * belongs to. A row whose resource is gone is an orphan, and the sweep removes it after seven days (N-FILE-01).
  *
- * `url` is the storage address the browser loads. It is public on Cloudinary today (X-FILE-02: the owner kept the
- * existing adapter and recorded the risk), so reaching this row is authorization, and the address itself is not a
- * secret. Swapping the adapter for short-lived signed URLs is R5's open follow-up, not something this code claims.
+ * Project files are stored private (X-FILE-02): the bytes have no open address, and every read mints a short-lived
+ * signed link. `url` is the raw address storage returned at upload (kept for the media lifecycle) and is never
+ * handed to a browser; the API returns the signed link instead. Rows written before private delivery default to
+ * `upload` (public) — `private` is what every new project file gets.
  */
 export interface AttachmentDoc {
     readonly _id: Types.ObjectId;
     /** The storage row that owns the bytes, so deleting a file goes through the media lifecycle. */
     mediaId: Types.ObjectId;
     publicId: string;
+    /** The storage address as returned at upload; not a deliverable link. */
     url: string;
+    /** Cloudinary's `resource_type` (image, video, raw), needed to sign a link. */
+    storageType: string;
+    /** The file's format (pdf, png, …), needed to sign a link. */
+    format: string;
+    /** How the asset is stored: `private` for every project file since X-FILE-02 private delivery. */
+    deliveryType: MediaDeliveryType;
     /** The name the uploader's device gave it; display only, and filtered for contact details (D8). */
     filename: string;
     contentType: string;
@@ -45,6 +54,14 @@ const schema = new Schema<AttachmentDoc>(
         mediaId: { type: Schema.Types.ObjectId, required: true },
         publicId: { type: String, required: true, trim: true },
         url: { type: String, required: true, trim: true },
+        storageType: { type: String, default: "raw", required: true },
+        format: { type: String, default: "", trim: true },
+        deliveryType: {
+            type: String,
+            enum: media_delivery_types,
+            default: "private",
+            required: true,
+        },
         filename: { type: String, required: true, trim: true, maxlength: 255 },
         contentType: { type: String, default: "application/octet-stream", maxlength: 120 },
         bytes: { type: Number, required: true, min: 0 },

@@ -47,12 +47,31 @@ export interface FileUploadInput {
 
 export type FileView = ReturnType<typeof view>;
 
+type SignableFile = Pick<AttachmentDoc, "publicId" | "storageType" | "format" | "deliveryType">;
+
+/**
+ * A short-lived signed link to the stored bytes (X-FILE-02). Project files are private, so there is no open address:
+ * each read mints a link that stops working after `FILE_URL_TTL_SECONDS`. A row written before private delivery has
+ * no delivery type and falls back to `upload` — its stored asset is still public, which is the risk X-FILE-02
+ * recorded; the link this API hands out is signed either way.
+ */
+const signedLink = (doc: SignableFile): { url: string; urlExpiresAt: string } => {
+    const link = mediaStorage.signedDownloadUrl({
+        publicId: doc.publicId,
+        resourceType: doc.storageType ?? "raw",
+        format: doc.format ?? "",
+        deliveryType: doc.deliveryType ?? "upload",
+        ttlSeconds: env.FILE_URL_TTL_SECONDS,
+    });
+    return { url: link.url, urlExpiresAt: link.expiresAt };
+};
+
 const view = (doc: AttachmentDoc, userId: string) => ({
     id: doc._id.toString(),
     filename: doc.filename,
     contentType: doc.contentType,
     bytes: doc.bytes,
-    url: doc.url,
+    ...signedLink(doc),
     /** Your own upload; the other side of a project sees the same file without this flag. */
     mine: doc.ownerId.toString() === userId,
     scan: doc.scan,
@@ -63,10 +82,10 @@ const view = (doc: AttachmentDoc, userId: string) => ({
  * Files attached to a project, a message or a dispute (R5-01, R5-02).
  *
  * Access is decided by the resource, never by the file: a project's files belong to its client and its hired agency
- * and to nobody else. The bytes themselves live in storage and the stored address is public today (X-FILE-02 keeps
- * the current adapter and records the risk), so this service is the door — it does not pretend the address is a
- * secret. Malware scanning is a pre-launch requirement with no tool chosen yet (X-FILE-01), so a file is stored as
- * `unscanned` and every screen that shows one says so.
+ * and to nobody else. The bytes are stored private (X-FILE-02) and only reachable through a short-lived signed link
+ * this service mints after it has authorized the caller — the address itself is never the secret. Malware scanning
+ * is a pre-launch requirement with no tool chosen yet (X-FILE-01), so a file is stored as `unscanned` and every
+ * screen that shows one says so.
  */
 export class FileService {
     constructor(private readonly audit: AuditService = auditService) {}
@@ -116,12 +135,14 @@ export class FileService {
                 errors: [{ field: "file", message: "Remove a file before adding another." }],
             });
         }
-        // MediaService validates the bytes (size, sniffed type, extension agreement) and tracks storage.
+        // MediaService validates the bytes (size, sniffed type, extension agreement) and tracks storage. Project
+        // files are confidential, so they are stored private: no open address, only signed links (X-FILE-02).
         const asset = await MediaService.upload({
             bytes,
             scope: "market-files",
             filename,
             ownerId: userId,
+            deliveryType: "private",
         });
         try {
             const doc = await withTransaction(async (session) => {
@@ -131,6 +152,9 @@ export class FileService {
                             mediaId: oid(asset.id, "That upload"),
                             publicId: asset.publicId,
                             url: asset.url,
+                            storageType: asset.resourceType,
+                            format: asset.format,
+                            deliveryType: asset.deliveryType,
                             filename,
                             contentType:
                                 input.contentType.slice(0, 120) === ""
@@ -197,6 +221,28 @@ export class FileService {
         }
         await this.assertReach(userId, doc.resourceType, doc.resourceId.toString());
         return view(doc, userId);
+    }
+
+    /**
+     * Fresh signed links for files the caller has already been authorized for — message attachments, whose thread
+     * was checked before this is called. The link minted at send time has expired by the time a thread is read, so
+     * the thread never stores a usable address and always asks for a fresh one.
+     */
+    public async linksFor(
+        ids: readonly string[],
+    ): Promise<Map<string, { url: string; urlExpiresAt: string }>> {
+        const links = new Map<string, { url: string; urlExpiresAt: string }>();
+        const valid = ids.filter((id) => Types.ObjectId.isValid(id));
+        if (valid.length === 0) return links;
+        const rows = await AttachmentModel.find({
+            _id: { $in: valid.map((id) => new Types.ObjectId(id)) },
+            deletedAt: null,
+        })
+            .select({ publicId: 1, storageType: 1, format: 1, deliveryType: 1 })
+            .lean()
+            .exec();
+        for (const row of rows) links.set(row._id.toString(), signedLink(row));
+        return links;
     }
 
     /**

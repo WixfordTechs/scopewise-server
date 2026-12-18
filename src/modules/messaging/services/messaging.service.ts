@@ -305,19 +305,27 @@ export class MessagingService {
             .exec();
         const page = rows.slice(0, query.limit);
         const last = page[page.length - 1];
+        // A file's stored address is not a deliverable link: every read mints a fresh short-lived one (X-FILE-02).
+        const links = await fileService.linksFor(
+            page.flatMap((m) => (m.files ?? []).map((file) => file.attachmentId.toString())),
+        );
         return {
             messages: page.map((m) => ({
                 id: m._id.toString(),
                 mine: m.senderId.toString() === userId,
                 text: m.text,
                 at: m.createdAt.toISOString(),
-                files: (m.files ?? []).map((file) => ({
-                    id: file.attachmentId.toString(),
-                    filename: file.filename,
-                    url: file.url,
-                    contentType: file.contentType,
-                    bytes: file.bytes,
-                })),
+                files: (m.files ?? []).map((file) => {
+                    const link = links.get(file.attachmentId.toString());
+                    return {
+                        id: file.attachmentId.toString(),
+                        filename: file.filename,
+                        url: link?.url ?? file.url,
+                        urlExpiresAt: link?.urlExpiresAt ?? null,
+                        contentType: file.contentType,
+                        bytes: file.bytes,
+                    };
+                }),
             })),
             next:
                 rows.length > query.limit && last

@@ -8,8 +8,10 @@ export const fileViewSchema = z
         filename: z.string(),
         contentType: z.string(),
         bytes: z.number().int(),
-        /** The storage address. Public today (X-FILE-02); reaching this row is what authorizes the file. */
+        /** A short-lived signed download link, minted after authorization (X-FILE-02 private delivery). */
         url: z.string(),
+        /** When that link stops working. */
+        urlExpiresAt: iso,
         mine: z.boolean(),
         /** `unscanned` until a malware scanner is chosen (X-FILE-01). */
         scan: z.enum(["unscanned", "clean", "quarantined"]),

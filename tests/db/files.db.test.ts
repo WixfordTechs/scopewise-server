@@ -31,24 +31,47 @@ const prefix = "/api/v1/auth";
 
 const storage = vi.hoisted(() => ({
     destroyed: [] as string[],
+    uploads: [] as { scope: string; deliveryType?: string }[],
     seq: 0,
 }));
 
 vi.mock("@shared/media/cloudinary.storage.js", () => ({
     mediaStorage: {
         isConfigured: () => true,
-        upload: (input: { scope: string; filename?: string; bytes: Buffer }) => {
+        upload: (input: {
+            scope: string;
+            filename?: string;
+            bytes: Buffer;
+            deliveryType?: string;
+        }) => {
             storage.seq += 1;
+            storage.uploads.push(input);
             const publicId = `scopewise/${input.scope}/test-${storage.seq}`;
             return Promise.resolve({
                 publicId,
-                url: `https://res.cloudinary.com/test-cloud/raw/upload/v1/${publicId}`,
+                url: `https://res.cloudinary.com/test-cloud/raw/private/v1/${publicId}`,
                 resourceType: "raw",
                 format: (input.filename ?? "").split(".").pop() ?? "",
                 bytes: input.bytes.byteLength,
                 width: 0,
                 height: 0,
+                deliveryType: input.deliveryType ?? "upload",
             });
+        },
+        // The real adapter asks Cloudinary for a signed, expiring link; the test stands the same shape in.
+        signedDownloadUrl: (input: {
+            publicId: string;
+            deliveryType: string;
+            ttlSeconds: number;
+        }) => {
+            const expiresAtSeconds = Math.floor(Date.now() / 1000) + input.ttlSeconds;
+            return {
+                url:
+                    `https://api.cloudinary.com/v1_1/test-cloud/raw/download?public_id=` +
+                    `${encodeURIComponent(input.publicId)}&type=${input.deliveryType}` +
+                    `&expires_at=${expiresAtSeconds}&signature=test`,
+                expiresAt: new Date(expiresAtSeconds * 1000).toISOString(),
+            };
         },
         destroy: (publicId: string) => {
             storage.destroyed.push(publicId);
@@ -179,7 +202,15 @@ describe("files on a project", () => {
             // Nothing scans files yet, and the record says so rather than claiming a check (X-FILE-01).
             scan: "unscanned",
         });
-        expect(uploaded.body.data.url).toContain("res.cloudinary.com");
+        // Confidential files are stored private and reach the browser only as a short-lived signed link (X-FILE-02).
+        expect(uploaded.body.data.url).toContain("api.cloudinary.com");
+        expect(uploaded.body.data.url).toContain("expires_at=");
+        expect(uploaded.body.data.url).toContain("type=private");
+        expect(storage.uploads.at(-1)?.deliveryType).toBe("private");
+        const expiry = Date.parse(uploaded.body.data.urlExpiresAt as string);
+        expect(expiry).toBeGreaterThan(Date.now() + 60_000);
+        const stored = await AttachmentModel.findById(uploaded.body.data.id).lean();
+        expect(stored).toMatchObject({ deliveryType: "private", storageType: "raw" });
 
         const forClient = await get(client.token, `/market/projects/${projectId}/files`);
         expect(forClient.body.data.files).toHaveLength(1);
@@ -307,7 +338,10 @@ describe("files on a project", () => {
                 },
             ],
         });
-        expect(thread.body.data.messages[0].files[0].url).toContain("res.cloudinary.com");
+        // The thread mints a fresh signed link on read rather than handing back the address stored at send time.
+        expect(thread.body.data.messages[0].files[0].url).toContain("api.cloudinary.com");
+        expect(thread.body.data.messages[0].files[0].url).toContain("type=private");
+        expect(thread.body.data.messages[0].files[0].urlExpiresAt).toEqual(expect.any(String));
         // The file now belongs to the message, not to the project.
         expect(
             (await get(agency.token, `/market/projects/${projectId}/files`)).body.data.files,

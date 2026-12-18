@@ -63303,6 +63303,10 @@
                         "url": {
                           "type": "string"
                         },
+                        "urlExpiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
                         "mine": {
                           "type": "boolean"
                         },
@@ -63325,6 +63329,7 @@
                         "contentType",
                         "bytes",
                         "url",
+                        "urlExpiresAt",
                         "mine",
                         "scan",
                         "createdAt"
@@ -63452,6 +63457,10 @@
                               "url": {
                                 "type": "string"
                               },
+                              "urlExpiresAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
                               "mine": {
                                 "type": "boolean"
                               },
@@ -63474,6 +63483,7 @@
                               "contentType",
                               "bytes",
                               "url",
+                              "urlExpiresAt",
                               "mine",
                               "scan",
                               "createdAt"
@@ -63595,6 +63605,10 @@
                         "url": {
                           "type": "string"
                         },
+                        "urlExpiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
                         "mine": {
                           "type": "boolean"
                         },
@@ -63617,6 +63631,7 @@
                         "contentType",
                         "bytes",
                         "url",
+                        "urlExpiresAt",
                         "mine",
                         "scan",
                         "createdAt"
@@ -68672,6 +68687,13 @@
                                     "url": {
                                       "type": "string"
                                     },
+                                    "urlExpiresAt": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "format": "date-time"
+                                    },
                                     "contentType": {
                                       "type": "string"
                                     },
@@ -68683,6 +68705,7 @@
                                     "id",
                                     "filename",
                                     "url",
+                                    "urlExpiresAt",
                                     "contentType",
                                     "bytes"
                                   ],

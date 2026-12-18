@@ -466,6 +466,8 @@ export const messageListSchema = z
                                 id: z.string(),
                                 filename: z.string(),
                                 url: z.string(),
+                                /** When the signed download link stops working (X-FILE-02). */
+                                urlExpiresAt: iso.nullable(),
                                 contentType: z.string(),
                                 bytes: z.number().int(),
                             })

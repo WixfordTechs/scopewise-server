@@ -1,4 +1,5 @@
 import { Schema, model, type Types } from "mongoose";
+import { media_delivery_types, type MediaDeliveryType } from "@shared/media/media-delivery.js";
 
 /** `deleting` means the row is a tombstone: storage deletion is still owed. */
 export const media_statuses = ["active", "deleting"] as const;
@@ -22,6 +23,8 @@ export interface MediaDoc {
     /** Logical folder under `CLOUDINARY_FOLDER`, e.g. `avatars`. */
     scope: string;
     resourceType: MediaResourceType;
+    /** `upload` is public; `private`/`authenticated` only answer a signed request (X-FILE-02). */
+    deliveryType: MediaDeliveryType;
     format: string;
     bytes: number;
     width: number;
@@ -46,6 +49,12 @@ const mediaSchema = new Schema<MediaDoc>(
             match: /^[a-z0-9][a-z0-9_-]{0,31}$/,
         },
         resourceType: { type: String, enum: media_resource_types, required: true },
+        deliveryType: {
+            type: String,
+            enum: media_delivery_types,
+            default: "upload",
+            required: true,
+        },
         format: { type: String, default: "" },
         bytes: { type: Number, required: true, min: 0 },
         width: { type: Number, default: 0, min: 0 },

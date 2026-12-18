@@ -2,6 +2,7 @@ import { v2 as cloudinary, type UploadApiOptions } from "cloudinary";
 import { cloudinaryConfig, type CloudinaryConfig } from "@config/cloudinary.js";
 import { BadRequestError, ServiceUnavailableError } from "@shared/errors/app.error.js";
 import { isOwnedPublicId } from "@shared/media/media-paths.js";
+import { media_delivery_types, type MediaDeliveryType } from "@shared/media/media-delivery.js";
 import { logger } from "@utils/logger.js";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -14,10 +15,12 @@ export interface UploadInput {
     readonly scope: string;
     readonly filename?: string;
     readonly resourceType?: MediaResourceType;
+    /** Defaults to `upload` (public) so existing callers keep their behaviour; confidential files ask for `private`. */
+    readonly deliveryType?: MediaDeliveryType;
 }
 
 export interface StoredMedia {
-    /** Public HTTPS URL the browser loads. */
+    /** The address storage returned. For a private asset this is not reachable without a signature. */
     readonly url: string;
     /** Cloudinary id; the only handle that can delete the file again. */
     readonly publicId: string;
@@ -26,6 +29,8 @@ export interface StoredMedia {
     readonly bytes: number;
     readonly width: number;
     readonly height: number;
+    /** The delivery type the asset was stored under. */
+    readonly deliveryType: MediaDeliveryType;
 }
 
 /** One asset as the storage account holds it, used by audits and pickers. */
@@ -48,6 +53,7 @@ interface CloudinaryResourceRow {
     readonly public_id: string;
     readonly secure_url: string;
     readonly resource_type?: string;
+    readonly type?: string;
     readonly format?: string;
     readonly bytes?: number;
     readonly width?: number;
@@ -92,9 +98,11 @@ export class CloudinaryStorage {
 
         this.configure(config);
 
+        const deliveryType = input.deliveryType ?? "upload";
         const options: UploadApiOptions = {
             folder: `${config.folder}/${input.scope}`,
             resource_type: input.resourceType ?? "auto",
+            type: deliveryType,
             overwrite: false,
             unique_filename: true,
             invalidate: true,
@@ -136,7 +144,50 @@ export class CloudinaryStorage {
             bytes: uploaded.bytes ?? input.bytes.byteLength,
             width: uploaded.width ?? 0,
             height: uploaded.height ?? 0,
+            deliveryType,
         };
+    }
+
+    /**
+     * A time-limited signed link to one stored file (X-FILE-02).
+     *
+     * Private and authenticated assets have no open address, so the link is a signed request to Cloudinary's API
+     * carrying `expires_at`; once that moment passes the service refuses it. The link is minted per read, so a
+     * copied one is the only thing its lifetime has to outlive. Nothing is stored: the browser loads and the address
+     * goes away.
+     */
+    public signedDownloadUrl(input: {
+        publicId: string;
+        resourceType: string;
+        format: string;
+        deliveryType: MediaDeliveryType;
+        ttlSeconds: number;
+    }): { url: string; expiresAt: string } {
+        const config = cloudinaryConfig;
+        if (!config) {
+            throw new ServiceUnavailableError("Media storage is not configured on this server");
+        }
+        this.configure(config);
+
+        const expiresAtSeconds = Math.floor(Date.now() / 1000) + input.ttlSeconds;
+        const knownFormat =
+            input.format.trim().toLowerCase() ||
+            (input.publicId.includes(".") ? input.publicId.split(".").pop()! : "");
+        // Raw assets keep their extension in the public id, while the download endpoint wants id and format apart.
+        // Stripping a matching suffix makes both shapes (with and without it) ask for the same file.
+        const suffix = knownFormat ? `.${knownFormat}` : "";
+        const publicId =
+            suffix && input.publicId.toLowerCase().endsWith(suffix)
+                ? input.publicId.slice(0, -suffix.length)
+                : input.publicId;
+
+        const url = cloudinary.utils.private_download_url(publicId, knownFormat, {
+            resource_type: input.resourceType,
+            type: input.deliveryType,
+            expires_at: expiresAtSeconds,
+        });
+
+        return { url, expiresAt: new Date(expiresAtSeconds * 1000).toISOString() };
     }
 
     /**
@@ -241,6 +292,9 @@ export class CloudinaryStorage {
                 publicId: row.public_id,
                 scope: rest.includes("/") ? (rest.split("/")[0] ?? "general") : "general",
                 resourceType: row.resource_type ?? "image",
+                deliveryType: media_delivery_types.includes(row.type as MediaDeliveryType)
+                    ? (row.type as MediaDeliveryType)
+                    : "upload",
                 format: row.format ?? "",
                 bytes: row.bytes ?? 0,
                 width: row.width ?? 0,
