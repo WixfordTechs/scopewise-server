@@ -114,6 +114,9 @@ Additional guarantees enforced by the commands (not asserted globally by `integr
 ## 6. Not covered yet (provider-gated, R6-04…R6-11)
 
 Real payment-intent creation, provider webhook signature/replay/ordering (the `recordFunding` path is the
-provider-independent half and is idempotent by `partnerRef`), actual partner payout settlement APIs, invoices,
-provider-side reconciliation statements, and the admin/web "payment processing" screens. Those stay blocked on
-R6-01 (payment provider) and the N-FIN values.
+provider-independent half and is idempotent by `partnerRef`), actual partner payout settlement APIs,
+provider-side reconciliation statements, and the admin/web "payment processing" screens stay blocked on
+R6-01 (payment provider). Milestone invoices and credit notes are built (M14-T13): `INV-<project>-<n>` and
+`CN-<project>-<n>` sequences are gap-free inside the ledger transaction, VAT-inclusive with the canonical
+DEMO issuer/BIN/VAT snapshot until accountant values replace them; subscription/sponsorship/introduction
+fee invoices reuse the service once M14-T11 billing exists.
