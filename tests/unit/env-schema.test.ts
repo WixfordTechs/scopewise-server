@@ -54,6 +54,43 @@ describe("envSchema media", () => {
     });
 });
 
+describe("envSchema malware scanning (X-FILE-01)", () => {
+    it("defaults the clamd port and timeout when nothing is configured", () => {
+        const parsed = envSchema.parse(base);
+        expect(parsed.CLAMD_SOCKET).toBeUndefined();
+        expect(parsed.CLAMD_HOST).toBeUndefined();
+        expect(parsed.CLAMD_PORT).toBe(3310);
+        expect(parsed.CLAMD_TIMEOUT_MS).toBe(10_000);
+    });
+
+    it("accepts a Unix socket or a TCP host with a port, and rejects both together", () => {
+        const socket = envSchema.parse({ ...base, CLAMD_SOCKET: "/var/run/clamav/clamd.ctl" });
+        expect(socket.CLAMD_SOCKET).toBe("/var/run/clamav/clamd.ctl");
+
+        const tcp = envSchema.parse({
+            ...base,
+            CLAMD_HOST: "127.0.0.1",
+            CLAMD_PORT: "3311",
+            CLAMD_TIMEOUT_MS: "5s",
+        });
+        expect(tcp.CLAMD_HOST).toBe("127.0.0.1");
+        expect(tcp.CLAMD_PORT).toBe(3311);
+        expect(tcp.CLAMD_TIMEOUT_MS).toBe(5_000);
+
+        const both = envSchema.safeParse({
+            ...base,
+            CLAMD_SOCKET: "/var/run/clamav/clamd.ctl",
+            CLAMD_HOST: "127.0.0.1",
+        });
+        expect(both.success).toBe(false);
+        if (!both.success) {
+            expect(both.error.issues.map((issue) => issue.message)).toContain(
+                "Set either CLAMD_SOCKET or CLAMD_HOST/CLAMD_PORT, not both",
+            );
+        }
+    });
+});
+
 describe("envSchema push", () => {
     it("leaves Firebase disabled when the trio is unset", () => {
         const parsed = envSchema.parse(base);

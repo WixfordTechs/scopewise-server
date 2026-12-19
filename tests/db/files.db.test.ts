@@ -17,7 +17,8 @@ import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { BidModel } from "@modules/marketplace/models/bid.model.js";
 import { AttachmentModel } from "@modules/media/models/attachment.model.js";
 import { MediaModel } from "@modules/media/models/media.model.js";
-import { fileService } from "@modules/media/services/file.service.js";
+import { FileService, fileService } from "@modules/media/services/file.service.js";
+import { eicar_test_signature } from "@modules/media/services/malware-scanner.js";
 import { hashPassword } from "@shared/security/password.service.js";
 import { connectIsolatedDb } from "./helpers.js";
 
@@ -199,8 +200,8 @@ describe("files on a project", () => {
             filename: "discovery-notes.pdf",
             contentType: "application/pdf",
             mine: true,
-            // Nothing scans files yet, and the record says so rather than claiming a check (X-FILE-01).
-            scan: "unscanned",
+            // The upload was scanned before storage and answered clean (X-FILE-01).
+            scan: "clean",
         });
         // Confidential files are stored private and reach the browser only as a short-lived signed link (X-FILE-02).
         expect(uploaded.body.data.url).toContain("api.cloudinary.com");
@@ -446,6 +447,79 @@ describe("files on a project", () => {
             { party: "client", file: "their-notes.pdf" },
             { party: "agency", file: "our-notes.pdf" },
         ]);
+    });
+
+    it("quarantines an infected upload without storing its bytes, audits it, and deletes the record after 30 days", async () => {
+        const { client, projectId } = await hired();
+        const uploadsBefore = storage.uploads.length;
+        const infected = Buffer.from(eicar_test_signature, "ascii");
+
+        const refused = await upload(client.token, projectId, "eicar.txt", infected, "text/plain");
+        expect(refused.status).toBe(422);
+        expect(JSON.stringify(refused.body)).toMatch(/security check/i);
+        // The infected bytes never reached Cloudinary.
+        expect(storage.uploads).toHaveLength(uploadsBefore);
+        expect(
+            (await get(client.token, `/market/projects/${projectId}/files`)).body.data.files,
+        ).toHaveLength(0);
+
+        const quarantined = await AttachmentModel.findOne({
+            scan: "quarantined",
+            ownerId: client._id,
+        }).lean();
+        expect(quarantined).toMatchObject({
+            scan: "quarantined",
+            publicId: null,
+            url: null,
+            mediaId: null,
+            resourceType: null,
+            resourceId: null,
+        });
+        // A quarantined row cannot be fetched or attached by guessing its id.
+        expect(
+            (await get(client.token, `/market/files/${quarantined!._id.toString()}`)).status,
+        ).toBe(404);
+
+        const audit = await AuditEventModel.findOne({ event: "file.quarantined" }).lean();
+        expect(audit?.targetId?.toString()).toBe(quarantined!._id.toString());
+        expect(audit?.metadata).toMatchObject({ signature: "Eicar-Test-Signature" });
+
+        // Eight days later the seven-day orphan sweep still leaves it alone; after 30 days the quarantine sweep
+        // removes the record (it holds no bytes, so nothing is destroyed in storage).
+        const now = Date.now();
+        await AttachmentModel.collection.updateOne(
+            { _id: quarantined!._id },
+            { $set: { createdAt: new Date(now - 8 * 24 * 60 * 60 * 1000) } },
+        );
+        await fileService.sweepOrphans(new Date(), 1000);
+        expect(await AttachmentModel.findById(quarantined!._id)).not.toBeNull();
+
+        await AttachmentModel.collection.updateOne(
+            { _id: quarantined!._id },
+            { $set: { createdAt: new Date(now - 31 * 24 * 60 * 60 * 1000) } },
+        );
+        expect(await fileService.sweepQuarantine(new Date(), 1000)).toBeGreaterThanOrEqual(1);
+        expect(await AttachmentModel.findById(quarantined!._id)).toBeNull();
+    });
+
+    it("fails closed with 503 when the scanner cannot answer, storing nothing", async () => {
+        const { client, projectId } = await hired();
+        const uploadsBefore = storage.uploads.length;
+        const broken = new FileService(undefined, {
+            scan: () => Promise.reject(new Error("clamd is down")),
+        });
+
+        await expect(
+            broken.upload(
+                client.id,
+                { type: "project", id: projectId },
+                { filename: "notes.pdf", contentType: "application/pdf", bytes: pdf() },
+            ),
+        ).rejects.toMatchObject({ httpStatus: 503, code: "SERVICE_UNAVAILABLE" });
+        expect(storage.uploads).toHaveLength(uploadsBefore);
+        expect(
+            (await get(client.token, `/market/projects/${projectId}/files`)).body.data.files,
+        ).toHaveLength(0);
     });
 
     it("sweeps a file that was never attached, and keeps one that was (N-FILE-01)", async () => {

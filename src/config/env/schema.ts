@@ -160,6 +160,17 @@ export const envSchema = z
         FILE_URL_TTL_SECONDS: EnvPrimitives.integer(300, { min: 30, max: 3_600 }),
 
         /**
+         * Malware scanning (X-FILE-01, decided 2026-12-19): self-hosted ClamAV (`clamd`). Set either a Unix socket
+         * (`CLAMD_SOCKET`) or a TCP host (`CLAMD_HOST`, with `CLAMD_PORT`), never both. When neither is set,
+         * production uploads fail closed with 503; development and tests use a deterministic EICAR-only scanner.
+         */
+        CLAMD_SOCKET: z.string().trim().min(1).optional(),
+        CLAMD_HOST: z.string().trim().min(1).optional(),
+        CLAMD_PORT: EnvPrimitives.port(3310),
+        /** Per-file scan budget; keep it under `REQUEST_TIMEOUT_MS` so a slow scanner cannot outlive the request. */
+        CLAMD_TIMEOUT_MS: EnvPrimitives.duration(10_000),
+
+        /**
          * D9: the Chromium binary the deployment provides for rendering PDFs (`puppeteer-core` ships no browser).
          * Unset turns PDF rendering off and the route answers 503; the rest of the product is unaffected.
          */
@@ -334,6 +345,14 @@ export const envSchema = z
                 path: ["CLOUDINARY_CLOUD_NAME"],
                 message:
                     "CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET must be set together",
+            });
+        }
+
+        if (data.CLAMD_SOCKET && data.CLAMD_HOST) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["CLAMD_SOCKET"],
+                message: "Set either CLAMD_SOCKET or CLAMD_HOST/CLAMD_PORT, not both",
             });
         }
 

@@ -107,6 +107,7 @@ export const audit_event_metadata = {
     "document.rendered": ["kind", "bytes"],
     // R5-01: a file's own record — what was uploaded, what it hangs off, and that it was taken away again.
     "file.uploaded": ["resourceType", "bytes", "contentType"],
+    "file.quarantined": ["resourceType", "bytes", "contentType", "signature"],
     "file.removed": ["bytes"],
     "file.swept": ["bytes"],
     // R4-06: an agency's quote to its own client. The link token itself is never recorded, only that it was issued.

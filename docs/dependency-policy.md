@@ -89,6 +89,12 @@ The owner chose, on 2026-12-17, a server-side Chromium that the deployment provi
 
 The lockfile diff was reviewed: `package.json` gained one line and `pnpm-lock.yaml` only the new package and its transitive closure.
 
+## 4b. Runtime tool: ClamAV (`clamd`) for malware scanning (X-FILE-01, 2026-12-19)
+
+No npm package was added and no lockfile changed: the server talks to `clamd` with a small standard-library (`node:net`) `INSTREAM` client in `src/modules/media/services/malware-scanner.ts`. ClamAV is a separate GPLv2 daemon run on the app host or a private sidecar; using it as a separate process over its documented local socket protocol does not link it into this codebase, so its licence does not extend to ScopeWise's code. Signatures and updates come from ClamAV's free `freshclam`; nothing runs at install time.
+
+Alternatives considered and rejected: VirusTotal public API (rate limits, commercial-use restriction, confidential files leave the infrastructure), commercial scan APIs (per-file cost plus a new processor under N-LEG-02), Cloudinary moderation add-ons (content moderation, not antivirus), and a `clamscan` CLI process per upload (slower process spawn; no streaming daemon). Verified: `tests/unit/malware-scanner.test.ts` drives a fake `clamd` TCP server through clean, infected, error, early-close, refusal and timeout cases; `tests/db/files.db.test.ts` covers clean upload, infected quarantine without storage, fail-closed 503 and the 30-day purge.
+
 ## 5. Open items and findings
 
 | #   | Item                                                                                                                     | Status                                                                                                         |

@@ -424,6 +424,22 @@ requires an approved procedure (`notifications-outbox.md` §5), and is
   improvise provider webhooks — the provider decision is still OPEN
   (`notifications-outbox.md` §4).
 
+### R12. Malware scanner (ClamAV `clamd`) unavailable (X-FILE-01)
+
+- **Signals:** every file upload answers `503 SERVICE_UNAVAILABLE` ("The file could not be checked for malware right now."),
+  or the boot log says `CLAMD_SOCKET/CLAMD_HOST is not set: file uploads will answer 503 …`. The server fails closed:
+  it never stores a file it could not scan, and nothing is marked `clean`.
+- **Checks:** `clamd` service state (`systemctl status clamav-daemon`), socket permissions for the app user
+  (`/var/run/clamav/clamd.ctl`) or the private TCP listener (`127.0.0.1:3310`), signature freshness
+  (`freshclam --version`, `/var/log/clamav/freshclam.log`), and that `StreamMaxLength` in `clamd.conf` is at least the
+  10 MB upload ceiling. `CLAMD_SOCKET` and `CLAMD_HOST` must never both be set (boot fails on that pair).
+- **Setup (host or private sidecar, Singapore):** install `clamav-daemon` and `clamav-freshclam`, enable both services,
+  expose either the local socket or `TCPAddr 127.0.0.1` / `TCPSocket 3310` (never a public port), then set the matching
+  `CLAMD_*` variables in the deployment environment and restart the API. Provision about 1–2 GB RAM for `clamd`.
+- **Rules:** do not bypass the scanner, do not set a dev/test mode in production, and do not upload infected files to
+  Cloudinary by hand. Infected uploads are already quarantined (row with `scan: "quarantined"`, no stored bytes) and
+  the `file-sweep` job deletes them after 30 days; the uploader sees only the generic 422 message.
+
 ## 8. Backup and disaster recovery — pending approval
 
 **Not implemented.** Backup configuration, restore drills, RPO/RTO and DR

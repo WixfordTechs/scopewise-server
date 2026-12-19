@@ -5373,6 +5373,7 @@
                               "delivery.project_cancelled",
                               "document.rendered",
                               "file.uploaded",
+                              "file.quarantined",
                               "file.removed",
                               "file.swept",
                               "quote.created",

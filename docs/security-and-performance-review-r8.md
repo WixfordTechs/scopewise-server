@@ -79,5 +79,5 @@ declared index is missing when `INDEX_CHECK_ON_START` is on).
 ## 5. Still open
 
 - External penetration test and deployed-BFF CSRF review (owner/external).
-- Upload malware scanning (X-FILE-01 tool choice) remains unset; files stay `unscanned`.
+- Upload malware scanning (X-FILE-01) was decided on 2026-12-19 (self-hosted ClamAV) and is built; the deployment must run `clamd` + `freshclam` or uploads fail closed with 503.
 - Production-scale load test on staging with real data volume.
