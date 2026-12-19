@@ -4,13 +4,13 @@ import type { EstimateSnapshotDoc } from "@modules/estimate/models/estimate-snap
 import type { ScopePackDoc } from "@modules/scope/models/scope-pack.model.js";
 
 /** Money is stored in minor units; the shared helper prints exact major units, never a float. */
-const money = (minor: number, currency = "BDT"): string => {
+export const money = (minor: number, currency = "BDT"): string => {
     const supported = isSupportedCurrency(currency) ? currency : "BDT";
     return `${toMajorString({ amount_minor: minor, currency: supported })} ${currency}`;
 };
 
 /** One page's shell. `lang="bn"` is declared because the Bengali text is shaped, not just copied (M9-T17). */
-const page = (title: string, body: string): string => `<!doctype html>
+export const page = (title: string, body: string): string => `<!doctype html>
 <html lang="bn">
 <head>
 <meta charset="utf-8">
@@ -36,7 +36,7 @@ ${body}
 </body>
 </html>`;
 
-const escapeHtml = (value: string): string =>
+export const escapeHtml = (value: string): string =>
     value
         .replaceAll("&", "&amp;")
         .replaceAll("<", "&lt;")

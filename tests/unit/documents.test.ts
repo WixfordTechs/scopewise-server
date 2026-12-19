@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 import { estimateHtml, scopePackHtml, srsHtml } from "@modules/documents/documents.html.js";
+import { invoiceHtml } from "@modules/documents/invoice.html.js";
 import type { ScopePackDoc } from "@modules/scope/models/scope-pack.model.js";
 import type { EstimateSnapshotDoc } from "@modules/estimate/models/estimate-snapshot.model.js";
 
@@ -169,5 +170,54 @@ describe("the documents a project prints", () => {
         expect(html).toContain("Rahim &amp; Sons");
         expect(html).toContain("&lt;b&gt;bold&lt;/b&gt;");
         expect(html).toContain("No agreement version exists");
+    });
+});
+
+describe("invoice and credit note documents", () => {
+    it("prints a VAT-inclusive invoice with the DEMO issuer snapshot and Bengali summary", () => {
+        const html = invoiceHtml({
+            number: "INV-ABC123-01",
+            kind: "invoice",
+            billedTo: "Client Co",
+            purpose: "M1 · Portal",
+            amountMinor: 1_150_000,
+            netMinor: 1_000_000,
+            vatMinor: 150_000,
+            vatRateBps: 1500,
+            vatLabel: "15% VAT (DEMO)",
+            issuer: "ScopeWise (DEMO)",
+            issuerBin: "DEMO-BIN-0000000000",
+            retentionYears: 6,
+            issuedAt: "2026-12-19T00:00:00.000Z",
+        });
+        expect(html).toContain("Invoice · INV-ABC123-01");
+        expect(html).toContain("ScopeWise (DEMO)");
+        expect(html).toContain("DEMO-BIN-0000000000");
+        expect(html).toContain("15% VAT (DEMO)");
+        expect(html).toContain("11500.00 BDT");
+        expect(html).toContain("10000.00 BDT");
+        expect(html).toContain("1500.00 BDT");
+        expect(html).toContain("6 years");
+        expect(html).toContain("বাংলা সারসংক্ষেপ");
+    });
+
+    it("marks a credit note as such", () => {
+        const html = invoiceHtml({
+            number: "CN-ABC123-01",
+            kind: "credit_note",
+            billedTo: "Client Co",
+            purpose: "Credit note · M1 · Portal",
+            amountMinor: 100_000,
+            netMinor: 86_957,
+            vatMinor: 13_043,
+            vatRateBps: 1500,
+            vatLabel: "15% VAT (DEMO)",
+            issuer: "ScopeWise (DEMO)",
+            issuerBin: "DEMO-BIN-0000000000",
+            retentionYears: 6,
+            issuedAt: "2026-12-19T00:00:00.000Z",
+        });
+        expect(html).toContain("Credit note · CN-ABC123-01");
+        expect(html).toContain("ক্রেডিট নোট");
     });
 });

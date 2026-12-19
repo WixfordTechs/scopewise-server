@@ -19,6 +19,8 @@ import { LedgerEntryModel } from "@modules/money/models/ledger-entry.model.js";
 import { PayoutModel } from "@modules/money/models/payout.model.js";
 import { RefundModel } from "@modules/money/models/refund.model.js";
 import { FeeVersionModel } from "@modules/money/models/fee-version.model.js";
+import { InvoiceModel } from "@modules/money/models/invoice.model.js";
+import { InvoiceSequenceModel } from "@modules/money/models/invoice-sequence.model.js";
 import { MoneyLockModel } from "@modules/money/models/money-lock.model.js";
 import {
     ReconciliationRunModel,
@@ -32,6 +34,7 @@ import {
 import { MoneyService, moneyService } from "@modules/money/services/money.service.js";
 import { feeService } from "@modules/money/services/fee.service.js";
 import { reconciliationService } from "@modules/money/services/reconciliation.service.js";
+import { invoiceService } from "@modules/money/services/invoice.service.js";
 import { runMoneyDaily, dailyKey } from "@modules/money/services/money.job.js";
 import { VerificationApplicationModel } from "@modules/verification/models/verification-application.model.js";
 import { verification_checks } from "@modules/profile/models/client-profile.model.js";
@@ -89,6 +92,8 @@ beforeAll(async () => {
         PayoutModel.init(),
         RefundModel.init(),
         FeeVersionModel.init(),
+        InvoiceModel.init(),
+        InvoiceSequenceModel.init(),
         MoneyLockModel.init(),
         ReconciliationRunModel.init(),
         StatementModel.init(),
@@ -1043,5 +1048,129 @@ describe("financial invariants and provider-independent resilience (R6-03, R6-13
         expect(await LedgerEntryModel.countDocuments({ txKey: `payout:${payoutId}:paid` })).toBe(2);
         expect((await PayoutModel.findById(payoutId))?.status).toBe("paid");
         expect((await ledgerService.integrity()).ok).toBe(true);
+    });
+});
+
+describe("invoices and credit notes (M14-T13, N-FIN-05, N-FIN-07)", () => {
+    it("issues a gap-free VAT-inclusive invoice in the funding transaction, with the DEMO issuer snapshot", async () => {
+        const { client, project, fundId } = await funded(1_150_000);
+        const invoice = await InvoiceModel.findOne({ fundId }).lean().exec();
+        expect(invoice).toMatchObject({
+            number: expect.stringMatching(/^INV-[A-F0-9]{6}-01$/),
+            kind: "invoice",
+            projectId: project._id,
+            billedTo: client._id,
+            billedToName: "Client Co",
+            purpose: "M1 · Portal",
+            amountMinor: 1_150_000,
+            netMinor: 1_000_000,
+            vatMinor: 150_000,
+            vatRateBps: 1500,
+            vatLabel: "15% VAT (DEMO)",
+            issuer: "ScopeWise (DEMO)",
+            issuerBin: "DEMO-BIN-0000000000",
+            retentionYears: 6,
+            status: "paid",
+        });
+        const audit = await AuditEventModel.findOne({
+            event: "money.invoice_issued",
+            targetId: invoice?._id,
+        })
+            .lean()
+            .exec();
+        expect(audit?.metadata).toMatchObject({
+            number: invoice?.number,
+            fundId,
+            amountMinor: 1_150_000,
+        });
+
+        // A second milestone on the same project takes the next number.
+        const second = await MilestoneModel.create({
+            projectId: project._id,
+            number: 2,
+            scope: "Phase two",
+            amountMinor: 500_000,
+            state: "in_progress",
+        });
+        await inTx((s) =>
+            moneyService.recordFunding(
+                { milestoneId: second.id, partnerRef: `PR-${++refSeq}`, via: "bKash" },
+                s,
+            ),
+        );
+        const next = await InvoiceModel.findOne({ milestoneNumber: 2 }).lean().exec();
+        expect(next?.number).toBe(`${invoice?.number.slice(0, -2)}02`);
+
+        // A rolled-back transaction does not burn a number (gap-free).
+        const freshProject = new Types.ObjectId();
+        await expect(
+            inTx(async (s) => {
+                await invoiceService.issueMilestoneInvoice(
+                    {
+                        projectId: freshProject,
+                        fundId: new Types.ObjectId(),
+                        clientId: client._id,
+                        milestoneNumber: 1,
+                        title: "Aborted",
+                        amountMinor: 100_000,
+                    },
+                    s,
+                );
+                throw new Error("abort");
+            }),
+        ).rejects.toThrow("abort");
+        const retried = await inTx((s) =>
+            invoiceService.issueMilestoneInvoice(
+                {
+                    projectId: freshProject,
+                    fundId: new Types.ObjectId(),
+                    clientId: client._id,
+                    milestoneNumber: 1,
+                    title: "Retried",
+                    amountMinor: 100_000,
+                },
+                s,
+            ),
+        );
+        expect(retried.number).toMatch(/-01$/);
+    });
+
+    it("issues a credit note with its own sequence when a refund settles, and shows invoices to project parties only", async () => {
+        await FeeVersionModel.deleteMany({});
+        const { client, agency, project, fundId } = await funded(10_000_000);
+        await fee(500);
+        const original = await InvoiceModel.findOne({ fundId }).lean().exec();
+        expect(original?.number).toMatch(/-01$/);
+
+        await inTx((s) =>
+            moneyService.applyDispute(
+                {
+                    disputeId: new Types.ObjectId().toString(),
+                    fundId,
+                    kind: "split",
+                    agencyPercent: 60,
+                },
+                s,
+            ),
+        );
+        const credit = await InvoiceModel.findOne({ fundId, kind: "credit_note" }).lean().exec();
+        expect(credit).toMatchObject({
+            number: expect.stringMatching(/^CN-[A-F0-9]{6}-01$/),
+            kind: "credit_note",
+            invoiceId: original?._id,
+            amountMinor: 4_000_000,
+            netMinor: 3_478_261,
+            vatMinor: 521_739,
+            vatRateBps: 1500,
+            issuer: original?.issuer,
+            issuerBin: original?.issuerBin,
+            status: "credited",
+        });
+        expect(await invoiceService.listForProject(client.id, project.id)).toHaveLength(2);
+        expect(await invoiceService.listForProject(agency.id, project.id)).toHaveLength(2);
+        const outsider = await customer("client", "Outsider");
+        await expect(invoiceService.listForProject(outsider.id, project.id)).rejects.toThrow(
+            /does not exist/,
+        );
     });
 });

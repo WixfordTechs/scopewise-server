@@ -25,6 +25,7 @@ import {
 import { taskService } from "@modules/delivery/services/task.service.js";
 import { fileService, file_upload_body_limit } from "@modules/media/services/file.service.js";
 import { documentsService } from "@modules/documents/documents.service.js";
+import { invoiceService } from "@modules/money/services/invoice.service.js";
 import { documentQuerySchema } from "@modules/documents/documents.schemas.js";
 import express from "express";
 import {
@@ -517,6 +518,22 @@ export const registerMarketRoutes = (router: Router): void => {
     );
 
     // ---- documents a project generates (R5-05, D9) ----
+    router.get(
+        "/market/projects/:id/invoices",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, {
+                invoices: await invoiceService.listForProject(me(req), id(req)),
+            }),
+        ),
+    );
+    router.get(
+        "/market/invoices/:id/document",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await invoiceService.renderDocument(me(req), id(req))),
+        ),
+    );
     router.get(
         "/market/projects/:id/documents",
         ...base,

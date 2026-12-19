@@ -9,6 +9,7 @@ import {
 import { walletQuerySchema, withdrawSchema } from "@modules/money/services/wallet.service.js";
 import { fileListSchema, fileViewSchema } from "@modules/media/files.schemas.js";
 import { documentFileSchema, documentQuerySchema } from "@modules/documents/documents.schemas.js";
+import { invoiceListSchema } from "@modules/money/money.schemas.js";
 import {
     guestQuoteSchema,
     quoteAnswerSchema,
@@ -347,6 +348,20 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         summary: "The project's change requests, for its client or hired agency",
         success: { status: 200, description: "Change requests", data: changeListSchema },
         errors: [401, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/market/projects/{id}/invoices",
+        summary: "Invoices and credit notes for a project, for its client or hired agency",
+        success: { status: 200, description: "The invoices", data: invoiceListSchema },
+        errors: [401, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/market/invoices/{id}/document",
+        summary: "Render an invoice or credit note as a PDF for a project party",
+        success: { status: 200, description: "The PDF as base64", data: documentFileSchema },
+        errors: [400, 401, 404, 503],
     },
     {
         method: "get",

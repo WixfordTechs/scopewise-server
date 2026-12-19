@@ -21,6 +21,8 @@ import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { FundModel } from "@modules/money/models/fund.model.js";
 import { LedgerEntryModel } from "@modules/money/models/ledger-entry.model.js";
 import { FeeVersionModel } from "@modules/money/models/fee-version.model.js";
+import { InvoiceModel } from "@modules/money/models/invoice.model.js";
+import { InvoiceSequenceModel } from "@modules/money/models/invoice-sequence.model.js";
 import { MoneyLockModel } from "@modules/money/models/money-lock.model.js";
 import { RefundModel } from "@modules/money/models/refund.model.js";
 import { MessageModel } from "@modules/messaging/models/message.model.js";
@@ -61,6 +63,8 @@ beforeAll(async () => {
         FundModel.init(),
         LedgerEntryModel.init(),
         FeeVersionModel.init(),
+        InvoiceModel.init(),
+        InvoiceSequenceModel.init(),
         MoneyLockModel.init(),
         RefundModel.init(),
         VerificationApplicationModel.init(),

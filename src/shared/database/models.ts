@@ -56,6 +56,8 @@ import "@modules/settings/models/legal-page.model.js";
 import "@modules/money/models/payout.model.js";
 import "@modules/money/models/refund.model.js";
 import "@modules/money/models/fee-version.model.js";
+import "@modules/money/models/invoice-sequence.model.js";
+import "@modules/money/models/invoice.model.js";
 import "@modules/money/models/money-settings.model.js";
 import "@modules/messaging/models/message.model.js";
 import "@modules/messaging/models/message-thread.model.js";
