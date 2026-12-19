@@ -90,6 +90,8 @@ export const audit_event_metadata = {
     "marketplace.bid_restored": ["to"],
     "marketplace.bid_removed": ["reason"],
     "marketplace.flag_resolved": ["action", "strikes", "reason"],
+    // X-MSG-01: staff may read a thread only for a moderation flag, and every read is audited.
+    "marketplace.thread_viewed": ["flagId", "projectId", "messageCount"],
     "sponsorship.approved": ["categories"],
     "sponsorship.rejected": ["reason"],
     "sponsorship.stopped": ["reason"],

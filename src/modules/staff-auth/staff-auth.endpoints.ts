@@ -69,6 +69,7 @@ import {
 import {
     campaignReasonSchema,
     emptyBodySchema,
+    flagThreadSchema,
     hideBidSchema,
     moderationSnapshotSchema,
     projectReasonSchema,
@@ -1749,6 +1750,20 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
             data: moderationSnapshotSchema,
         },
         errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/marketplace/flags/{id}/thread",
+        tag: "Marketplace moderation",
+        summary:
+            "Read the conversation a moderation flag points at (only for that flag's project and agency; every read is audited)",
+        access: need("moderate"),
+        success: {
+            status: 200,
+            description: "The flagged conversation",
+            data: flagThreadSchema,
+        },
+        errors: [400, 401, 403, 404, 503],
     },
     {
         method: "post",

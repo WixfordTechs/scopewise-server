@@ -63,6 +63,14 @@ export const createMarketplaceRouter = (): Router => {
         }),
     );
 
+    router.get(
+        "/marketplace/flags/:id/thread",
+        ...moderate,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await moderation.flagThread(staffOf(req), param(req, "id"))),
+        ),
+    );
+
     router.post(
         "/marketplace/flags/:id/resolve",
         ...moderate,

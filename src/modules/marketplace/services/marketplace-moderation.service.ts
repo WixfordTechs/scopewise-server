@@ -17,6 +17,8 @@ import { BidModel } from "@modules/marketplace/models/bid.model.js";
 import { FlagModel, type FlagDoc } from "@modules/marketplace/models/flag.model.js";
 import { NdaAcceptanceModel } from "@modules/marketplace/models/nda-acceptance.model.js";
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
+import { MessageModel } from "@modules/messaging/models/message.model.js";
+import { loadNames } from "@modules/delivery/services/names.js";
 import { queueNotice } from "@modules/marketplace/services/marketplace-notice.js";
 
 const oid = (value: string, what: string): Types.ObjectId => {
@@ -411,6 +413,59 @@ export class MarketplaceModerationService {
             session,
         );
         return this.snapshot(session);
+    }
+
+    /**
+     * X-MSG-01: staff may read a conversation only when a moderation flag points at it, and every read is audited.
+     * The read is scoped to the flag's own project + agency, so it can never open an unrelated thread. No file URL
+     * is returned (names and sizes only), and the audit event records ids/counts, never the message text.
+     */
+    public async flagThread(staff: AuthenticatedStaff, flagId: string) {
+        const _id = oid(flagId, "Flag");
+        const flag = await FlagModel.findById(_id).lean().exec();
+        if (!flag) throw new NotFoundError("That flag does not exist.");
+        if (!flag.projectId) throw new NotFoundError("This flag has no conversation to read.");
+        const project = await ProjectModel.findById(flag.projectId)
+            .select({ clientId: 1, title: 1 })
+            .lean()
+            .exec();
+        if (!project) throw new NotFoundError("That project does not exist.");
+        const rows = await MessageModel.find({ projectId: flag.projectId, agencyId: flag.agencyId })
+            .sort({ createdAt: 1, _id: 1 })
+            .limit(200)
+            .lean()
+            .exec();
+        const names = await loadNames([project.clientId], [flag.agencyId]);
+        await this.audit.record({
+            event: "marketplace.thread_viewed",
+            actorId: staff.id,
+            targetType: "flag",
+            targetId: flag._id,
+            metadata: {
+                flagId: flag._id.toString(),
+                projectId: flag.projectId.toString(),
+                messageCount: rows.length,
+            },
+        });
+        return {
+            flagId: flag._id.toString(),
+            projectId: flag.projectId.toString(),
+            project: project.title,
+            client: names.user(project.clientId),
+            agencyId: flag.agencyId.toString(),
+            agency: names.agency(flag.agencyId),
+            messages: rows.map((m) => ({
+                id: m._id.toString(),
+                from: m.senderId.equals(project.clientId)
+                    ? ("client" as const)
+                    : m.senderId.equals(flag.agencyId)
+                      ? ("agency" as const)
+                      : ("other" as const),
+                text: m.text,
+                at: m.createdAt.toISOString(),
+                files: (m.files ?? []).map((f) => ({ filename: f.filename, bytes: f.bytes })),
+            })),
+        };
     }
 
     // ---- flags (M-03) --------------------------------------------------------------------------------------
