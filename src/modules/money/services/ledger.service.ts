@@ -25,9 +25,30 @@ export interface Posting {
     readonly reversal?: boolean;
 }
 
-/** Half up to the minor unit, for amounts that stay far below 2^53 / 10_000. */
-export const roundHalfUp = (numerator: number, denominator: number): number =>
-    Math.floor((numerator * 2 + denominator) / (denominator * 2));
+/**
+ * Half up to an integer (a minor unit or a basis-point share), without overflowing the safe-integer range: the
+ * remainder comparison avoids multiplying the numerator by two. Both arguments must be non-negative whole
+ * numbers (denominator positive); a bad call is a programming error, never silent rounding.
+ */
+export const roundHalfUp = (numerator: number, denominator: number): number => {
+    if (!Number.isSafeInteger(numerator) || numerator < 0) {
+        throw new RangeError("roundHalfUp numerator must be a non-negative safe integer");
+    }
+    if (!Number.isSafeInteger(denominator) || denominator <= 0) {
+        throw new RangeError("roundHalfUp denominator must be a positive safe integer");
+    }
+    const whole = Math.floor(numerator / denominator);
+    const remainder = numerator % denominator;
+    return whole + (remainder >= denominator - remainder ? 1 : 0);
+};
+
+/** Liability lines that belong to a party; a line without its party would lose whose money it is. */
+export const party_ledger_accounts: readonly LedgerAccount[] = [
+    "client_held",
+    "agency_owed",
+    "payout_in_transit",
+    "refund_in_transit",
+];
 
 /**
  * The append-only double-entry ledger (M14-T05). A posting must balance and is written in the caller's
@@ -37,16 +58,25 @@ export class LedgerService {
     /** Returns false when the posting already exists (a replay), true when it was written. */
     public async post(posting: Posting, session: ClientSession): Promise<boolean> {
         if (posting.lines.length < 2) throw new Error("A posting needs at least two lines.");
+        if (posting.txKey.trim() === "" || posting.txKey.length > 160) {
+            throw new Error("A posting needs a txKey of 1 to 160 characters.");
+        }
+        if (posting.memo.length > 200) {
+            throw new Error("A ledger memo must be 200 characters or fewer.");
+        }
         let debit = 0;
         let credit = 0;
         for (const line of posting.lines) {
             if (!Number.isSafeInteger(line.amountMinor) || line.amountMinor <= 0) {
                 throw new Error("A ledger amount must be a positive whole number of minor units.");
             }
+            if (party_ledger_accounts.includes(line.account) && !line.partyId) {
+                throw new Error(`A ${line.account} line must name its party.`);
+            }
             if (line.direction === "debit") debit += line.amountMinor;
             else credit += line.amountMinor;
         }
-        if (debit !== credit)
+        if (!Number.isSafeInteger(debit) || !Number.isSafeInteger(credit) || debit !== credit)
             throw new Error(
                 `Unbalanced posting ${posting.txKey}: ${debit} debit, ${credit} credit.`,
             );
@@ -143,8 +173,28 @@ export class LedgerService {
         const balanced =
             (sums.find((r) => r._id === "debit")?.n ?? 0) ===
             (sums.find((r) => r._id === "credit")?.n ?? 0);
+        // Every posting must balance on its own too: two opposite unbalanced postings would cancel globally.
+        const unbalanced = await LedgerEntryModel.aggregate<{ _id: string }>([
+            {
+                $project: {
+                    txKey: 1,
+                    net: {
+                        $cond: [
+                            { $eq: ["$direction", "debit"] },
+                            "$amountMinor",
+                            { $multiply: ["$amountMinor", -1] },
+                        ],
+                    },
+                },
+            },
+            { $group: { _id: "$txKey", net: { $sum: "$net" } } },
+            { $match: { net: { $ne: 0 } } },
+            { $limit: 1 },
+        ])
+            .session(session ?? null)
+            .exec();
         return {
-            ok: balanced && b.partner_cash === owed + revenue,
+            ok: balanced && unbalanced.length === 0 && b.partner_cash === owed + revenue,
             expectedCashMinor: b.partner_cash,
         };
     }
