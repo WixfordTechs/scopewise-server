@@ -103,11 +103,13 @@ describe("body parsing errors", () => {
 });
 
 describe("security headers", () => {
-    it("sets the core helmet headers", async () => {
+    it("sets the core helmet headers, HSTS and a no-referrer policy", async () => {
         const res = await request(app).get("/health/live");
 
         expect(res.headers["x-content-type-options"]).toBe("nosniff");
         expect(res.headers["x-frame-options"]).toBeDefined();
+        expect(res.headers["strict-transport-security"]).toBeDefined();
+        expect(res.headers["referrer-policy"]).toBe("no-referrer");
     });
 
     it("does not reflect arbitrary origins when CORS is unconfigured", async () => {

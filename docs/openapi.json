@@ -69018,6 +69018,133 @@
         }
       }
     },
+    "/api/v1/auth/market/subscription": {
+      "get": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Your agency subscription state while billing is pending: no paid entitlement is active and the D4 gate is off",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The subscription and entitlement state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "billingConfigured": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "paidEntitlement": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "gate": {
+                          "type": "string",
+                          "enum": [
+                            "off"
+                          ]
+                        },
+                        "allowed": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "basis": {
+                          "type": "string",
+                          "enum": [
+                            "D4"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "billingConfigured",
+                        "paidEntitlement",
+                        "gate",
+                        "allowed",
+                        "basis",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified, or the account has no password yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/market/wallet": {
       "get": {
         "tags": [

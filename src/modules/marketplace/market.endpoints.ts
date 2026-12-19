@@ -39,6 +39,7 @@ import {
     pageQuerySchema,
     sponsorshipApplySchema,
     sponsorshipViewSchema,
+    subscriptionStatusSchema,
     threadListSchema,
     unreadSchema,
     walletViewSchema,
@@ -607,6 +608,19 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         body: answerSchema,
         success: done,
         errors: err,
+    },
+    {
+        method: "get",
+        path: "/market/subscription",
+        role: "agency",
+        summary:
+            "Your agency subscription state while billing is pending: no paid entitlement is active and the D4 gate is off",
+        success: {
+            status: 200,
+            description: "The subscription and entitlement state",
+            data: subscriptionStatusSchema,
+        },
+        errors: [401, 403, 503],
     },
     {
         method: "get",

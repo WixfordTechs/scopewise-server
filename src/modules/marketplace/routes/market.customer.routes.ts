@@ -59,6 +59,7 @@ import {
     sendMessageSchema,
 } from "@modules/messaging/services/messaging.service.js";
 import { sponsorshipService } from "@modules/marketplace/services/sponsorship.service.js";
+import { subscriptionGate } from "@modules/marketplace/subscription-gate.js";
 import {
     walletQuerySchema,
     walletService,
@@ -774,6 +775,13 @@ export const registerMarketRoutes = (router: Router): void => {
     );
 
     // ---- agency: money and sponsorship ----
+    router.get(
+        "/market/subscription",
+        ...agency,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await subscriptionGate.status(me(req))),
+        ),
+    );
     router.get(
         "/market/wallet",
         ...agency,

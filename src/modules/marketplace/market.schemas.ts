@@ -481,6 +481,18 @@ export const messageListSchema = z
     })
     .strict();
 export const unreadSchema = z.object({ unread: z.number().int() }).strict();
+/** The agency's honest subscription/entitlement state while billing is pending (D4, R6-09). */
+export const subscriptionStatusSchema = z
+    .object({
+        billingConfigured: z.literal(false),
+        paidEntitlement: z.literal(false),
+        gate: z.literal("off"),
+        allowed: z.literal(true),
+        basis: z.literal("D4"),
+        reason: z.string(),
+    })
+    .strict();
+
 export const inboxViewSchema = z
     .object({
         threads: z.array(

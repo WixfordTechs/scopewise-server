@@ -258,6 +258,52 @@ export const envSchema = z
         SEED_STAFF_PASSWORD: z.string().min(1).optional(),
     })
     .superRefine((data, ctx) => {
+        for (const origin of data.CORS_ORIGINS) {
+            const parsed = (() => {
+                try {
+                    return new URL(origin);
+                } catch {
+                    return null;
+                }
+            })();
+            if (
+                origin === "*" ||
+                parsed === null ||
+                !["http:", "https:"].includes(parsed.protocol)
+            ) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["CORS_ORIGINS"],
+                    message: "CORS_ORIGINS entries must be explicit http(s) origins, never *",
+                });
+                break;
+            }
+            if (data.NODE_ENV === "production" && parsed.protocol !== "https:") {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["CORS_ORIGINS"],
+                    message: "CORS_ORIGINS must use https in production",
+                });
+                break;
+            }
+        }
+
+        if (data.NODE_ENV === "production" && !data.WEB_APP_URL.startsWith("https://")) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["WEB_APP_URL"],
+                message: "WEB_APP_URL must be https in production",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && !data.ADMIN_APP_URL.startsWith("https://")) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["ADMIN_APP_URL"],
+                message: "ADMIN_APP_URL must be https in production",
+            });
+        }
+
         if (data.NODE_ENV === "production" && data.STAFF_ALLOWED_EMAIL_DOMAINS.length === 0) {
             ctx.addIssue({
                 code: "custom",

@@ -196,6 +196,8 @@ describe("envSchema customer auth", () => {
     const production = {
         ...base,
         NODE_ENV: "production",
+        WEB_APP_URL: "https://app.example.com",
+        ADMIN_APP_URL: "https://admin.example.com",
         STAFF_ALLOWED_EMAIL_DOMAINS: "scopewise.app",
         STAFF_BFF_SECRET: "x".repeat(32),
         USER_BFF_SECRET: "y".repeat(32),
@@ -225,6 +227,8 @@ describe("envSchema staff two-factor", () => {
     const production = {
         ...base,
         NODE_ENV: "production",
+        WEB_APP_URL: "https://app.example.com",
+        ADMIN_APP_URL: "https://admin.example.com",
         STAFF_BFF_SECRET: "x".repeat(32),
         USER_BFF_SECRET: "y".repeat(32),
         TURNSTILE_SECRET_KEY: "secret",
@@ -272,5 +276,44 @@ describe("envSchema staff two-factor", () => {
         );
         expect(messages({ ...withKey, STAFF_2FA_REQUIRED: "true" })).toEqual([]);
         expect(envSchema.safeParse({ ...base, STAFF_2FA_REQUIRED: "" }).success).toBe(true);
+    });
+});
+
+describe("envSchema production hardening (PR1)", () => {
+    const production = {
+        ...base,
+        NODE_ENV: "production",
+        WEB_APP_URL: "https://app.example.com",
+        ADMIN_APP_URL: "https://admin.example.com",
+        STAFF_ALLOWED_EMAIL_DOMAINS: "example.com",
+        STAFF_BFF_SECRET: "x".repeat(32),
+        USER_BFF_SECRET: "y".repeat(32),
+        TURNSTILE_SECRET_KEY: "secret",
+        STAFF_2FA_ENCRYPTION_KEY: "k".repeat(32),
+        AUDIT_EMAIL_HASH_KEY: "h".repeat(32),
+    };
+    const messages = (input: object) => {
+        const result = envSchema.safeParse(input);
+        return result.success ? [] : result.error.issues.map((issue) => issue.message);
+    };
+
+    it("requires https application URLs in production", () => {
+        expect(messages({ ...production, WEB_APP_URL: "http://localhost:5014" })).toContain(
+            "WEB_APP_URL must be https in production",
+        );
+        expect(messages({ ...production, ADMIN_APP_URL: "http://localhost:5015" })).toContain(
+            "ADMIN_APP_URL must be https in production",
+        );
+        expect(messages(production)).toEqual([]);
+    });
+
+    it("rejects wildcard or plain-http CORS origins", () => {
+        expect(messages({ ...base, CORS_ORIGINS: "*" })).toContain(
+            "CORS_ORIGINS entries must be explicit http(s) origins, never *",
+        );
+        expect(messages({ ...production, CORS_ORIGINS: "http://app.example.com" })).toContain(
+            "CORS_ORIGINS must use https in production",
+        );
+        expect(messages({ ...production, CORS_ORIGINS: "https://app.example.com" })).toEqual([]);
     });
 });
