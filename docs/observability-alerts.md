@@ -153,11 +153,15 @@ account identifiers — by construction (closed label enums).
   transmitted to a third party.
 - **Blocked on:** X-OPS-01 (hosting/processor/residency decision) plus an
   explicit vendor approval. Do not install Sentry/Datadog/etc. before that.
-- **Future integration point (when approved):** a single hook at
-  `ErrorMiddleware` where `normalized.isUnexpected` is true — forward the
-  normalized error (code, status, requestId, stack) there, behind an env
-  flag, with the same redaction rules as the logger. Aggregation/grouping
-  belongs to the vendor; this codebase must not grow a second error path.
+- **Future integration point (when approved):** `src/shared/errors/error-reporter.ts`
+  exposes a provider-neutral `setErrorReporter` hook. `ErrorMiddleware` calls it
+  for `normalized.isUnexpected` with bounded fields only: `code`, `statusCode`,
+  `requestId`, HTTP method, matched route pattern (never the raw URL/query),
+  environment and timestamp. No exception message, stack, cookie, token or
+  request body is passed to the hook; the default reporter is a no-op and a
+  failing reporter cannot change the HTTP response. Register one vendor adapter
+  when approved, applying the same redaction rules as the logger. Aggregation
+  and grouping belong to the vendor; this codebase must not grow a second error path.
 
 ## Implementation evidence (M2-T10)
 

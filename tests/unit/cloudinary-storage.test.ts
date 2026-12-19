@@ -6,12 +6,13 @@ const mocks = vi.hoisted(() => {
     const resources = vi.fn();
     const rename = vi.fn();
     const resource = vi.fn();
+    const ping = vi.fn();
     const config = vi.fn();
     const privateDownload = vi.fn(
         (publicId: string, format: string, options: { expires_at?: number }) =>
             `https://api.cloudinary.com/v1_1/test-cloud/raw/download?public_id=${encodeURIComponent(publicId)}&format=${format}&expires_at=${options.expires_at ?? 0}&signature=test`,
     );
-    return { uploadStream, destroy, resources, rename, resource, config, privateDownload };
+    return { uploadStream, destroy, resources, rename, resource, ping, config, privateDownload };
 });
 
 vi.mock("cloudinary", () => ({
@@ -22,7 +23,7 @@ vi.mock("cloudinary", () => ({
             destroy: mocks.destroy,
             rename: mocks.rename,
         },
-        api: { resources: mocks.resources, resource: mocks.resource },
+        api: { resources: mocks.resources, resource: mocks.resource, ping: mocks.ping },
         utils: { private_download_url: mocks.privateDownload },
     },
 }));
@@ -67,6 +68,7 @@ beforeEach(() => {
     mocks.destroy.mockResolvedValue({ result: "ok" });
     mocks.rename.mockResolvedValue({ public_id: "scopewise/market-files/legacy.pdf" });
     mocks.resource.mockResolvedValue({ public_id: "scopewise/market-files/legacy.pdf" });
+    mocks.ping.mockResolvedValue({ status: "ok" });
 });
 
 afterEach(() => {
@@ -82,6 +84,9 @@ describe("CloudinaryStorage without credentials", () => {
         const { storage } = await loadStorage();
 
         expect(storage.isConfigured()).toBe(false);
+        await expect(storage.healthCheck()).rejects.toBeInstanceOf(
+            (await import("@shared/errors/app.error.js")).ServiceUnavailableError,
+        );
     });
 
     it("refuses uploads with a 503", async () => {
@@ -90,6 +95,29 @@ describe("CloudinaryStorage without credentials", () => {
         await expect(
             storage.upload({ bytes: Buffer.from("x"), scope: "avatars" }),
         ).rejects.toBeInstanceOf(errors.ServiceUnavailableError);
+    });
+});
+
+describe("CloudinaryStorage health check", () => {
+    it("health-checks configured storage with the lightweight ping endpoint", async () => {
+        const { storage } = await loadStorage();
+
+        await expect(storage.healthCheck()).resolves.toBeUndefined();
+        expect(mocks.ping).toHaveBeenCalledWith(expect.objectContaining({ timeout: 2000 }));
+    });
+
+    it("rejects a failed storage health check", async () => {
+        mocks.ping.mockRejectedValueOnce(new Error("cloudinary unavailable"));
+        const { storage } = await loadStorage();
+
+        await expect(storage.healthCheck()).rejects.toThrow(/cloudinary unavailable/);
+    });
+
+    it("rejects an unexpected storage ping answer", async () => {
+        mocks.ping.mockResolvedValueOnce({ status: "error" });
+        const { storage } = await loadStorage();
+
+        await expect(storage.healthCheck()).rejects.toThrow(/unexpected answer/);
     });
 });
 

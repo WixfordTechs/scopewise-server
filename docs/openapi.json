@@ -400,7 +400,7 @@
           "Health"
         ],
         "summary": "Readiness probe",
-        "description": "Ready only when startup completed, shutdown has not begun, the scheduler is started and MongoDB answers a ping on the existing connection. Returns 503 otherwise so load balancers stop routing traffic here. Optional subsystems are reported in `dependencies` (notifications stays `not_configured` until M2-T07) but do not block readiness.",
+        "description": "Ready only when startup completed, shutdown has not begun, the scheduler is started and MongoDB answers a ping on the existing connection. Returns 503 otherwise so load balancers stop routing traffic here. Optional subsystems (notifications, storage and malware scanner) are reported in `dependencies` and do not block readiness.",
         "responses": {
           "200": {
             "description": "Ready to serve traffic",
@@ -468,12 +468,32 @@
                                 "unavailable",
                                 "not_configured"
                               ]
+                            },
+                            "storage": {
+                              "type": "string",
+                              "enum": [
+                                "healthy",
+                                "degraded",
+                                "unavailable",
+                                "not_configured"
+                              ]
+                            },
+                            "malwareScanner": {
+                              "type": "string",
+                              "enum": [
+                                "healthy",
+                                "degraded",
+                                "unavailable",
+                                "not_configured"
+                              ]
                             }
                           },
                           "required": [
                             "database",
                             "scheduler",
-                            "notifications"
+                            "notifications",
+                            "storage",
+                            "malwareScanner"
                           ]
                         },
                         "uptimeSeconds": {

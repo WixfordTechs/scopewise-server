@@ -179,8 +179,10 @@ describe("outbox backlog never changes readiness (M2-T12)", () => {
         ]);
         expect(Object.keys(data.dependencies as object).sort()).toEqual([
             "database",
+            "malwareScanner",
             "notifications",
             "scheduler",
+            "storage",
         ]);
         expect(JSON.stringify(res.body)).not.toMatch(
             /pending|dead|attempts|backlog|payload|customer@example|123456|legacy\.unhandled/i,

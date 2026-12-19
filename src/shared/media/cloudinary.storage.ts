@@ -82,6 +82,40 @@ export class CloudinaryStorage {
     }
 
     /**
+     * Read-only operational probe for readiness reporting.
+     *
+     * Uses Cloudinary's lightweight ping endpoint with a short timeout; the caller decides whether
+     * an unavailable optional storage dependency blocks traffic (it does not).
+     */
+    public async healthCheck(): Promise<void> {
+        const config = cloudinaryConfig;
+        if (!config) {
+            throw new ServiceUnavailableError("Media storage is not configured on this server");
+        }
+        this.configure(config);
+        const timeoutMs = 2_000;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            const answer = await new Promise<unknown>((resolve, reject) => {
+                timer = setTimeout(
+                    () => reject(new Error("media storage health check timed out")),
+                    timeoutMs,
+                );
+                void cloudinary.api.ping({ timeout: timeoutMs }).then(resolve, reject);
+            });
+            if (
+                !answer ||
+                typeof answer !== "object" ||
+                (answer as { status?: unknown }).status !== "ok"
+            ) {
+                throw new Error("media storage health check returned an unexpected answer");
+            }
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
+    }
+
+    /**
      * Streams one file to Cloudinary.
      *
      * @throws {ServiceUnavailableError} when credentials are absent or the

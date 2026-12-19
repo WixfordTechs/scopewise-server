@@ -67,7 +67,9 @@
     "reset:staff-2fa": "node --env-file-if-exists=.env --import tsx scripts/reset-staff-2fa.ts",
     "check:types": "node scripts/check-types.mjs",
     "smoke:health": "node scripts/smoke-health.mjs",
-    "outbox:status": "node --env-file-if-exists=.env --import tsx scripts/outbox-status.ts"
+    "outbox:status": "node --env-file-if-exists=.env --import tsx scripts/outbox-status.ts",
+    "env:check": "node --env-file-if-exists=.env --import tsx scripts/check-env.ts",
+    "db:verify": "pnpm indexes:check && pnpm audit:verify-role"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",

@@ -218,3 +218,16 @@ Local `.env` files are ignored by git; never place a real production credential 
 | No secret printed during this task | this document, and the shell history of the task     | variable **names** only                             |
 
 No runtime environment variable, deployment configuration or secret was changed by this task.
+
+## PR2 update — staging/deployment reference (2026-12-19)
+
+- The canonical deployment/environment reference for all three services is now
+  [`staging-deployment.md`](./staging-deployment.md) (Railway configs, required/optional/secret variables,
+  production guards, database initialization, ClamAV staging, health probes, rollback).
+- `.env.example` now documents the previously missing `FILE_SWEEP_INTERVAL_MS` and
+  `CHROMIUM_EXECUTABLE_PATH`; the `AI_*` group is part of the validated schema.
+- Server deploy preflight: `pnpm env:check` validates the full schema and prints only safe flags.
+  `pnpm db:verify` runs `indexes:check` + `audit:verify-role` with the app user.
+- Production now also rejects non-HTTPS `WEB_APP_URL`/`ADMIN_APP_URL` and non-HTTPS `CORS_ORIGINS`
+  (PR1), and `scopewise-web`/`scopewise-admin` reject non-HTTPS `API_BASE_URL` in production.
+- Backup/restore procedure (documented, not yet drilled): [`backup-and-recovery.md`](./backup-and-recovery.md).

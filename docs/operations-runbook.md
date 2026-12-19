@@ -38,6 +38,17 @@ Dependency statuses: `healthy` · `degraded` · `unavailable` ·
   else `not_configured`. It never blocks readiness (optional subsystem).
   Channel/retention policy beyond approved lifecycle mail stays
   X-NOT-01 OPEN — see [`notifications-outbox.md`](./notifications-outbox.md).
+- `storage` — object storage (Cloudinary): `not_configured` when credentials
+  are absent; otherwise a bounded read-only `ping` returns `healthy` or
+  `unavailable`. Never blocks readiness; uploads still fail closed with 503
+  when storage is unavailable.
+- `malwareScanner` — ClamAV (`clamd`): `healthy` when `zPING` answers `PONG`,
+  `not_configured` in production without `CLAMD_*`, `unavailable` when the
+  daemon cannot answer. Never blocks readiness; uploads fail closed (503)
+  when the scanner is unavailable, and an unscanned file is never marked clean.
+- Staging/production deployment and backup guidance:
+  [`staging-deployment.md`](./staging-deployment.md) and
+  [`backup-and-recovery.md`](./backup-and-recovery.md).
 
 Distinguish the two probes: liveness failing means _restart the process_;
 readiness failing means _stop routing new work here, investigate the named

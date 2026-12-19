@@ -1,7 +1,8 @@
 import express from "express";
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { ErrorMiddleware } from "@middleware/error.middleware.js";
+import { setErrorReporter, type ErrorReport } from "@shared/errors/error-reporter.js";
 import {
     ErrorCode,
     PreconditionFailedError,
@@ -72,6 +73,39 @@ describe("error envelope contract", () => {
             expect(JSON.stringify(res.body)).not.toContain("secret");
             expect(res.body.error.stack).toBeUndefined();
         }
+    });
+});
+
+describe("unexpected-error tracking hook", () => {
+    afterEach(() => setErrorReporter(null));
+
+    it("reports bounded fields only and never leaks them into the response", async () => {
+        const reports: ErrorReport[] = [];
+        setErrorReporter((report) => reports.push(report));
+
+        const res = await request(app).get("/bug?token=abc123");
+
+        expect(res.status).toBe(500);
+        expect(reports).toHaveLength(1);
+        expect(reports[0]).toMatchObject({
+            code: ErrorCode.INTERNAL_ERROR,
+            statusCode: 500,
+            method: "GET",
+            route: "/bug",
+            environment: expect.any(String),
+            occurredAt: expect.any(String),
+        });
+        expect(JSON.stringify(reports[0])).not.toMatch(/secret|token|cookie|authorization/i);
+    });
+
+    it("ignores a failing reporter so telemetry cannot break the response", async () => {
+        setErrorReporter(() => {
+            throw new Error("reporter failed");
+        });
+
+        const res = await request(app).get("/bug");
+        expect(res.status).toBe(500);
+        expect(res.body.error.code).toBe(ErrorCode.INTERNAL_ERROR);
     });
 });
 
