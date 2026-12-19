@@ -3,15 +3,8 @@ import { auditService, type AuditService } from "@shared/audit/audit.service.js"
 import { ConflictError, PreconditionFailedError } from "@shared/errors/app.error.js";
 import type { AuthenticatedStaff } from "@modules/staff-auth/types/staff-auth.types.js";
 import { StaffModel } from "@modules/staff-auth/models/staff.model.js";
-import { revenue_streams, type RevenueStream } from "@modules/money/money.constants.js";
+import { fee_units, revenue_streams, type RevenueStream } from "@modules/money/money.constants.js";
 import { FeeVersionModel } from "@modules/money/models/fee-version.model.js";
-
-const units: Record<RevenueStream, string> = {
-    subscription: "per month",
-    sponsorship: "per month",
-    introduction: "per introduction",
-    transaction: "of each released milestone",
-};
 
 /** Versioned fee schedule (F-09, M14-T04). Versions are never edited; a posting records the one it used. */
 export class FeeService {
@@ -100,7 +93,7 @@ export class FeeService {
                     version,
                     kind: input.category === "transaction" ? "percent" : "fixed",
                     value: input.value,
-                    unit: units[input.category],
+                    unit: fee_units[input.category],
                     effectiveFrom: input.effectiveFrom,
                     tax: input.tax,
                     region: input.region,

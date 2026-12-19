@@ -64,3 +64,11 @@ export type PayoutStatus = (typeof payout_statuses)[number];
 export const refund_statuses = ["processing", "done"] as const;
 export const fee_taxes = ["Exclusive · VAT where required", "Inclusive of VAT", "No tax"] as const;
 export const fee_regions = ["All countries", "Bangladesh only", "Outside Bangladesh"] as const;
+
+/** Fixed display labels for each fee version; the sponsorship campaign label follows N-DEF-02. */
+export const fee_units: Readonly<Record<RevenueStream, string>> = {
+    subscription: "per month",
+    sponsorship: "per campaign",
+    introduction: "per introduction",
+    transaction: "of each released milestone",
+};
