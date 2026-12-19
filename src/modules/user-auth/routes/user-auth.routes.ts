@@ -28,6 +28,7 @@ import {
     type PublicConsultationRequestInput,
 } from "@modules/crm/crm.schemas.js";
 import { registerMarketRoutes } from "@modules/marketplace/routes/market.customer.routes.js";
+import { emptyBodySchema } from "@modules/marketplace/marketplace.schemas.js";
 import { legalPageParamSchema, legalService } from "@modules/settings/legal.service.js";
 import { consentService } from "@modules/crm/services/consent.service.js";
 import { crmService } from "@modules/crm/services/crm.service.js";
@@ -508,6 +509,8 @@ export const createUserAuthRouter = (): Router => {
     router.post(
         "/briefs/:briefId/estimates",
         ...clientProfileGuards,
+        // The server prices the locked Scope Pack; a client cannot post hours or a total.
+        validateBody(emptyBodySchema),
         idempotentCommand(
             {
                 operationId: "estimate.create",

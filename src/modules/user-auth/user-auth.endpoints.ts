@@ -839,6 +839,7 @@ const core_user_endpoints: readonly UserEndpoint[] = [
         path: "/briefs/{briefId}/estimates",
         summary: "Issue an immutable estimate snapshot from the locked Scope Pack (idempotent)",
         access: session,
+        body: z.object({}).strict(),
         success: {
             status: 200,
             description: "The newly issued snapshot",
