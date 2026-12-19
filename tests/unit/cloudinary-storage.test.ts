@@ -4,19 +4,25 @@ const mocks = vi.hoisted(() => {
     const uploadStream = vi.fn();
     const destroy = vi.fn();
     const resources = vi.fn();
+    const rename = vi.fn();
+    const resource = vi.fn();
     const config = vi.fn();
     const privateDownload = vi.fn(
         (publicId: string, format: string, options: { expires_at?: number }) =>
             `https://api.cloudinary.com/v1_1/test-cloud/raw/download?public_id=${encodeURIComponent(publicId)}&format=${format}&expires_at=${options.expires_at ?? 0}&signature=test`,
     );
-    return { uploadStream, destroy, resources, config, privateDownload };
+    return { uploadStream, destroy, resources, rename, resource, config, privateDownload };
 });
 
 vi.mock("cloudinary", () => ({
     v2: {
         config: mocks.config,
-        uploader: { upload_stream: mocks.uploadStream, destroy: mocks.destroy },
-        api: { resources: mocks.resources },
+        uploader: {
+            upload_stream: mocks.uploadStream,
+            destroy: mocks.destroy,
+            rename: mocks.rename,
+        },
+        api: { resources: mocks.resources, resource: mocks.resource },
         utils: { private_download_url: mocks.privateDownload },
     },
 }));
@@ -59,6 +65,8 @@ beforeEach(() => {
         },
     );
     mocks.destroy.mockResolvedValue({ result: "ok" });
+    mocks.rename.mockResolvedValue({ public_id: "scopewise/market-files/legacy.pdf" });
+    mocks.resource.mockResolvedValue({ public_id: "scopewise/market-files/legacy.pdf" });
 });
 
 afterEach(() => {
@@ -255,5 +263,69 @@ describe("CloudinaryStorage list", () => {
             scope: "documents",
         });
         expect(page.items[1]?.scope).toBe("general");
+    });
+});
+
+describe("CloudinaryStorage makePrivate (X-FILE-02 follow-up)", () => {
+    it("moves an uploaded asset to private without changing its public id", async () => {
+        const { storage } = await loadStorage();
+
+        await expect(
+            storage.makePrivate({
+                publicId: "scopewise/market-files/legacy.pdf",
+                resourceType: "raw",
+            }),
+        ).resolves.toBe("converted");
+        expect(mocks.rename).toHaveBeenCalledWith(
+            "scopewise/market-files/legacy.pdf",
+            "scopewise/market-files/legacy.pdf",
+            {
+                resource_type: "raw",
+                type: "upload",
+                to_type: "private",
+                invalidate: true,
+                overwrite: false,
+            },
+        );
+    });
+
+    it("treats an asset already private in Cloudinary as converted for a rerun", async () => {
+        mocks.rename.mockRejectedValue(new Error("already exists"));
+        mocks.resource.mockResolvedValue({ public_id: "scopewise/market-files/legacy.pdf" });
+        const { storage } = await loadStorage();
+
+        await expect(
+            storage.makePrivate({
+                publicId: "scopewise/market-files/legacy.pdf",
+                resourceType: "raw",
+            }),
+        ).resolves.toBe("already_private");
+        expect(mocks.resource).toHaveBeenCalledWith("scopewise/market-files/legacy.pdf", {
+            resource_type: "raw",
+            type: "private",
+        });
+    });
+
+    it("fails with 503 when the rename fails and the asset is not private", async () => {
+        mocks.rename.mockRejectedValue(new Error("boom"));
+        mocks.resource.mockRejectedValue(new Error("not found"));
+        const { storage, errors } = await loadStorage();
+
+        await expect(
+            storage.makePrivate({
+                publicId: "scopewise/market-files/legacy.pdf",
+                resourceType: "raw",
+            }),
+        ).rejects.toBeInstanceOf(errors.ServiceUnavailableError);
+    });
+
+    it("refuses ids outside the folder before calling the API", async () => {
+        const { storage, errors } = await loadStorage();
+
+        await expect(
+            storage.makePrivate({ publicId: "other-cloud/file.pdf", resourceType: "raw" }),
+        ).rejects.toBeInstanceOf(errors.BadRequestError);
+        expect(mocks.rename).not.toHaveBeenCalled();
+        expect(mocks.resource).not.toHaveBeenCalled();
     });
 });

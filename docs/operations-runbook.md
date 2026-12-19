@@ -440,6 +440,16 @@ requires an approved procedure (`notifications-outbox.md` §5), and is
   Cloudinary by hand. Infected uploads are already quarantined (row with `scan: "quarantined"`, no stored bytes) and
   the `file-sweep` job deletes them after 30 days; the uploader sees only the generic 422 message.
 
+### R13. Legacy public files (X-FILE-02 follow-up)
+
+Old project files uploaded before private delivery sit in Cloudinary as `upload` (public). The migration is
+`pnpm media:privatize` (dry run, changes nothing) and `pnpm media:privatize --apply` (renames each asset to
+`private` with the same public id and updates both the attachment and media rows). It requires Cloudinary
+credentials, skips quarantined and deleted rows, reports failures per public id without touching a failed row's
+rest of the batch, and is safe to rerun. Use `--limit=N` for a capped batch; the Admin API check used only for an
+already-private rerun is rate-limited on Cloudinary's free plan. After the pass, a second dry run should report
+0 legacy files.
+
 ## 8. Backup and disaster recovery — pending approval
 
 **Not implemented.** Backup configuration, restore drills, RPO/RTO and DR

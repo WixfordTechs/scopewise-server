@@ -191,6 +191,64 @@ export class CloudinaryStorage {
     }
 
     /**
+     * Converts a legacy public (`upload`) asset to `private` without changing its public id (X-FILE-02 follow-up).
+     *
+     * Cloudinary's rename API can change the delivery type when `to_type` is set; passing the same public id keeps
+     * every stored reference valid while the old public URL stops working. A rerun finds the asset already private
+     * (for example after a partial migration) and reports `already_private` instead of failing.
+     */
+    public async makePrivate(input: {
+        publicId: string;
+        resourceType: string;
+    }): Promise<"converted" | "already_private"> {
+        if (!isOwnedPublicId(input.publicId)) {
+            throw new BadRequestError("That file does not belong to this deployment", {
+                errors: [{ field: "publicId", message: "Outside the configured media folder" }],
+            });
+        }
+        const config = cloudinaryConfig;
+        if (!config) {
+            throw new ServiceUnavailableError("Media storage is not configured on this server");
+        }
+        this.configure(config);
+        const resourceType = ["image", "video", "raw"].includes(input.resourceType)
+            ? input.resourceType
+            : "raw";
+        try {
+            await cloudinary.uploader.rename(input.publicId, input.publicId, {
+                resource_type: resourceType,
+                type: "upload",
+                to_type: "private",
+                invalidate: true,
+                overwrite: false,
+            });
+            logger.info({ publicId: input.publicId }, "media converted to private");
+            return "converted";
+        } catch (err) {
+            // A rerun after a partial failure finds the bytes already under `private`; confirm before failing.
+            try {
+                const existing: unknown = await cloudinary.api.resource(input.publicId, {
+                    resource_type: resourceType,
+                    type: "private",
+                });
+                if (existing) {
+                    logger.warn({ publicId: input.publicId }, "media is already private");
+                    return "already_private";
+                }
+            } catch {
+                // Fall through to the original failure below.
+            }
+            logger.error(
+                { err, publicId: input.publicId },
+                "cloudinary conversion to private failed",
+            );
+            throw new ServiceUnavailableError("The file could not be converted to private", {
+                cause: err,
+            });
+        }
+    }
+
+    /**
      * Deletes one asset.
      *
      * A file that is already gone is treated as success: the caller asked for

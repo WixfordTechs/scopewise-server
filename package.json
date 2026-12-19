@@ -56,6 +56,7 @@
     "seed:consent-demo": "node --env-file-if-exists=.env --import tsx scripts/seed-demo-consent.ts",
     "seed:fees-demo": "node --env-file-if-exists=.env --import tsx scripts/seed-demo-fees.ts",
     "seed:e2e": "node --import tsx scripts/seed-e2e.ts",
+    "media:privatize": "node --env-file-if-exists=.env --import tsx scripts/migrate-legacy-public-files.ts",
     "seed:estimation-demo": "node --env-file-if-exists=.env --import tsx scripts/seed-demo-estimation.ts",
     "seed:legal-demo": "node --env-file-if-exists=.env --import tsx scripts/seed-demo-legal.ts",
     "seed:demo": "pnpm seed:staff && pnpm seed:legal-demo && pnpm seed:estimation-demo && pnpm seed:consent-demo && pnpm seed:fees-demo",

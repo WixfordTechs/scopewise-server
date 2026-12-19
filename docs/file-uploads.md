@@ -29,8 +29,12 @@ thread re-mints the link on every read rather than storing a usable address. Not
 one simply stops working.
 
 Rows written before this change have no delivery type and default to `upload`, so their stored asset is still public
-even though the API hands out a signed, expiring link for it. Converting those old assets to `private` (Cloudinary
-re-type) is a deployment step, not something existing rows can do themselves.
+even though the API hands out a signed, expiring link for it. `pnpm media:privatize` (`scripts/migrate-legacy-public-files.ts`,
+service in `src/modules/media/services/legacy-public-migration.ts`) moves each legacy asset to Cloudinary `private`
+without changing its public id (rename `to_type: private`) and updates the attachment and media rows. It is a dry run
+unless `--apply` is passed, can be capped with `--limit=N`, skips quarantined and deleted rows, reports per-file
+failures, and is safe to rerun: an asset already private in Cloudinary is reported as `already_private` and the rows
+are still corrected.
 
 **Every upload is scanned for malware before it is stored (X-FILE-01, decided 2026-12-19: self-hosted ClamAV).**
 The server streams the upload buffer directly from memory to `clamd` using its `INSTREAM` protocol over a Unix socket
@@ -95,14 +99,17 @@ content alone.
   fail-closed and development EICAR-only selection; `parseClamdReply` strictness.
 - `tests/unit/env-schema.test.ts` — `CLAMD_*` defaults, socket vs TCP config and the both-set rejection.
 - `tests/unit/cloudinary-storage.test.ts` — private upload option, signed link expiry window, raw-id format
-  handling.
+  handling, and `makePrivate` (rename to private, already-private rerun, failure and folder fence).
+- `tests/db/file-migration.db.test.ts` — legacy public rows (including a raw row with no delivery type) are listed
+  by a dry run, converted with both attachment and media rows updated, skipped when private/quarantined/deleted,
+  idempotent on rerun, capped by `--limit`, and one failed asset does not stop the others.
 
 ## Open items (not implemented here)
 
-| Item                                                              | ID / owner          | Status                                   |
-| ----------------------------------------------------------------- | ------------------- | ---------------------------------------- |
-| Convert pre-existing public (`upload`) project files to `private` | X-FILE-02 follow-up | deployment step, no migration script yet |
-| File retention periods, data residency, processor regions         | N-LEG-02            | owner / legal before launch              |
-| Storage provider replacement                                      | X-OPS-01 / owner    | deferred (Cloudinary kept)               |
+| Item                                                              | ID / owner          | Status                                                         |
+| ----------------------------------------------------------------- | ------------------- | -------------------------------------------------------------- |
+| Convert pre-existing public (`upload`) project files to `private` | X-FILE-02 follow-up | built 2026-12-19: `pnpm media:privatize` (dry run) / `--apply` |
+| File retention periods, data residency, processor regions         | N-LEG-02            | owner / legal before launch                                    |
+| Storage provider replacement                                      | X-OPS-01 / owner    | deferred (Cloudinary kept)                                     |
 
 No provider was added, no quota or retention number was invented, and no authorization semantics were changed.
