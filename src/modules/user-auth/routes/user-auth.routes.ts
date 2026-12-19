@@ -35,6 +35,11 @@ import { consultationService } from "@modules/crm/services/consultation.service.
 import { withTransaction } from "@shared/database/transaction.js";
 import { ApiResponse } from "@shared/http/api-response.js";
 import { userNotificationService } from "@modules/notifications/services/user-notification.service.js";
+import {
+    notificationPreferenceService,
+    type NotificationCategory,
+} from "@modules/notifications/services/notification-preference.service.js";
+import { updateNotificationPreferencesSchema } from "@modules/notifications/notifications.schemas.js";
 import { saveAgencyRateCardSchema } from "@modules/rates/rate-card.schemas.js";
 import { ClientProfileController } from "@modules/profile/controllers/client-profile.controller.js";
 import {
@@ -110,6 +115,27 @@ export const createUserAuthRouter = (): Router => {
         ...anyCustomer,
         asyncHandler(async (req, res) => {
             ApiResponse.ok(res, await userNotificationService.markAllRead(customerId(req)));
+        }),
+    );
+    router.get(
+        "/notifications/preferences",
+        ...anyCustomer,
+        asyncHandler(async (req, res) => {
+            ApiResponse.ok(res, await notificationPreferenceService.get(customerId(req)));
+        }),
+    );
+    router.patch(
+        "/notifications/preferences",
+        ...anyCustomer,
+        validateBody(updateNotificationPreferencesSchema),
+        asyncHandler(async (req, res) => {
+            ApiResponse.ok(
+                res,
+                await notificationPreferenceService.update(
+                    customerId(req),
+                    req.body as Partial<Record<NotificationCategory, boolean>>,
+                ),
+            );
         }),
     );
     router.patch(

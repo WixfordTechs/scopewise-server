@@ -1,6 +1,7 @@
 /** Every Mongoose model, so tools can see the whole schema. A test fails if one is missing. */
 import "@modules/media/models/media.model.js";
 import "@modules/notifications/models/device-token.model.js";
+import "@modules/notifications/models/notification-preference.model.js";
 import "@modules/notifications/models/staff-notification.model.js";
 import "@modules/review/models/review.model.js";
 import "@modules/staff-auth/models/staff-login-attempt.model.js";

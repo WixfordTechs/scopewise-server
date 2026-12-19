@@ -22,6 +22,11 @@ import {
     user_roles,
     week_starts,
 } from "@modules/user-auth/constants/user-auth.constants.js";
+import {
+    notificationPreferencesSchema,
+    updateNotificationPreferencesSchema,
+} from "@modules/notifications/notifications.schemas.js";
+
 const notificationFeedSchema = z
     .object({
         items: z.array(
@@ -379,6 +384,33 @@ const core_user_endpoints: readonly UserEndpoint[] = [
             data: z.object({ updated: z.number().int(), unreadCount: z.literal(0) }).strict(),
         },
         errors: [401, 503],
+    },
+    {
+        method: "get",
+        path: "/notifications/preferences",
+        summary:
+            "Your in-app notification preferences (messages, bids and delivery updates; every category defaults to on)",
+        access: session,
+        success: {
+            status: 200,
+            description: "The preferences",
+            data: notificationPreferencesSchema,
+        },
+        errors: [401, 503],
+    },
+    {
+        method: "patch",
+        path: "/notifications/preferences",
+        summary:
+            "Change your in-app notification preferences (payment, dispute, moderation and account notices are always on)",
+        access: session,
+        body: updateNotificationPreferencesSchema,
+        success: {
+            status: 200,
+            description: "The saved preferences",
+            data: notificationPreferencesSchema,
+        },
+        errors: [400, 401, 503],
     },
     {
         method: "patch",
