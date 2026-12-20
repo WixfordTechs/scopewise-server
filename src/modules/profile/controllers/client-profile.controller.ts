@@ -1,15 +1,17 @@
 import type { Request, Response } from "express";
-import { UnauthorizedError } from "@shared/errors/app.error.js";
+import { BadRequestError, UnauthorizedError } from "@shared/errors/app.error.js";
 import { ApiResponse } from "@shared/http/api-response.js";
 import { clientProfileService } from "@modules/profile/services/client-profile.service.js";
 import { agencyProfileService } from "@modules/profile/services/agency-profile.service.js";
 import { verificationService } from "@modules/profile/services/verification.service.js";
 import { portfolioService } from "@modules/profile/services/portfolio.service.js";
+import { profileMediaService } from "@modules/profile/services/profile-media.service.js";
 import { agencyMemberService } from "@modules/profile/services/agency-member.service.js";
 import { verificationApplicationService } from "@modules/verification/services/verification-application.service.js";
 import type { AttachVerificationDocumentInput } from "@modules/verification/verification.schemas.js";
 import {
     clientProfileSchema,
+    profileMediaPurposeSchema,
     type ChangeAgencyMemberRoleInput,
     type CreatePortfolioItemInput,
     type InviteAgencyMemberInput,
@@ -48,6 +50,38 @@ export class ClientProfileController {
     public static verification = async (req: Request, res: Response): Promise<void> => {
         if (!req.customer) throw new UnauthorizedError("Authentication required");
         ApiResponse.ok(res, await verificationService.forUser(req.customer.id, req.customer.roles));
+    };
+
+    /** M8: the agency's own application detail (documents, review notes, decision reason). */
+    public static verificationApplication = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        ApiResponse.ok(
+            res,
+            await verificationApplicationService.forAgency(req.customer.id, req.customer.roles),
+        );
+    };
+
+    /** M7/M8: upload a file for a portfolio entry or verification evidence; returns its media id. */
+    public static profileMedia = async (req: Request, res: Response): Promise<void> => {
+        if (!req.customer) throw new UnauthorizedError("Authentication required");
+        const purpose = profileMediaPurposeSchema.parse(String(req.params.purpose ?? ""));
+        const rawName = req.header("x-file-name") ?? "";
+        let filename: string;
+        try {
+            filename = decodeURIComponent(rawName).slice(0, 255);
+        } catch {
+            throw new BadRequestError("The file name could not be read.");
+        }
+        const media = await profileMediaService.upload(req.customer.id, req.customer.roles, {
+            purpose,
+            filename,
+            contentType: req.header("content-type") ?? "application/octet-stream",
+            bytes: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+        });
+        ApiResponse.ok(res, media, {
+            message:
+                purpose === "portfolio" ? "Portfolio file uploaded" : "Verification file uploaded",
+        });
     };
 
     public static listPortfolio = async (req: Request, res: Response): Promise<void> => {

@@ -183,6 +183,7 @@ export class PortfolioService {
             _id: { $in: ids },
             ownerId: agencyUserId,
             status: "active",
+            scope: "portfolio",
         }).exec();
         const byId = new Map(rows.map((row) => [row._id.toString(), row]));
 

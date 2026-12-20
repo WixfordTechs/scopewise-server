@@ -24,7 +24,7 @@ import {
     type VerificationCheckState,
     type VerificationStatus,
 } from "@modules/profile/models/client-profile.model.js";
-import { resolveAgencyWriter } from "@modules/profile/services/agency-scope.js";
+import { resolveAgencyActor, resolveAgencyWriter } from "@modules/profile/services/agency-scope.js";
 import {
     VerificationApplicationModel,
     type VerificationApplicationDoc,
@@ -84,6 +84,16 @@ export class VerificationApplicationService {
         return VerificationApplicationModel.findOne({ agencyUserId: toId(agencyUserId, "agency") })
             .sort({ createdAt: -1 })
             .exec();
+    }
+
+    /** The agency's own view of its current (or most recent) application, including documents and review notes. */
+    public async forAgency(
+        userId: string,
+        roles: readonly string[],
+    ): Promise<VerificationApplicationView | null> {
+        const actor = await resolveAgencyActor(userId, roles);
+        const doc = await this.currentFor(actor.agencyUserId.toString());
+        return doc ? toApplicationView(doc) : null;
     }
 
     public async byId(applicationId: string): Promise<VerificationApplicationDoc> {
@@ -164,6 +174,7 @@ export class VerificationApplicationService {
             _id: mediaId,
             ownerId: agencyUserId,
             status: "active",
+            scope: "verification",
         }).exec();
         if (!media) {
             // Ownership is part of the query, so someone else's file is indistinguishable from a bad id.

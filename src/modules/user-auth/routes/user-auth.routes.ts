@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { ipKeyGenerator } from "express-rate-limit";
 import { createRateLimiter } from "@shared/rate-limit/rate-limiter.js";
 import { asyncHandler } from "@utils/async.handler.js";
@@ -43,6 +43,7 @@ import {
 import { updateNotificationPreferencesSchema } from "@modules/notifications/notifications.schemas.js";
 import { saveAgencyRateCardSchema } from "@modules/rates/rate-card.schemas.js";
 import { ClientProfileController } from "@modules/profile/controllers/client-profile.controller.js";
+import { file_upload_body_limit } from "@modules/media/services/file.service.js";
 import {
     applyForVerificationSchema,
     attachVerificationDocumentSchema,
@@ -250,6 +251,23 @@ export const createUserAuthRouter = (): Router => {
         authenticateUser(),
         requireUserRole("client", "agency"),
         asyncHandler(ClientProfileController.verification),
+    );
+
+    // M7/M8: agency-owned media uploads for portfolio entries and verification evidence.
+    router.post(
+        "/profile/media/:purpose",
+        requireUserBff(),
+        authenticateUser(),
+        requireUserRole("agency"),
+        express.raw({ type: () => true, limit: file_upload_body_limit }),
+        asyncHandler(ClientProfileController.profileMedia),
+    );
+    router.get(
+        "/profile/verification/application",
+        requireUserBff(),
+        authenticateUser(),
+        requireUserRole("agency"),
+        asyncHandler(ClientProfileController.verificationApplication),
     );
 
     // M8 (N-VET-01): the agency's own side of vetting. Evidence is attached first — that attach is what

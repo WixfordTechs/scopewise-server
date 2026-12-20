@@ -64,6 +64,7 @@ import {
     inviteAgencyMemberSchema,
     portfolioItemSchema,
     portfolioListSchema,
+    profileMediaViewSchema,
     updatePortfolioItemSchema,
     verificationSummarySchema,
     updateAgencyProfileSchema,
@@ -596,6 +597,34 @@ const core_user_endpoints: readonly UserEndpoint[] = [
             status: 200,
             description: "The seven checks, what is pending and what to do next",
             data: verificationSummarySchema,
+        },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "post",
+        path: "/profile/media/{purpose}",
+        role: "agency",
+        summary:
+            "Upload a portfolio image/file or private verification evidence (raw bytes; filename in x-file-name)",
+        access: session,
+        success: {
+            status: 200,
+            description: "The uploaded media reference",
+            data: profileMediaViewSchema,
+        },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/profile/verification/application",
+        role: "agency",
+        summary:
+            "Your agency's current or most recent verification application, including documents and review notes",
+        access: session,
+        success: {
+            status: 200,
+            description: "The application, or null when none has been started",
+            data: verificationApplicationSchema.nullable(),
         },
         errors: [401, 403, 503],
     },

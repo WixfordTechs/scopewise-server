@@ -370,3 +370,22 @@ export type AgencyMemberView = z.infer<typeof agencyMemberSchema>;
 export type AgencyMemberList = z.infer<typeof agencyMemberListSchema>;
 export type InviteAgencyMemberInput = z.infer<typeof inviteAgencyMemberSchema>;
 export type ChangeAgencyMemberRoleInput = z.infer<typeof changeAgencyMemberRoleSchema>;
+
+/* ── Profile media uploads (portfolio / verification evidence) ─────────────────────────────────── */
+
+export const profile_media_purposes = ["portfolio", "verification"] as const;
+export const profileMediaPurposeSchema = z.enum(profile_media_purposes);
+export type ProfileMediaPurpose = z.infer<typeof profileMediaPurposeSchema>;
+
+export const profileMediaViewSchema = z
+    .object({
+        mediaId: z.string(),
+        filename: z.string(),
+        contentType: z.string(),
+        bytes: z.number().int().min(1),
+        purpose: profileMediaPurposeSchema,
+        /** Only portfolio media is public; verification evidence stays private behind staff access. */
+        url: z.string().nullable(),
+    })
+    .strict();
+export type ProfileMediaView = z.infer<typeof profileMediaViewSchema>;
