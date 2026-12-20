@@ -178,6 +178,12 @@ export const envSchema = z
         CHROMIUM_EXECUTABLE_PATH: z.string().trim().min(1).optional(),
 
         /**
+         * How many PDF renders may run one Chromium process at a time. Each browser is launched per render and
+         * costs a few hundred MB of RSS, so this is bounded explicitly instead of by request concurrency.
+         */
+        PDF_RENDER_CONCURRENCY: EnvPrimitives.integer(2, { min: 1, max: 8 }),
+
+        /**
          * Firebase Cloud Messaging. Optional as a group: without credentials
          * push notifications are skipped and the app still boots.
          */

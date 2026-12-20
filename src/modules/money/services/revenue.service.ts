@@ -9,6 +9,13 @@ const labels: Record<(typeof revenue_streams)[number], { label: string; descript
     introduction: { label: "Introductions", description: "Fee per approved introduction" },
     transaction: { label: "Transaction fees", description: "Percent of each released milestone" },
 };
+/** Dhaka months: a plain +06:00 offset, applied in the database rather than by loading every line. */
+const revenue_timezone = "+06:00";
+/** How many recent ledger lines the view shows (the old in-memory slice was the newest 50). */
+const revenue_ledger_page_limit = 50;
+
+const signed = (row: { direction: string; amountMinor: number }): number =>
+    row.direction === "credit" ? row.amountMinor : -row.amountMinor;
 
 /** Revenue views (F-10): every number is a sum of ledger lines and nothing else. */
 export class RevenueService {
@@ -28,29 +35,55 @@ export class RevenueService {
             };
         });
         const first = months[0]!.start;
-        const rows = await LedgerEntryModel.find({
-            account: { $in: revenue_streams.map((s) => `revenue_${s}` as LedgerAccount) },
-            postedAt: { $gte: first },
-        })
-            .sort({ postedAt: -1 })
-            .lean()
-            .exec();
-        const monthOf = (at: Date): string => {
-            const d = new Date(at.getTime() + 6 * 3_600_000);
-            return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-        };
-        const signed = (r: { direction: string; amountMinor: number }): number =>
-            r.direction === "credit" ? r.amountMinor : -r.amountMinor;
+        const accounts = revenue_streams.map((stream) => `revenue_${stream}` as LedgerAccount);
+        // Six months of ledger lines are aggregated in MongoDB and only the newest page is loaded, so the
+        // dashboard's memory is bounded by the page size rather than by total revenue history.
+        const [totals, rows] = await Promise.all([
+            LedgerEntryModel.aggregate<{
+                readonly _id: { readonly account: string; readonly month: string };
+                readonly totalMinor: number;
+            }>([
+                { $match: { account: { $in: accounts }, postedAt: { $gte: first } } },
+                {
+                    $group: {
+                        _id: {
+                            account: "$account",
+                            month: {
+                                $dateToString: {
+                                    format: "%Y-%m",
+                                    date: "$postedAt",
+                                    timezone: revenue_timezone,
+                                },
+                            },
+                        },
+                        totalMinor: {
+                            $sum: {
+                                $cond: [
+                                    { $eq: ["$direction", "credit"] },
+                                    "$amountMinor",
+                                    { $multiply: ["$amountMinor", -1] },
+                                ],
+                            },
+                        },
+                    },
+                },
+            ]).exec(),
+            LedgerEntryModel.find({
+                account: { $in: accounts },
+                postedAt: { $gte: first },
+            })
+                .sort({ postedAt: -1, _id: -1 })
+                .limit(revenue_ledger_page_limit)
+                .lean()
+                .exec(),
+        ]);
+        const totalsByAccountMonth = new Map(
+            totals.map((row) => [`${row._id.account}:${row._id.month}`, row.totalMinor]),
+        );
         const streams = revenue_streams.map((stream) => ({
             key: stream,
             ...labels[stream],
-            values: months.map((m) =>
-                rows
-                    .filter(
-                        (r) => r.account === `revenue_${stream}` && monthOf(r.postedAt) === m.key,
-                    )
-                    .reduce((sum, r) => sum + signed(r), 0),
-            ),
+            values: months.map((m) => totalsByAccountMonth.get(`revenue_${stream}:${m.key}`) ?? 0),
         }));
         const nonRevenue = [];
         for (const [key, label, account] of [
@@ -69,7 +102,7 @@ export class RevenueService {
         return {
             months: months.map((m) => m.label),
             streams,
-            ledger: rows.slice(0, 50).map((r) => ({
+            ledger: rows.map((r) => ({
                 id: r._id.toString(),
                 stream: r.stream ?? "transaction",
                 description: r.memo,

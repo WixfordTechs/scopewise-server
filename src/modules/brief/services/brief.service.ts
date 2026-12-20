@@ -99,6 +99,7 @@ export class BriefService {
     public async list(userId: string) {
         const rows = await BriefModel.find({ userId: new Types.ObjectId(userId) })
             .sort({ createdAt: -1 })
+            .lean()
             .exec();
         return rows.map(toView);
     }

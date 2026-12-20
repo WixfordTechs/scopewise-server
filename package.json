@@ -69,7 +69,8 @@
     "smoke:health": "node scripts/smoke-health.mjs",
     "outbox:status": "node --env-file-if-exists=.env --import tsx scripts/outbox-status.ts",
     "env:check": "node --env-file-if-exists=.env --import tsx scripts/check-env.ts",
-    "db:verify": "pnpm indexes:check && pnpm audit:verify-role"
+    "db:verify": "pnpm indexes:check && pnpm audit:verify-role",
+    "memory:benchmark": "node scripts/memory-benchmark.mjs"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",

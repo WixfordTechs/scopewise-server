@@ -72,6 +72,23 @@ describe("auth failure metrics (M2-T10)", () => {
     });
 });
 
+describe("process memory metrics", () => {
+    it("exposes the bounded memory kinds with numeric values on scrape", async () => {
+        const text = await MetricsRegistry.get().render();
+        for (const kind of ["heap_used", "heap_total", "external", "array_buffers", "rss"]) {
+            const line = text
+                .split("\n")
+                .find(
+                    (entry) =>
+                        entry.startsWith("process_memory_usage_bytes{") &&
+                        entry.includes(`kind="${kind}"`),
+                );
+            expect(line, kind).toBeDefined();
+            expect(Number(line!.trim().split(/\s+/).pop()), kind).toBeGreaterThan(0);
+        }
+    });
+});
+
 describe("scheduler metrics (M2-T10)", () => {
     it("counts retries and lease losses per job", async () => {
         const retriesBefore = await metricValue("job_retries_total", { job: "unit-probe" });

@@ -147,17 +147,38 @@ export class CloudinaryStorage {
         let uploaded: CloudinaryResourceRow;
         try {
             uploaded = await new Promise<CloudinaryResourceRow>((resolve, reject) => {
+                let settled = false;
+                let timer: ReturnType<typeof setTimeout> | undefined;
+                const settle = (error: Error | null, result?: CloudinaryResourceRow): void => {
+                    if (settled) return;
+                    settled = true;
+                    if (timer) clearTimeout(timer);
+                    if (error) reject(error);
+                    else resolve(result!);
+                };
                 const stream = cloudinary.uploader.upload_stream(options, (error, result) => {
                     if (error || !result) {
-                        reject(
+                        settle(
                             error instanceof Error
                                 ? error
                                 : new Error("cloudinary returned no upload result"),
                         );
                         return;
                     }
-                    resolve(result);
+                    settle(null, result);
                 });
+                // A hung upload stream otherwise keeps the request's 10 MB buffer and socket alive until the
+                // request timeout fires; the SDK timeout option is not a hard guarantee for upload_stream.
+                stream.once("error", (cause) => settle(cause));
+                if (!settled) {
+                    timer = setTimeout(() => {
+                        settle(
+                            new Error(`cloudinary upload timed out after ${upload_timeout_ms} ms`),
+                        );
+                        stream.destroy();
+                    }, upload_timeout_ms);
+                    timer.unref?.();
+                }
                 stream.end(input.bytes);
             });
         } catch (err) {

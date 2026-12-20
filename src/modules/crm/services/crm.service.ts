@@ -100,11 +100,30 @@ const detailOf = (doc: CrmLeadDoc) => ({
 export class CrmService {
     constructor(private readonly audit: AuditService = auditService) {}
 
-    /** The board and list: no message bodies (N-ADM-04, C-09). */
+    /**
+     * The board and list: no message bodies (N-ADM-04, C-09).
+     *
+     * The board has no pagination (N-ADM-04 approved full prototype parity), so the projection keeps each row
+     * small: message bodies are never loaded, only their ids (the summary carries `messages.length`), and lean
+     * documents avoid hydrating Mongoose instances for every lead and staff row.
+     */
     public async snapshot(viewerId: string) {
         const [leads, staff] = await Promise.all([
-            CrmLeadModel.find().sort({ lastActivityAt: -1 }).exec(),
-            StaffModel.find({ status: "active" }).sort({ name: 1 }).exec(),
+            CrmLeadModel.find()
+                .sort({ lastActivityAt: -1 })
+                .select({
+                    "messages.text": 0,
+                    "messages.channel": 0,
+                    "messages.direction": 0,
+                    "messages.at": 0,
+                })
+                .lean<CrmLeadDoc[]>()
+                .exec(),
+            StaffModel.find({ status: "active" })
+                .sort({ name: 1 })
+                .select({ name: 1, email: 1, role: 1 })
+                .lean()
+                .exec(),
         ]);
         return {
             leads: leads.map(summaryOf),

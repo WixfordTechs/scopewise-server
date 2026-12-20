@@ -9,6 +9,7 @@ Companion documents: [`mongodb-production-setup.md`](./mongodb-production-setup.
 (deploy users, index sync), [`observability-alerts.md`](./observability-alerts.md)
 (alert conditions, severity, calibration),
 [`logging-and-redaction.md`](./logging-and-redaction.md) (what may be logged),
+[`memory-management-audit.md`](./memory-management-audit.md) (memory limits, measurements, remaining risks),
 [`local-development.md`](./local-development.md) (local boot/smoke),
 [`hosting-and-proxies.md`](./hosting-and-proxies.md) (proxy facts).
 
@@ -138,6 +139,29 @@ Limitation: there is no "reject new work with 503 at the edge" beyond the
 readiness probe — in-flight requests follow the existing drain/timeout
 behavior. Deployment-level connection draining belongs to X-OPS-01.
 
+## 4a. Memory, buffers and resource limits
+
+Measured limits and the repeatable local measurement procedure live in
+[`memory-management-audit.md`](./memory-management-audit.md). Operational summary:
+
+- Node's heap limit is the runtime default unless the deployment sets
+  `NODE_OPTIONS=--max-old-space-size=…`; set it only from a measured staging
+  steady state with headroom, never to mask a leak.
+- Request bodies are bounded globally by `BODY_LIMIT` (`1mb`) and on the three
+  authenticated upload routes by a route-local raw limit (`15mb`, service check
+  `10mb`). Upload bytes are held in memory until the ClamAV scan and Cloudinary
+  upload complete.
+- PDF rendering launches one Chromium per request; concurrent browsers are
+  capped by `PDF_RENDER_CONCURRENCY` (default 2, 1-8) and a bounded queue answers
+  503 when full instead of spawning without bound.
+- `process_memory_usage_bytes{kind=...}` on `/metrics` (when enabled) reports
+  `heap_used`, `heap_total`, `external`, `array_buffers` and `rss` on each scrape;
+  `scripts/memory-benchmark.mjs` samples them under a reproducible workload.
+- Known product-shape risks (not silently paginated here) are recorded in the
+  audit: the CRM board returns every lead, brief list returns every brief for an
+  account, and PDF/document responses are base64 JSON. Each needs a product
+  decision before changing the contract.
+
 ## 5. Observability (actual signals only)
 
 Registry: the single `MetricsRegistry` (`src/middleware/metrics.middleware.ts`);
@@ -150,6 +174,7 @@ calibration live in [`observability-alerts.md`](./observability-alerts.md).
 | `http_requests_total`                | `method, route, status_code`                                                                                                             | every request (route is the matched pattern, never raw ids) |
 | `http_request_duration_seconds`      | `method, route, status_code`                                                                                                             | latency histogram                                           |
 | `http_requests_in_flight`            | `method`                                                                                                                                 | currently processing                                        |
+| `process_memory_usage_bytes`         | `kind` (`heap_used`, `heap_total`, `external`, `array_buffers`, `rss`)                                                                   | process memory by kind, refreshed on scrape                 |
 | `auth_failures_total`                | `audience` (`staff`\|`user`), `reason` (`missing_token`, `invalid_token`, `forbidden`, `bff_auth`, `invalid_credentials`, `unavailable`) | auth failures; closed enums — never email/user id/IP/token  |
 | `job_runs_total`                     | `job, status` (`success`\|`failure`)                                                                                                     | completed job runs                                          |
 | `job_duration_seconds`               | `job`                                                                                                                                    | run duration histogram                                      |

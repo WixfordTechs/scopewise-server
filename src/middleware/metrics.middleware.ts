@@ -27,6 +27,8 @@ export class MetricsRegistry {
     public readonly httpRequestDuration: Histogram<"method" | "route" | "status_code">;
     public readonly httpRequestsInFlight: Gauge<"method">;
     public readonly processUptime: Gauge<"service">;
+    /** Process memory by V8/OS kind, refreshed on every scrape (heap, external, array buffers, RSS). */
+    public readonly processMemoryUsage: Gauge<"kind">;
     public readonly jobRunsTotal: Counter<"job" | "status">;
     public readonly jobDuration: Histogram<"job">;
     public readonly jobLastSuccess: Gauge<"job">;
@@ -172,6 +174,13 @@ export class MetricsRegistry {
             labelNames: ["service"] as const,
             registers: [this.registry],
         });
+
+        this.processMemoryUsage = new Gauge({
+            name: "process_memory_usage_bytes",
+            help: "Process memory usage in bytes by kind (heap_used, heap_total, external, array_buffers, rss).",
+            labelNames: ["kind"] as const,
+            registers: [this.registry],
+        });
     }
 
     /** Process-wide singleton. */
@@ -183,6 +192,12 @@ export class MetricsRegistry {
     /** Renders all metrics in Prometheus text exposition format. */
     public async render(): Promise<string> {
         this.processUptime.set({ service: service_name }, process.uptime());
+        const usage = process.memoryUsage();
+        this.processMemoryUsage.set({ kind: "heap_used" }, usage.heapUsed);
+        this.processMemoryUsage.set({ kind: "heap_total" }, usage.heapTotal);
+        this.processMemoryUsage.set({ kind: "external" }, usage.external);
+        this.processMemoryUsage.set({ kind: "array_buffers" }, usage.arrayBuffers);
+        this.processMemoryUsage.set({ kind: "rss" }, usage.rss);
         return this.registry.metrics();
     }
 

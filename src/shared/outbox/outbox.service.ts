@@ -14,6 +14,8 @@ export interface EnqueueInput {
 }
 
 const one_minute_ms = 60_000;
+/** Most stuck processing rows one release pass may load; the next tick continues the backlog. */
+const stuck_release_batch = 200;
 
 /**
  * Exponential backoff schedule (infrastructure default until X-NOT-01
@@ -172,11 +174,14 @@ export class OutboxService {
      * dead-lettered, so the worker can emit bounded delivery metrics for lease
      * recovery instead of leaving it observable only through a log line.
      */
-    public async releaseStuck(olderThan: Date): Promise<StuckRelease> {
+    public async releaseStuck(olderThan: Date, limit = stuck_release_batch): Promise<StuckRelease> {
+        const batch = Math.min(Math.max(Math.trunc(limit), 1), stuck_release_batch);
         const stuck = await OutboxModel.find({
             status: "processing",
             claimedAt: { $lt: olderThan },
         })
+            .sort({ claimedAt: 1, _id: 1 })
+            .limit(batch)
             .select({ _id: 1, attempts: 1, type: 1 })
             .lean()
             .exec();

@@ -62,7 +62,7 @@ beforeEach(() => {
     mocks.uploadStream.mockImplementation(
         (_options: unknown, callback: (err: Error | null, result: unknown) => void) => {
             callback(null, uploadResult);
-            return { end: vi.fn() };
+            return { end: vi.fn(), once: vi.fn(), destroy: vi.fn() };
         },
     );
     mocks.destroy.mockResolvedValue({ result: "ok" });
@@ -203,7 +203,7 @@ describe("CloudinaryStorage upload", () => {
         mocks.uploadStream.mockImplementation(
             (_options: unknown, callback: (err: Error | null, result: unknown) => void) => {
                 callback(new Error("quota exceeded"), null);
-                return { end: vi.fn() };
+                return { end: vi.fn(), once: vi.fn(), destroy: vi.fn() };
             },
         );
         const { storage, errors } = await loadStorage();
@@ -211,6 +211,40 @@ describe("CloudinaryStorage upload", () => {
         await expect(
             storage.upload({ bytes: Buffer.from("x"), scope: "avatars" }),
         ).rejects.toBeInstanceOf(errors.ServiceUnavailableError);
+    });
+
+    it("bounds a hung upload stream with a timeout and destroys it", async () => {
+        vi.useFakeTimers();
+        const destroy = vi.fn();
+        mocks.uploadStream.mockImplementation(() => ({
+            end: vi.fn(),
+            once: vi.fn(),
+            destroy,
+        }));
+        const { storage, errors } = await loadStorage();
+
+        const pending = storage.upload({ bytes: Buffer.from("x"), scope: "avatars" });
+        const assertion = expect(pending).rejects.toBeInstanceOf(errors.ServiceUnavailableError);
+        await vi.advanceTimersByTimeAsync(60_000);
+        await assertion;
+        expect(destroy).toHaveBeenCalled();
+    });
+
+    it("rejects when the upload stream emits an error without calling the callback", async () => {
+        let emitError: ((cause: Error) => void) | undefined;
+        mocks.uploadStream.mockImplementation(() => ({
+            end: vi.fn(),
+            once: (event: string, listener: (cause: Error) => void) => {
+                if (event === "error") emitError = listener;
+                return undefined;
+            },
+            destroy: vi.fn(),
+        }));
+        const { storage, errors } = await loadStorage();
+
+        const pending = storage.upload({ bytes: Buffer.from("x"), scope: "avatars" });
+        emitError!(new Error("socket hang up"));
+        await expect(pending).rejects.toBeInstanceOf(errors.ServiceUnavailableError);
     });
 });
 

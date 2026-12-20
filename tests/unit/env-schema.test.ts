@@ -91,6 +91,18 @@ describe("envSchema malware scanning (X-FILE-01)", () => {
     });
 });
 
+describe("envSchema PDF rendering", () => {
+    it("defaults Chromium concurrency to two and enforces a safe range", () => {
+        const parsed = envSchema.parse(base);
+        expect(parsed.PDF_RENDER_CONCURRENCY).toBe(2);
+        expect(
+            envSchema.parse({ ...base, PDF_RENDER_CONCURRENCY: "4" }).PDF_RENDER_CONCURRENCY,
+        ).toBe(4);
+        expect(envSchema.safeParse({ ...base, PDF_RENDER_CONCURRENCY: "0" }).success).toBe(false);
+        expect(envSchema.safeParse({ ...base, PDF_RENDER_CONCURRENCY: "9" }).success).toBe(false);
+    });
+});
+
 describe("envSchema push", () => {
     it("leaves Firebase disabled when the trio is unset", () => {
         const parsed = envSchema.parse(base);
