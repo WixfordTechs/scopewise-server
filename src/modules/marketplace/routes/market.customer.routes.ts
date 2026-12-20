@@ -26,6 +26,8 @@ import { taskService } from "@modules/delivery/services/task.service.js";
 import { fileService, file_upload_body_limit } from "@modules/media/services/file.service.js";
 import { documentsService } from "@modules/documents/documents.service.js";
 import { invoiceService } from "@modules/money/services/invoice.service.js";
+import { paymentService } from "@modules/money/services/payment.service.js";
+import { verifyShurjopayPaymentSchema } from "@modules/money/payment.schemas.js";
 import { documentQuerySchema } from "@modules/documents/documents.schemas.js";
 import express from "express";
 import {
@@ -50,6 +52,7 @@ import {
     planSchema,
     updateProjectSchema,
 } from "@modules/marketplace/market.schemas.js";
+import { emptyBodySchema } from "@modules/marketplace/marketplace.schemas.js";
 import {
     inboxQuerySchema,
     threadPrefsSchema,
@@ -514,6 +517,42 @@ export const registerMarketRoutes = (router: Router): void => {
                 id(req),
                 (req.body as { text: string }).text,
                 session,
+            ),
+        ),
+    );
+
+    // ---- sandbox payment testing (ShurjoPay, local only) ----
+    router.get(
+        "/market/projects/:id/payments",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await paymentService.forProject(me(req), id(req))),
+        ),
+    );
+    router.post(
+        "/market/milestones/:id/payments",
+        ...client,
+        validateBody(emptyBodySchema),
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(
+                res,
+                await paymentService.initiateSandboxPayment(me(req), id(req), {
+                    ip: clientIp(req),
+                }),
+            ),
+        ),
+    );
+    router.post(
+        "/market/payments/shurjopay/verify",
+        ...client,
+        validateBody(verifyShurjopayPaymentSchema),
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(
+                res,
+                await paymentService.verifySandboxPayment(
+                    me(req),
+                    (req.body as { providerOrderId: string }).providerOrderId,
+                ),
             ),
         ),
     );

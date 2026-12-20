@@ -52,6 +52,7 @@ import "@modules/delivery/models/dispute.model.js";
 import "@modules/delivery/models/review.model.js";
 import "@modules/money/models/ledger-entry.model.js";
 import "@modules/money/models/fund.model.js";
+import "@modules/money/models/payment-intent.model.js";
 import "@modules/settings/models/legal-page.model.js";
 import "@modules/money/models/payout.model.js";
 import "@modules/money/models/refund.model.js";

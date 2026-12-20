@@ -11,6 +11,12 @@ import { fileListSchema, fileViewSchema } from "@modules/media/files.schemas.js"
 import { documentFileSchema, documentQuerySchema } from "@modules/documents/documents.schemas.js";
 import { invoiceListSchema } from "@modules/money/money.schemas.js";
 import {
+    paymentViewSchema,
+    projectPaymentsSchema,
+    verifyShurjopayPaymentSchema,
+} from "@modules/money/payment.schemas.js";
+import { emptyBodySchema } from "@modules/marketplace/marketplace.schemas.js";
+import {
     guestQuoteSchema,
     quoteAnswerSchema,
     quoteInputSchema,
@@ -621,6 +627,46 @@ export const market_endpoints: readonly MarketEndpoint[] = [
             data: subscriptionStatusSchema,
         },
         errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/market/projects/{id}/payments",
+        summary:
+            "ShurjoPay sandbox payment attempts on a project (test only; no real money is moved)",
+        success: {
+            status: 200,
+            description: "Sandbox provider status and payment attempts",
+            data: projectPaymentsSchema,
+        },
+        errors: [401, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/market/milestones/{id}/payments",
+        role: "client",
+        summary:
+            "Start a ShurjoPay sandbox payment for an eligible milestone and return its checkout URL (test only)",
+        body: emptyBodySchema,
+        success: {
+            status: 200,
+            description: "The sandbox payment attempt with its checkout URL while pending",
+            data: paymentViewSchema,
+        },
+        errors: [400, 401, 404, 409, 412, 503],
+    },
+    {
+        method: "post",
+        path: "/market/payments/shurjopay/verify",
+        role: "client",
+        summary:
+            "Verify a ShurjoPay sandbox payment server-side from its saved provider reference (never from browser success parameters)",
+        body: verifyShurjopayPaymentSchema,
+        success: {
+            status: 200,
+            description: "The verified, failed, cancelled or pending sandbox payment",
+            data: paymentViewSchema,
+        },
+        errors: [400, 401, 404, 409, 503],
     },
     {
         method: "get",

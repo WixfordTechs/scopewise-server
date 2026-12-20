@@ -317,3 +317,66 @@ describe("envSchema production hardening (PR1)", () => {
         expect(messages({ ...production, CORS_ORIGINS: "https://app.example.com" })).toEqual([]);
     });
 });
+
+describe("envSchema ShurjoPay sandbox (local only)", () => {
+    const sandbox = {
+        ...base,
+        SP_ENDPOINT: "https://sandbox.shurjopayment.com",
+        SP_USERNAME: "sp_sandbox",
+        SP_PASSWORD: "public-sandbox-test-value",
+        SP_PREFIX: "NOK",
+        SP_RETURN_URL: "http://localhost:5014/payments/shurjopay/return",
+    };
+    const messages = (input: object) => {
+        const result = envSchema.safeParse(input);
+        return result.success ? [] : result.error.issues.map((issue) => issue.message);
+    };
+
+    it("leaves the sandbox payment group unset by default", () => {
+        const parsed = envSchema.parse(base);
+        expect(parsed.SP_ENDPOINT).toBeUndefined();
+        expect(parsed.SP_USERNAME).toBeUndefined();
+        expect(parsed.SP_PASSWORD).toBeUndefined();
+        expect(parsed.SP_PREFIX).toBeUndefined();
+        expect(parsed.SP_RETURN_URL).toBeUndefined();
+    });
+
+    it("accepts a complete local sandbox group with the official sandbox endpoint", () => {
+        const parsed = envSchema.parse(sandbox);
+        expect(parsed.SP_ENDPOINT).toBe("https://sandbox.shurjopayment.com");
+        expect(parsed.SP_PREFIX).toBe("NOK");
+        expect(parsed.SP_RETURN_URL).toBe("http://localhost:5014/payments/shurjopay/return");
+    });
+
+    it("rejects partial groups, live endpoints, non-local return URLs and short/long prefixes", () => {
+        expect(messages({ ...base, SP_ENDPOINT: "https://sandbox.shurjopayment.com" })).toContain(
+            "SP_ENDPOINT, SP_USERNAME, SP_PASSWORD, SP_PREFIX and SP_RETURN_URL must be set together",
+        );
+        expect(messages({ ...sandbox, SP_ENDPOINT: "https://engine.shurjopayment.com" })).toContain(
+            "SP_ENDPOINT must be the ShurjoPay sandbox endpoint (https://sandbox.shurjopayment.com)",
+        );
+        expect(messages({ ...sandbox, SP_RETURN_URL: "https://app.example.com/return" })).toContain(
+            "SP_RETURN_URL must point to the local web app (localhost or 127.0.0.1)",
+        );
+        expect(messages({ ...sandbox, SP_PREFIX: "TOOLONG" })).not.toEqual([]);
+    });
+
+    it("never allows the sandbox group in production", () => {
+        const production = {
+            ...base,
+            NODE_ENV: "production",
+            WEB_APP_URL: "https://app.example.com",
+            ADMIN_APP_URL: "https://admin.example.com",
+            STAFF_ALLOWED_EMAIL_DOMAINS: "example.com",
+            STAFF_BFF_SECRET: "x".repeat(32),
+            USER_BFF_SECRET: "y".repeat(32),
+            TURNSTILE_SECRET_KEY: "turnstile-test-value",
+            STAFF_2FA_ENCRYPTION_KEY: "k".repeat(32),
+            AUDIT_EMAIL_HASH_KEY: "h".repeat(32),
+            ...sandbox,
+        };
+        expect(messages(production)).toContain(
+            "ShurjoPay sandbox configuration is not allowed in production",
+        );
+    });
+});

@@ -256,6 +256,21 @@ export const envSchema = z
 
         /** Password for the dev/test staff seed. Never read outside the seed command. */
         SEED_STAFF_PASSWORD: z.string().min(1).optional(),
+
+        /**
+         * ShurjoPay sandbox (local testing only). Optional as a complete group; never allowed in
+         * production. SP_ENDPOINT must be the public sandbox host and SP_RETURN_URL must point at the
+         * local web app return route. Real live credentials are not supported by this configuration.
+         */
+        SP_ENDPOINT: z.string().trim().url().optional(),
+        SP_USERNAME: z.string().trim().min(1).optional(),
+        SP_PASSWORD: z.string().trim().min(1).optional(),
+        SP_PREFIX: z
+            .string()
+            .trim()
+            .regex(/^[A-Za-z0-9]{1,5}$/, "SP_PREFIX must be 1-5 letters or digits")
+            .optional(),
+        SP_RETURN_URL: z.string().trim().url().optional(),
     })
     .superRefine((data, ctx) => {
         for (const origin of data.CORS_ORIGINS) {
@@ -423,6 +438,57 @@ export const envSchema = z
                 message:
                     "FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY must be set together",
             });
+        }
+
+        const spGroup = [
+            data.SP_ENDPOINT,
+            data.SP_USERNAME,
+            data.SP_PASSWORD,
+            data.SP_PREFIX,
+            data.SP_RETURN_URL,
+        ];
+        if (isPartiallySet(spGroup)) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["SP_ENDPOINT"],
+                message:
+                    "SP_ENDPOINT, SP_USERNAME, SP_PASSWORD, SP_PREFIX and SP_RETURN_URL must be set together",
+            });
+        }
+        if (spGroup.some(Boolean) && data.NODE_ENV === "production") {
+            ctx.addIssue({
+                code: "custom",
+                path: ["SP_ENDPOINT"],
+                message: "ShurjoPay sandbox configuration is not allowed in production",
+            });
+        }
+        if (
+            data.SP_ENDPOINT &&
+            data.SP_ENDPOINT.replace(/\/+$/, "") !== "https://sandbox.shurjopayment.com"
+        ) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["SP_ENDPOINT"],
+                message:
+                    "SP_ENDPOINT must be the ShurjoPay sandbox endpoint (https://sandbox.shurjopayment.com)",
+            });
+        }
+        if (data.SP_RETURN_URL) {
+            const returnUrl = (() => {
+                try {
+                    return new URL(data.SP_RETURN_URL);
+                } catch {
+                    return null;
+                }
+            })();
+            if (returnUrl === null || !["localhost", "127.0.0.1"].includes(returnUrl.hostname)) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["SP_RETURN_URL"],
+                    message:
+                        "SP_RETURN_URL must point to the local web app (localhost or 127.0.0.1)",
+                });
+            }
         }
     });
 

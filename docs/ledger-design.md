@@ -120,3 +120,8 @@ R6-01 (payment provider). Milestone invoices and credit notes are built (M14-T13
 `CN-<project>-<n>` sequences are gap-free inside the ledger transaction, VAT-inclusive with the canonical
 DEMO issuer/BIN/VAT snapshot until accountant values replace them; subscription/sponsorship/introduction
 fee invoices reuse the service once M14-T11 billing exists.
+
+**Sandbox testing note (2026-12-20):** the ShurjoPay sandbox adapter (`M14-T06` local testing only) records
+its attempts in `money_payment_intents` and deliberately does **not** write to `money_funds`, the ledger,
+invoices or milestone funding when a sandbox payment is verified (`realMoneyReceived: false`). Real
+provider funding/payouts/reconciliation remain gated on the open X-FIN-01 / R6-01 decision.
