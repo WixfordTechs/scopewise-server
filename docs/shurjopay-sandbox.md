@@ -4,6 +4,11 @@ Status: **sandbox/local testing integration**. It is not a live payment provider
 arrangement and not a paid entitlement. The production/legal payment-provider decision (X-FIN-01 /
 M14-T01 / R6-01) stays unchanged and open; this document does not alter `PRODUCT_DECISIONS.md`.
 
+This adapter now sits behind the provider-neutral boundary documented in
+[`payment-architecture.md`](./payment-architecture.md). Provider onboarding rules are in
+[`payment-provider-onboarding.md`](./payment-provider-onboarding.md) and the coupling/isolation map is in
+[`payment-coupling-list.md`](./payment-coupling-list.md).
+
 ## 1. Boundary
 
 - Only the public ShurjoPay **sandbox** endpoint is accepted: `https://sandbox.shurjopayment.com`.
@@ -47,17 +52,18 @@ Compatibility findings and how the adapter handles them:
 Add these to the ignored local `scopewise-server/.env` (never commit real values; `.env.example` has safe
 placeholders):
 
-| Variable        | Example / placeholder                             | Meaning                                             |
-| --------------- | ------------------------------------------------- | --------------------------------------------------- |
-| `SP_ENDPOINT`   | `https://sandbox.shurjopayment.com`               | Public sandbox API host; any other host is rejected |
-| `SP_USERNAME`   | `sp_sandbox`                                      | Public sandbox username                             |
-| `SP_PASSWORD`   | `<public sandbox credential>`                     | Public sandbox credential; do not commit or log     |
-| `SP_PREFIX`     | `NOK`                                             | Transaction prefix (official docs specify NOK)      |
-| `SP_RETURN_URL` | `http://localhost:5014/payments/shurjopay/return` | Local web return route                              |
+| Variable        | Example / placeholder                             | Meaning                                                                    |
+| --------------- | ------------------------------------------------- | -------------------------------------------------------------------------- |
+| `SP_ENDPOINT`   | `https://sandbox.shurjopayment.com`               | Public sandbox API host; any other host is rejected                        |
+| `SP_USERNAME`   | `sp_sandbox`                                      | Public sandbox username                                                    |
+| `SP_PASSWORD`   | `<public sandbox credential>`                     | Public sandbox credential; do not commit or log                            |
+| `SP_PREFIX`     | `NOK`                                             | Transaction prefix (official docs specify NOK)                             |
+| `SP_RETURN_URL` | `http://localhost:5014/payments/return/shurjopay` | Local web return route (old `/payments/shurjopay/return` remains an alias) |
 
 The complete group is optional: without it the API boots normally and payment endpoints answer 503
 (`ShurjoPay sandbox is not configured`). A partial group fails boot with a validation message. The group
-is rejected under `NODE_ENV=production`.
+is rejected under `NODE_ENV=production`. Provider selection is provider-neutral: `PAYMENT_ENABLED_PROVIDERS`
+and `PAYMENT_DEFAULT_PROVIDER` are validated by the same schema (see `payment-architecture.md`).
 
 Production/local separation:
 
@@ -72,20 +78,23 @@ Production/local separation:
 All payment endpoints are under `/api/v1/auth/market/...` via the existing customer BFF (no browser direct
 API calls), authenticated as the project's client except the project payments read (either party):
 
-1. **Start** — `POST /market/milestones/{id}/payments` (empty strict body, client role):
+1. **Start** — `POST /market/milestones/{id}/payments` (strict body `{ provider? }`, client role):
    - Eligibility: project is published with a hired agency, plan accepted, agreement locked by both
      parties, milestone is `in_progress` and unfunded, no existing `money_funds` row, and no verified/
      in-flight sandbox intent for the milestone. Wrong client/milestone is a 404.
-   - A durable `money_payment_intents` row is committed first (`initializing`), then the SDK is called
-     **outside** any database transaction. On success the intent moves to `pending` with `sp_order_id` and
-     the checkout URL; on provider failure it becomes `failed` with a bounded reason and the API answers 503. A repeated POST while pending returns the same intent/checkout URL without calling the provider
-     again.
+   - The provider-neutral service resolves the requested/enabled provider through the registry; a durable
+     `money_payment_intents` row is committed first (`initializing`), then the adapter is called **outside**
+     any database transaction. On success the intent moves to `pending` with `providerOrderId` and the
+     checkout URL; on provider failure it becomes `failed` with a bounded reason and the API answers 503. A
+     repeated POST while pending returns the same intent/checkout URL without calling the provider again.
 2. **Redirect** — the web UI navigates the browser to the returned `checkout_url` (ShurjoPay sandbox UI).
 3. **Return** — ShurjoPay redirects the browser to `SP_RETURN_URL` with `?order_id=<sp_order_id>`
-   (`/payments/shurjopay/return` in the web app). The page only uses `order_id` to locate our saved intent
-   and asks the server to verify; it never trusts redirect parameters as success.
-4. **Verify** — `POST /market/payments/shurjopay/verify` with `{ providerOrderId }` (client owner only,
-   strict body; query params/extra fields cannot forge success). The server looks up the saved intent,
+   (`/payments/return/shurjopay` in the web app; `/payments/shurjopay/return` is a compatibility alias). The
+   provider-specific parser extracts only the locator; the generic page never trusts redirect parameters as
+   success.
+4. **Verify** — `POST /market/payments/verify` with `{ providerOrderId, provider? }` (generic route; the
+   provider-qualified `/market/payments/{provider}/verify` remains available for compatibility). Client
+   owner only, strict body; query params/extra fields cannot forge success. The server looks up the saved intent,
    checks the client and associated project/milestone/amount, calls the SDK verification API outside a
    transaction, and validates provider reference (`order_id`), merchant order (`customer_order_id`),
    `amount` (exact BDT minor units), `currency` (BDT), and status code. Results:
@@ -97,8 +106,9 @@ API calls), authenticated as the project's client except the project payments re
      where applicable; raw provider details/tokens are never exposed.
    - repeated terminal verification: returns the stored state without calling the provider again; a second
      attempt cannot create a second verified intent for the same milestone (partial unique `verifiedKey`).
-5. **Read** — `GET /market/projects/{id}/payments` returns provider configured flag, agreement-lock state and
-   intents for the project (checkout URL only to the client while pending; never to the other side).
+5. **Read** — `GET /market/projects/{id}/payments` returns `providers` summaries (configured/default/
+   capabilities), `defaultProviderId`, `agreementLocked` and intents for the project (checkout URL only to the
+   client while pending; never to the other side).
 
 Audit events: `money.payment_requested`, `money.payment_initiated`, `money.payment_verified`,
 `money.payment_failed`, `money.payment_cancelled`, `money.payment_verification_failed` (metadata is a
@@ -116,7 +126,8 @@ bounded allow-list; no credentials/tokens/card data).
    **Pay sandbox (test only)**; the browser redirects to the ShurjoPay sandbox checkout page.
 5. Complete the sandbox checkout using the sandbox page's test controls (the sandbox page offers dummy
    card fields and the FAILED/SUCCESS simulation buttons; details are on the sandbox page itself). The
-   browser is returned to `http://localhost:5014/payments/shurjopay/return?order_id=...`.
+   browser is returned to `http://localhost:5014/payments/return/shurjopay?order_id=...` (or the old alias
+   `/payments/shurjopay/return?order_id=...`).
 6. The return page calls the server verification endpoint and shows **Sandbox payment verified — test
    only, no real money received**. The project page shows the same status and the milestone remains
    unfunded (submission still requires a real partner funding step; sandbox never unlocks it).
@@ -159,7 +170,7 @@ Initiated` and returned `sp_order_id` / `customer_order_id`. Official documentat
   replica set, the real API routes created the sandbox payment (`200`, checkout host
   `sandbox.securepay.shurjopayment.com`), a headless browser completed the sandbox dummy transaction and
   was redirected to `http://localhost:5014/payments/shurjopay/return?order_id=...`, and
-  `POST /market/payments/shurjopay/verify` returned `200` with `status: "verified"`, `sandbox: true`,
+  `POST /market/payments/verify` (provider-qualified form also verified) returned `200` with `status: "verified"`, `sandbox: true`,
   `realMoneyReceived: false`, bank reference and method present. A repeated verification stayed
   `verified`; audits were exactly `money.payment_requested`, `money.payment_initiated`,
   `money.payment_verified`; `money_funds`, ledger entries and invoices stayed at **0** and the milestone's

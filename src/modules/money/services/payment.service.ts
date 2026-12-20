@@ -12,38 +12,36 @@ import {
 import { logger } from "@utils/logger.js";
 import type { AgreementService } from "@modules/delivery/services/agreement.service.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
+import { agreementService as defaultAgreementService } from "@modules/delivery/services/agreement.service.js";
 import { FundModel } from "@modules/money/models/fund.model.js";
 import {
     PaymentIntentModel,
     type PaymentIntentDoc,
 } from "@modules/money/models/payment-intent.model.js";
 import {
-    PaymentProviderMalformedResponseError,
-    PaymentProviderMismatchError,
-    PaymentProviderUnavailableError,
+    PaymentProviderError,
     type PaymentProvider,
-    type PaymentProviderId,
+    type PaymentProviderMetadata,
 } from "@modules/money/services/payment-provider.js";
-import { activePaymentProvider } from "@modules/money/services/payment-provider-registry.js";
+import {
+    PaymentProviderRegistry,
+    activePaymentProviderRegistry,
+} from "@modules/money/services/payment-provider-registry.js";
 import type { PaymentView, ProjectPaymentsView } from "@modules/money/payment.schemas.js";
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { UserModel } from "@modules/user-auth/models/user.model.js";
-import { agreementService as defaultAgreementService } from "@modules/delivery/services/agreement.service.js";
 
 const oid = (value: string, what: string): Types.ObjectId => {
     if (!Types.ObjectId.isValid(value)) throw new NotFoundError(`${what} does not exist.`);
     return new Types.ObjectId(value);
 };
 
-const providerId: PaymentProviderId = "shurjopay";
-const environment = "sandbox" as const;
-
 const toView = (row: PaymentIntentDoc, includeCheckoutUrl: boolean): PaymentView => ({
     id: row._id.toString(),
     projectId: row.projectId.toString(),
     milestoneId: row.milestoneId.toString(),
-    provider: providerId,
-    environment,
+    provider: row.provider,
+    environment: row.environment,
     orderId: row.orderId,
     providerOrderId: row.providerOrderId,
     amountMinor: row.amountMinor,
@@ -52,7 +50,7 @@ const toView = (row: PaymentIntentDoc, includeCheckoutUrl: boolean): PaymentView
     sandbox: true,
     realMoneyReceived: false,
     checkoutUrl: includeCheckoutUrl && row.status === "pending" ? (row.checkoutUrl ?? null) : null,
-    bankTransactionId: row.bankTransactionId,
+    providerTransactionId: row.providerTransactionId ?? row.bankTransactionId ?? null,
     paymentMethod: row.paymentMethod,
     providerCode: row.providerCode,
     failureReason: row.failureReason,
@@ -64,45 +62,60 @@ const toView = (row: PaymentIntentDoc, includeCheckoutUrl: boolean): PaymentView
 });
 
 const safeReason = (error: unknown): string => {
-    if (error instanceof PaymentProviderMalformedResponseError) {
-        return `malformed_${error.reason}`.slice(0, 80);
-    }
-    if (error instanceof PaymentProviderMismatchError)
-        return `mismatch_${error.reason}`.slice(0, 80);
-    if (error instanceof PaymentProviderUnavailableError) return error.reason.slice(0, 80);
+    if (error instanceof PaymentProviderError) return error.reason.slice(0, 80);
     return "provider_error";
 };
 
+/** Keeps provider-specific extra metadata isolated, bounded and free of nested/raw provider payloads. */
+export const sanitizeProviderMetadata = (value: unknown): PaymentProviderMetadata | null => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const out: Record<string, string | number | boolean | null> = {};
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>).slice(0, 20)) {
+        if (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(key)) continue;
+        if (
+            entry === null ||
+            typeof entry === "boolean" ||
+            (typeof entry === "number" && Number.isFinite(entry))
+        ) {
+            out[key] = entry;
+        } else if (typeof entry === "string") {
+            out[key] = entry.slice(0, 200);
+        }
+    }
+    return Object.keys(out).length > 0 ? out : null;
+};
+
 /**
- * Sandbox milestone payment flow (ShurjoPay local testing only).
+ * Provider-neutral milestone payment flow.
  *
- * The external SDK call is never made inside a MongoDB transaction: the durable intent is committed first,
- * the provider is called outside, and its answer is applied by a guarded update. Verification is always
- * server-side and validates provider reference, merchant order id, amount, currency and the associated
- * milestone/project record before changing state.
+ * The active provider registry selects adapters from configuration; this service never references a
+ * provider SDK or a provider-specific status string. The external call is never made inside a MongoDB
+ * transaction: the durable intent is committed first, the provider is called outside, and its normalized
+ * answer is applied by a guarded update. Verification resolves the provider persisted on the intent and
+ * validates provider reference, merchant order id, amount, currency and the associated project/milestone.
  *
  * A verified sandbox payment is deliberately NOT written to `money_funds` or the ledger and never changes
- * the milestone's `fundId`: sandbox money is not real, so it must not create a paid entitlement, a held
- * balance, an invoice or a release path. `realMoneyReceived` stays false and `sandbox` stays true.
+ * the milestone's `fundId`: sandbox money is not real, so it must not create a paid entitlement, held
+ * balance, invoice or release path. Live money movement remains gated on the approved provider/legal decision.
  */
 export class PaymentService {
+    private readonly overrideRegistry?: PaymentProviderRegistry;
+
     constructor(
-        private readonly providerOverride?: PaymentProvider,
+        providerOverride?: PaymentProvider,
         private readonly audit: AuditService = auditService,
         private readonly agreements: AgreementService = defaultAgreementService,
-    ) {}
-
-    private get provider(): PaymentProvider {
-        return this.providerOverride ?? activePaymentProvider();
+    ) {
+        if (providerOverride) {
+            this.overrideRegistry = new PaymentProviderRegistry([providerOverride], {
+                enabledIds: [providerOverride.id],
+                defaultId: providerOverride.id,
+            });
+        }
     }
 
-    private providerSummary(): ProjectPaymentsView["provider"] {
-        const provider = this.provider;
-        return {
-            id: provider.id,
-            environment: provider.environment,
-            configured: provider.isConfigured(),
-        };
+    private get registry(): PaymentProviderRegistry {
+        return this.overrideRegistry ?? activePaymentProviderRegistry();
     }
 
     public async forProject(userId: string, projectId: string): Promise<ProjectPaymentsView> {
@@ -117,8 +130,16 @@ export class PaymentService {
             .limit(50)
             .lean()
             .exec();
+        const summaries = this.registry.summaries();
         return {
-            provider: this.providerSummary(),
+            providers: summaries.map((summary) => ({
+                ...summary,
+                capabilities: {
+                    ...summary.capabilities,
+                    currencies: [...summary.capabilities.currencies],
+                },
+            })),
+            defaultProviderId: summaries.find((provider) => provider.isDefault)?.id ?? null,
             agreementLocked: await this.agreements.isLocked(project._id.toString()),
             payments: rows.map((row) => toView(row as unknown as PaymentIntentDoc, isClient)),
         };
@@ -168,6 +189,16 @@ export class PaymentService {
         return { project, milestone, agencyId };
     }
 
+    private providerUnavailable(reason: string): never {
+        if (reason === "unknown_provider" || reason === "disabled_provider") {
+            throw new BadRequestError("That payment provider is not available.");
+        }
+        if (reason === "ambiguous_default") {
+            throw new ServiceUnavailableError("No default payment provider is configured.");
+        }
+        throw new ServiceUnavailableError("No payment provider is configured.");
+    }
+
     private async recordVerificationFailure(
         actorId: string,
         intent: PaymentIntentDoc,
@@ -179,22 +210,32 @@ export class PaymentService {
                 actorId,
                 targetType: "payment_intent",
                 targetId: intent._id,
-                metadata: { provider: providerId, environment, reason: reason.slice(0, 80) },
+                metadata: {
+                    provider: intent.provider,
+                    environment: intent.environment,
+                    reason: reason.slice(0, 80),
+                },
             });
         } catch {
             // Audit failure must not convert a rejected provider response into a 500.
         }
     }
 
-    public async initiateSandboxPayment(
+    private resolveForRequest(requestedProvider: string | undefined): PaymentProvider {
+        const resolution = this.registry.resolveForInitiation(requestedProvider);
+        if (!resolution.ok) this.providerUnavailable(resolution.reason);
+        if (!resolution.provider.capabilities.initiation) {
+            throw new ServiceUnavailableError("That payment provider cannot start payments.");
+        }
+        return resolution.provider;
+    }
+
+    public async initiatePayment(
         clientId: string,
         milestoneId: string,
-        context: { readonly ip: string },
+        context: { readonly ip: string; readonly provider?: string | undefined },
     ): Promise<PaymentView> {
-        const provider = this.provider;
-        if (!provider.isConfigured()) {
-            throw new ServiceUnavailableError("ShurjoPay sandbox is not configured.");
-        }
+        const provider = this.resolveForRequest(context.provider);
         const user = await UserModel.findById(oid(clientId, "User"))
             .select({ name: 1, email: 1, phone: 1 })
             .lean()
@@ -236,9 +277,9 @@ export class PaymentService {
             const [created] = await PaymentIntentModel.create(
                 [
                     {
-                        kind: "milestone_funding_sandbox" as const,
-                        provider: "shurjopay" as const,
-                        environment: "sandbox" as const,
+                        kind: "milestone_funding_sandbox",
+                        provider: provider.id,
+                        environment: provider.environment,
                         orderId,
                         providerOrderId: null,
                         checkoutUrl: null,
@@ -249,6 +290,7 @@ export class PaymentService {
                         amountMinor: milestone.amountMinor,
                         currency: "BDT",
                         status: "initializing",
+                        providerMetadata: null,
                         createdAt: now,
                         updatedAt: now,
                     },
@@ -264,8 +306,8 @@ export class PaymentService {
                     targetId: created._id,
                     metadata: {
                         amountMinor: created.amountMinor,
-                        provider: providerId,
-                        environment,
+                        provider: provider.id,
+                        environment: provider.environment,
                     },
                 },
                 { session },
@@ -303,6 +345,7 @@ export class PaymentService {
                             status: "pending",
                             providerOrderId: initiated.providerOrderId,
                             checkoutUrl: initiated.checkoutUrl,
+                            providerMetadata: sanitizeProviderMetadata(initiated.metadata),
                             initiatedAt: new Date(),
                             failureReason: null,
                         },
@@ -329,8 +372,8 @@ export class PaymentService {
                         targetId: doc._id,
                         metadata: {
                             amountMinor: doc.amountMinor,
-                            provider: providerId,
-                            environment,
+                            provider: intent.provider,
+                            environment: intent.environment,
                         },
                     },
                     { session },
@@ -339,11 +382,7 @@ export class PaymentService {
             });
             return toView(updated, true);
         } catch (error) {
-            const known =
-                error instanceof PaymentProviderUnavailableError ||
-                error instanceof PaymentProviderMalformedResponseError ||
-                error instanceof PaymentProviderMismatchError;
-            if (!known) throw error;
+            if (!(error instanceof PaymentProviderError)) throw error;
             const reason = safeReason(error);
             await withTransaction(async (session) => {
                 const doc = await PaymentIntentModel.findOneAndUpdate(
@@ -358,15 +397,19 @@ export class PaymentService {
                             actorId: clientId,
                             targetType: "payment_intent",
                             targetId: doc._id,
-                            metadata: { provider: providerId, environment, reason },
+                            metadata: {
+                                provider: intent.provider,
+                                environment: intent.environment,
+                                reason,
+                            },
                         },
                         { session },
                     );
                 }
             });
             logger.warn(
-                { paymentId: intent._id.toString(), reason },
-                "ShurjoPay sandbox payment initiation failed",
+                { paymentId: intent._id.toString(), provider: intent.provider, reason },
+                "payment initiation failed",
             );
             throw new ServiceUnavailableError(
                 "The payment gateway is unavailable right now. Try again.",
@@ -374,12 +417,16 @@ export class PaymentService {
         }
     }
 
-    public async verifySandboxPayment(
+    public async verifyPayment(
         clientId: string,
         providerOrderId: string,
+        requestedProvider?: string,
     ): Promise<PaymentView> {
         const intent = await PaymentIntentModel.findOne({ providerOrderId }).lean().exec();
         if (intent?.clientId.toString() !== clientId) {
+            throw new NotFoundError("That payment does not exist.");
+        }
+        if (requestedProvider !== undefined && intent.provider !== requestedProvider) {
             throw new NotFoundError("That payment does not exist.");
         }
         const row = intent;
@@ -389,11 +436,10 @@ export class PaymentService {
         if (row.status !== "pending" || !row.providerOrderId) {
             throw new ConflictError("This payment is not ready to verify.");
         }
-        const provider = this.provider;
-        if (!provider.isConfigured()) {
-            throw new ServiceUnavailableError("ShurjoPay sandbox is not configured.");
+        const provider = this.registry.resolveForIntent(row.provider, row.environment);
+        if (!provider?.capabilities.verification) {
+            throw new ServiceUnavailableError("That payment provider is not available.");
         }
-
         const project = await ProjectModel.findById(row.projectId).lean().exec();
         const milestone = await MilestoneModel.findById(row.milestoneId).lean().exec();
         if (
@@ -419,27 +465,30 @@ export class PaymentService {
                 currency: "BDT",
             });
         } catch (error) {
-            if (error instanceof PaymentProviderMismatchError) {
-                await this.recordVerificationFailure(clientId, row, error.reason);
+            if (!(error instanceof PaymentProviderError)) throw error;
+            await this.recordVerificationFailure(clientId, row, error.reason);
+            if (error.kind === "mismatch") {
                 throw new BadRequestError("The payment details did not match this request.");
             }
-            if (error instanceof PaymentProviderMalformedResponseError) {
-                await this.recordVerificationFailure(clientId, row, `malformed_${error.reason}`);
+            if (error.kind === "malformed_response") {
                 throw new ServiceUnavailableError(
                     "The payment could not be verified right now. Try again.",
                 );
             }
-            if (error instanceof PaymentProviderUnavailableError) {
-                logger.warn(
-                    { paymentId: row._id.toString(), reason: error.reason },
-                    "ShurjoPay sandbox verification unavailable",
-                );
-                throw new ServiceUnavailableError(
-                    "The payment gateway is unavailable right now. Try again.",
-                );
-            }
-            throw error;
+            logger.warn(
+                {
+                    paymentId: row._id.toString(),
+                    provider: row.provider,
+                    reason: error.reason,
+                },
+                "payment verification unavailable",
+            );
+            throw new ServiceUnavailableError(
+                "The payment gateway is unavailable right now. Try again.",
+            );
         }
+
+        const providerMetadata = sanitizeProviderMetadata(result.metadata);
 
         if (result.status === "pending") {
             await PaymentIntentModel.updateOne(
@@ -463,6 +512,9 @@ export class PaymentService {
                         $set: {
                             status: result.status,
                             providerCode: result.providerCode,
+                            providerTransactionId: result.providerTransactionId,
+                            paymentMethod: result.paymentMethod,
+                            providerMetadata,
                             failureReason:
                                 result.status === "failed"
                                     ? "provider_failed"
@@ -493,8 +545,8 @@ export class PaymentService {
                         targetType: "payment_intent",
                         targetId: doc._id,
                         metadata: {
-                            provider: providerId,
-                            environment,
+                            provider: row.provider,
+                            environment: row.environment,
                             ...(result.status === "failed" && { reason: "provider_failed" }),
                         },
                     },
@@ -512,11 +564,12 @@ export class PaymentService {
                     {
                         $set: {
                             status: "verified",
-                            verifiedKey: `milestone:${row.milestoneId.toString()}:sandbox`,
+                            verifiedKey: `milestone:${row.milestoneId.toString()}:${row.environment}`,
                             providerOrderId: result.providerOrderId,
                             providerCode: result.providerCode,
-                            bankTransactionId: result.bankTransactionId,
+                            providerTransactionId: result.providerTransactionId,
                             paymentMethod: result.paymentMethod,
+                            providerMetadata,
                             verifiedAt: new Date(),
                             failureReason: null,
                         },
@@ -540,8 +593,8 @@ export class PaymentService {
                         targetId: doc._id,
                         metadata: {
                             amountMinor: doc.amountMinor,
-                            provider: providerId,
-                            environment,
+                            provider: row.provider,
+                            environment: row.environment,
                             ...(doc.providerOrderId && {
                                 providerOrderId: doc.providerOrderId,
                             }),

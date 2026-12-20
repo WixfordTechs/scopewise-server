@@ -11,11 +11,11 @@ import { fileListSchema, fileViewSchema } from "@modules/media/files.schemas.js"
 import { documentFileSchema, documentQuerySchema } from "@modules/documents/documents.schemas.js";
 import { invoiceListSchema } from "@modules/money/money.schemas.js";
 import {
+    initiatePaymentSchema,
     paymentViewSchema,
     projectPaymentsSchema,
-    verifyShurjopayPaymentSchema,
+    verifyPaymentSchema,
 } from "@modules/money/payment.schemas.js";
-import { emptyBodySchema } from "@modules/marketplace/marketplace.schemas.js";
 import {
     guestQuoteSchema,
     quoteAnswerSchema,
@@ -632,10 +632,10 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         method: "get",
         path: "/market/projects/{id}/payments",
         summary:
-            "ShurjoPay sandbox payment attempts on a project (test only; no real money is moved)",
+            "Payment attempts and enabled providers on a project (sandbox test flows move no real money)",
         success: {
             status: 200,
-            description: "Sandbox provider status and payment attempts",
+            description: "Enabled providers, default provider and payment attempts",
             data: projectPaymentsSchema,
         },
         errors: [401, 404, 503],
@@ -645,25 +645,39 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         path: "/market/milestones/{id}/payments",
         role: "client",
         summary:
-            "Start a ShurjoPay sandbox payment for an eligible milestone and return its checkout URL (test only)",
-        body: emptyBodySchema,
+            "Start a payment for an eligible milestone through an enabled provider and return its checkout URL",
+        body: initiatePaymentSchema,
         success: {
             status: 200,
-            description: "The sandbox payment attempt with its checkout URL while pending",
+            description: "The payment attempt with its checkout URL while pending",
             data: paymentViewSchema,
         },
         errors: [400, 401, 404, 409, 412, 503],
     },
     {
         method: "post",
-        path: "/market/payments/shurjopay/verify",
+        path: "/market/payments/verify",
         role: "client",
         summary:
-            "Verify a ShurjoPay sandbox payment server-side from its saved provider reference (never from browser success parameters)",
-        body: verifyShurjopayPaymentSchema,
+            "Verify a payment server-side from its saved provider reference (never from browser success parameters)",
+        body: verifyPaymentSchema,
         success: {
             status: 200,
-            description: "The verified, failed, cancelled or pending sandbox payment",
+            description: "The verified, failed, cancelled or pending payment",
+            data: paymentViewSchema,
+        },
+        errors: [400, 401, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/market/payments/{provider}/verify",
+        role: "client",
+        summary:
+            "Verify a payment through a named provider; the provider must match the saved payment intent",
+        body: verifyPaymentSchema,
+        success: {
+            status: 200,
+            description: "The verified, failed, cancelled or pending payment",
             data: paymentViewSchema,
         },
         errors: [400, 401, 404, 409, 503],

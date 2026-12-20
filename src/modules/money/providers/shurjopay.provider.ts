@@ -7,6 +7,7 @@ import {
     type PaymentInitiationRequest,
     type PaymentInitiationResult,
     type PaymentProvider,
+    type PaymentProviderCapabilities,
     type PaymentVerificationRequest,
     type PaymentVerificationResult,
 } from "@modules/money/services/payment-provider.js";
@@ -236,7 +237,7 @@ const normalizeVerification = (
         amountMinor,
         currency: input.currency,
         providerCode,
-        bankTransactionId: text(row.bank_trx_id, 120),
+        providerTransactionId: text(row.bank_trx_id, 120),
         paymentMethod: text(row.method, 60),
     } as const;
 
@@ -262,7 +263,18 @@ const normalizeVerification = (
  */
 export class ShurjoPayProvider implements PaymentProvider {
     public readonly id = "shurjopay" as const;
+    public readonly displayName = "ShurjoPay";
     public readonly environment = "sandbox" as const;
+    public readonly capabilities: PaymentProviderCapabilities = {
+        initiation: true,
+        verification: true,
+        // The official Node SDK exposes no cancel API; the hosted checkout handles cancellation.
+        cancellation: false,
+        // ShurjoPay returns the customer by browser redirect; no signed webhook is supported here.
+        webhooks: false,
+        currencies: ["BDT"],
+        sandboxOnly: true,
+    };
 
     constructor(
         private readonly config: ShurjoPayConfig | null = shurjopayConfigFromEnv(),

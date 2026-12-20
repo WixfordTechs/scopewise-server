@@ -1,15 +1,47 @@
 import { z } from "zod";
 import { payment_intent_statuses } from "@modules/money/models/payment-intent.model.js";
+import {
+    payment_environments,
+    payment_provider_id_pattern,
+} from "@modules/money/payment.constants.js";
 
 const iso = z.iso.datetime();
+const provider_id = z
+    .string()
+    .trim()
+    .regex(payment_provider_id_pattern, "Invalid payment provider.");
 
-/** Body of the sandbox verification call. The browser reference only locates our saved intent. */
-export const verifyShurjopayPaymentSchema = z
+/** Optional provider choice on initiation; omitted means the configured default (deterministic). */
+export const initiatePaymentSchema = z.object({ provider: provider_id.optional() }).strict();
+
+/** Verification takes the saved provider reference; provider is optional but must match the intent when sent. */
+export const verifyPaymentSchema = z
     .object({
         providerOrderId: z
             .string()
             .trim()
             .regex(/^[A-Za-z0-9_-]{4,120}$/, "Invalid payment reference."),
+        provider: provider_id.optional(),
+    })
+    .strict();
+
+export const paymentProviderSummarySchema = z
+    .object({
+        id: provider_id,
+        displayName: z.string(),
+        environment: z.enum(payment_environments),
+        configured: z.boolean(),
+        isDefault: z.boolean(),
+        capabilities: z
+            .object({
+                initiation: z.boolean(),
+                verification: z.boolean(),
+                cancellation: z.boolean(),
+                webhooks: z.boolean(),
+                currencies: z.array(z.string()),
+                sandboxOnly: z.boolean(),
+            })
+            .strict(),
     })
     .strict();
 
@@ -18,8 +50,8 @@ export const paymentViewSchema = z
         id: z.string(),
         projectId: z.string(),
         milestoneId: z.string(),
-        provider: z.literal("shurjopay"),
-        environment: z.literal("sandbox"),
+        provider: provider_id,
+        environment: z.enum(payment_environments),
         orderId: z.string(),
         providerOrderId: z.string().nullable(),
         amountMinor: z.number().int(),
@@ -29,7 +61,7 @@ export const paymentViewSchema = z
         sandbox: z.literal(true),
         realMoneyReceived: z.literal(false),
         checkoutUrl: z.string().nullable(),
-        bankTransactionId: z.string().nullable(),
+        providerTransactionId: z.string().nullable(),
         paymentMethod: z.string().nullable(),
         providerCode: z.string().nullable(),
         failureReason: z.string().nullable(),
@@ -43,13 +75,8 @@ export const paymentViewSchema = z
 
 export const projectPaymentsSchema = z
     .object({
-        provider: z
-            .object({
-                id: z.literal("shurjopay"),
-                environment: z.literal("sandbox"),
-                configured: z.boolean(),
-            })
-            .strict(),
+        providers: z.array(paymentProviderSummarySchema),
+        defaultProviderId: z.string().nullable(),
         agreementLocked: z.boolean(),
         payments: z.array(paymentViewSchema),
     })
@@ -57,3 +84,4 @@ export const projectPaymentsSchema = z
 
 export type PaymentView = z.infer<typeof paymentViewSchema>;
 export type ProjectPaymentsView = z.infer<typeof projectPaymentsSchema>;
+export type PaymentProviderSummaryView = z.infer<typeof paymentProviderSummarySchema>;

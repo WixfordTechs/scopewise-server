@@ -134,6 +134,20 @@ describe("amount parsing helpers", () => {
 });
 
 describe("ShurjoPayProvider configuration", () => {
+    it("declares provider-neutral identity and honest capabilities", () => {
+        const provider = new ShurjoPayProvider(config, () => fakeSdk().sdk);
+        expect(provider.id).toBe("shurjopay");
+        expect(provider.displayName).toBe("ShurjoPay");
+        expect(provider.environment).toBe("sandbox");
+        expect(provider.capabilities).toEqual({
+            initiation: true,
+            verification: true,
+            cancellation: false,
+            webhooks: false,
+            currencies: ["BDT"],
+            sandboxOnly: true,
+        });
+    });
     it("reports unconfigured without credentials and never calls the SDK", async () => {
         const controls = fakeSdk();
         const provider = new ShurjoPayProvider(null, () => controls.sdk);
@@ -270,7 +284,7 @@ describe("ShurjoPayProvider verification", () => {
             amountMinor: request.amountMinor,
             currency: "BDT",
             providerCode: "1000",
-            bankTransactionId: "BANK-REF-1",
+            providerTransactionId: "BANK-REF-1",
             paymentMethod: "bkash",
         });
         expect(controls.verifyCalls).toEqual(["NOK1234567890"]);

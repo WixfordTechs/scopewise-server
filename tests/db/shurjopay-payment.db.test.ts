@@ -63,14 +63,23 @@ const fakeState: FakeState = {
         amountMinor: input.amountMinor,
         currency: "BDT",
         providerCode: "1000",
-        bankTransactionId: "BANK-SANDBOX-1",
+        providerTransactionId: "BANK-SANDBOX-1",
         paymentMethod: "bkash",
     }),
 };
 
 const fakeProvider: PaymentProvider = {
     id: "shurjopay",
+    displayName: "Fake Sandbox",
     environment: "sandbox",
+    capabilities: {
+        initiation: true,
+        verification: true,
+        cancellation: false,
+        webhooks: false,
+        currencies: ["BDT"],
+        sandboxOnly: true,
+    },
     isConfigured: () => fakeState.configured,
     initiatePayment: async (input) => {
         fakeState.initiateCalls.push(input);
@@ -124,7 +133,7 @@ afterEach(() => {
         amountMinor: input.amountMinor,
         currency: "BDT",
         providerCode: "1000",
-        bankTransactionId: "BANK-SANDBOX-1",
+        providerTransactionId: "BANK-SANDBOX-1",
         paymentMethod: "bkash",
     });
 });
@@ -284,7 +293,7 @@ describe("ShurjoPay sandbox milestone payment", () => {
             realMoneyReceived: false,
             providerOrderId,
             orderId,
-            bankTransactionId: "BANK-SANDBOX-1",
+            providerTransactionId: "BANK-SANDBOX-1",
             paymentMethod: "bkash",
         });
         expect(fakeState.verifyCalls).toHaveLength(1);
@@ -317,7 +326,16 @@ describe("ShurjoPay sandbox milestone payment", () => {
         );
         expect(projectPayments.status).toBe(200);
         expect(projectPayments.body.data).toMatchObject({
-            provider: { id: "shurjopay", environment: "sandbox", configured: true },
+            providers: [
+                {
+                    id: "shurjopay",
+                    displayName: "Fake Sandbox",
+                    environment: "sandbox",
+                    configured: true,
+                    isDefault: true,
+                },
+            ],
+            defaultProviderId: "shurjopay",
             agreementLocked: true,
         });
         expect(projectPayments.body.data.payments[0]).toMatchObject({
@@ -340,7 +358,7 @@ describe("ShurjoPay sandbox milestone payment", () => {
             amountMinor: input.amountMinor,
             currency: "BDT",
             providerCode: "1068",
-            bankTransactionId: null,
+            providerTransactionId: null,
             paymentMethod: null,
         });
         const pending = await verify(client.session, firstRef);
@@ -354,7 +372,7 @@ describe("ShurjoPay sandbox milestone payment", () => {
             amountMinor: input.amountMinor,
             currency: "BDT",
             providerCode: "1001",
-            bankTransactionId: null,
+            providerTransactionId: null,
             paymentMethod: null,
         });
         const failed = await verify(client.session, firstRef);
@@ -379,7 +397,7 @@ describe("ShurjoPay sandbox milestone payment", () => {
             amountMinor: input.amountMinor,
             currency: "BDT",
             providerCode: "1002",
-            bankTransactionId: null,
+            providerTransactionId: null,
             paymentMethod: null,
         });
         const cancelled = await verify(client.session, secondRef);
@@ -469,7 +487,7 @@ describe("ShurjoPay sandbox milestone payment", () => {
             amountMinor: input.amountMinor,
             currency: "BDT",
             providerCode: "1068",
-            bankTransactionId: null,
+            providerTransactionId: null,
             paymentMethod: null,
         });
         const queryAttempt = await post(
@@ -509,7 +527,8 @@ describe("ShurjoPay sandbox milestone payment", () => {
             fresh.client.session,
             `/market/projects/${fresh.project.id}/payments`,
         );
-        expect(view.body.data.provider.configured).toBe(false);
+        expect(view.body.data.providers).toEqual([]);
+        expect(view.body.data.defaultProviderId).toBeNull();
     });
 
     it("rejects verification when the associated business record changed and audits the mismatch", async () => {

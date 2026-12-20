@@ -30,6 +30,8 @@ const main = async (): Promise<number> => {
                     env.CLOUDINARY_API_SECRET,
                 ),
                 emailConfigured: Boolean(env.SMTP_HOST && env.SMTP_USERNAME && env.SMTP_PASSWORD),
+                paymentEnabledProviders: env.PAYMENT_ENABLED_PROVIDERS,
+                paymentDefaultProvider: env.PAYMENT_DEFAULT_PROVIDER ?? null,
                 shurjopaySandboxConfigured: Boolean(
                     env.SP_ENDPOINT &&
                     env.SP_USERNAME &&

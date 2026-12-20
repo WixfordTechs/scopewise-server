@@ -27,7 +27,7 @@ import { fileService, file_upload_body_limit } from "@modules/media/services/fil
 import { documentsService } from "@modules/documents/documents.service.js";
 import { invoiceService } from "@modules/money/services/invoice.service.js";
 import { paymentService } from "@modules/money/services/payment.service.js";
-import { verifyShurjopayPaymentSchema } from "@modules/money/payment.schemas.js";
+import { initiatePaymentSchema, verifyPaymentSchema } from "@modules/money/payment.schemas.js";
 import { documentQuerySchema } from "@modules/documents/documents.schemas.js";
 import express from "express";
 import {
@@ -52,7 +52,6 @@ import {
     planSchema,
     updateProjectSchema,
 } from "@modules/marketplace/market.schemas.js";
-import { emptyBodySchema } from "@modules/marketplace/marketplace.schemas.js";
 import {
     inboxQuerySchema,
     threadPrefsSchema,
@@ -532,26 +531,44 @@ export const registerMarketRoutes = (router: Router): void => {
     router.post(
         "/market/milestones/:id/payments",
         ...client,
-        validateBody(emptyBodySchema),
+        validateBody(initiatePaymentSchema),
         asyncHandler(async (req, res) =>
             ApiResponse.ok(
                 res,
-                await paymentService.initiateSandboxPayment(me(req), id(req), {
+                await paymentService.initiatePayment(me(req), id(req), {
                     ip: clientIp(req),
+                    provider: (req.body as { provider?: string }).provider,
                 }),
             ),
         ),
     );
     router.post(
-        "/market/payments/shurjopay/verify",
+        "/market/payments/:provider/verify",
         ...client,
-        validateBody(verifyShurjopayPaymentSchema),
+        validateBody(verifyPaymentSchema),
         asyncHandler(async (req, res) =>
             ApiResponse.ok(
                 res,
-                await paymentService.verifySandboxPayment(
+                await paymentService.verifyPayment(
                     me(req),
                     (req.body as { providerOrderId: string }).providerOrderId,
+                    String(req.params.provider ?? ""),
+                ),
+            ),
+        ),
+    );
+
+    router.post(
+        "/market/payments/verify",
+        ...client,
+        validateBody(verifyPaymentSchema),
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(
+                res,
+                await paymentService.verifyPayment(
+                    me(req),
+                    (req.body as { providerOrderId: string }).providerOrderId,
+                    (req.body as { provider?: string }).provider,
                 ),
             ),
         ),

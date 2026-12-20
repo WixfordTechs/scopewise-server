@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isIP } from "node:net";
 import { EnvPrimitives } from "@config/env/primitives.js";
+import { payment_provider_ids } from "@modules/money/payment.constants.js";
 
 /** True when some, but not all, of a required-together group is present. */
 const isPartiallySet = (values: readonly unknown[]): boolean => {
@@ -271,6 +272,29 @@ export const envSchema = z
             .regex(/^[A-Za-z0-9]{1,5}$/, "SP_PREFIX must be 1-5 letters or digits")
             .optional(),
         SP_RETURN_URL: z.string().trim().url().optional(),
+
+        /**
+         * Payment provider configuration (provider-neutral). Empty enabled list means every configured
+         * provider is enabled. PAYMENT_DEFAULT_PROVIDER is explicit when more than one provider is
+         * enabled; without it, one enabled provider is used deterministically and multiple enabled
+         * providers fail safely until a default is chosen.
+         */
+        PAYMENT_ENABLED_PROVIDERS: z.preprocess(
+            (raw) =>
+                raw === undefined || raw === ""
+                    ? []
+                    : typeof raw === "string"
+                      ? raw
+                            .split(",")
+                            .map((entry) => entry.trim())
+                            .filter(Boolean)
+                      : raw,
+            z.array(z.enum(payment_provider_ids)),
+        ),
+        PAYMENT_DEFAULT_PROVIDER: z.preprocess(
+            (value) => (value === "" ? undefined : value),
+            z.enum(payment_provider_ids).optional(),
+        ),
     })
     .superRefine((data, ctx) => {
         for (const origin of data.CORS_ORIGINS) {
@@ -489,6 +513,35 @@ export const envSchema = z
                         "SP_RETURN_URL must point to the local web app (localhost or 127.0.0.1)",
                 });
             }
+        }
+
+        const spConfigured = spGroup.every(Boolean);
+        if (data.PAYMENT_ENABLED_PROVIDERS.includes("shurjopay") && !spConfigured) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["PAYMENT_ENABLED_PROVIDERS"],
+                message:
+                    "ShurjoPay is enabled but SP_ENDPOINT, SP_USERNAME, SP_PASSWORD, SP_PREFIX and SP_RETURN_URL are not configured",
+            });
+        }
+        if (data.PAYMENT_DEFAULT_PROVIDER === "shurjopay" && !spConfigured) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["PAYMENT_DEFAULT_PROVIDER"],
+                message:
+                    "PAYMENT_DEFAULT_PROVIDER shurjopay requires the SP_* sandbox configuration",
+            });
+        }
+        if (
+            data.PAYMENT_DEFAULT_PROVIDER &&
+            data.PAYMENT_ENABLED_PROVIDERS.length > 0 &&
+            !data.PAYMENT_ENABLED_PROVIDERS.includes(data.PAYMENT_DEFAULT_PROVIDER)
+        ) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["PAYMENT_DEFAULT_PROVIDER"],
+                message: "PAYMENT_DEFAULT_PROVIDER must be listed in PAYMENT_ENABLED_PROVIDERS",
+            });
         }
     });
 

@@ -379,4 +379,54 @@ describe("envSchema ShurjoPay sandbox (local only)", () => {
             "ShurjoPay sandbox configuration is not allowed in production",
         );
     });
+
+    it("defaults provider selection to empty enabled list and no default", () => {
+        const parsed = envSchema.parse(base);
+        expect(parsed.PAYMENT_ENABLED_PROVIDERS).toEqual([]);
+        expect(parsed.PAYMENT_DEFAULT_PROVIDER).toBeUndefined();
+    });
+
+    it("accepts an enabled/default provider that has a complete sandbox group", () => {
+        const parsed = envSchema.parse({
+            ...sandbox,
+            PAYMENT_ENABLED_PROVIDERS: "shurjopay",
+            PAYMENT_DEFAULT_PROVIDER: "shurjopay",
+        });
+        expect(parsed.PAYMENT_ENABLED_PROVIDERS).toEqual(["shurjopay"]);
+        expect(parsed.PAYMENT_DEFAULT_PROVIDER).toBe("shurjopay");
+    });
+
+    it("rejects unknown provider ids and selection without the provider's group", () => {
+        expect(messages({ ...base, PAYMENT_ENABLED_PROVIDERS: "unknownpay" })).not.toEqual([]);
+        expect(messages({ ...base, PAYMENT_ENABLED_PROVIDERS: "shurjopay" })).toContain(
+            "ShurjoPay is enabled but SP_ENDPOINT, SP_USERNAME, SP_PASSWORD, SP_PREFIX and SP_RETURN_URL are not configured",
+        );
+        expect(messages({ ...base, PAYMENT_DEFAULT_PROVIDER: "shurjopay" })).toContain(
+            "PAYMENT_DEFAULT_PROVIDER shurjopay requires the SP_* sandbox configuration",
+        );
+    });
+
+    it("rejects a default provider that is not in the explicit enabled list", () => {
+        expect(
+            messages({
+                ...sandbox,
+                PAYMENT_ENABLED_PROVIDERS: "",
+                PAYMENT_DEFAULT_PROVIDER: "shurjopay",
+            }),
+        ).toEqual([]);
+        expect(
+            messages({
+                ...sandbox,
+                PAYMENT_ENABLED_PROVIDERS: "shurjopay",
+                PAYMENT_DEFAULT_PROVIDER: "shurjopay",
+            }),
+        ).toEqual([]);
+        expect(
+            messages({
+                ...base,
+                PAYMENT_ENABLED_PROVIDERS: "shurjopay",
+                PAYMENT_DEFAULT_PROVIDER: "shurjopay",
+            }),
+        ).not.toEqual([]);
+    });
 });

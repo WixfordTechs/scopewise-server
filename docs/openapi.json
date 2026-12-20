@@ -69176,7 +69176,7 @@
         "tags": [
           "Customer auth"
         ],
-        "summary": "ShurjoPay sandbox payment attempts on a project (test only; no real money is moved)",
+        "summary": "Payment attempts and enabled providers on a project (sandbox test flows move no real money)",
         "description": "Any signed-in customer.",
         "security": [
           {
@@ -69196,7 +69196,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Sandbox provider status and payment attempts",
+            "description": "Enabled providers, default provider and payment attempts",
             "content": {
               "application/json": {
                 "schema": {
@@ -69220,31 +69220,83 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "provider": {
-                          "type": "object",
-                          "properties": {
-                            "id": {
-                              "type": "string",
-                              "enum": [
-                                "shurjopay"
-                              ]
+                        "providers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+                              },
+                              "displayName": {
+                                "type": "string"
+                              },
+                              "environment": {
+                                "type": "string",
+                                "enum": [
+                                  "sandbox",
+                                  "live"
+                                ]
+                              },
+                              "configured": {
+                                "type": "boolean"
+                              },
+                              "isDefault": {
+                                "type": "boolean"
+                              },
+                              "capabilities": {
+                                "type": "object",
+                                "properties": {
+                                  "initiation": {
+                                    "type": "boolean"
+                                  },
+                                  "verification": {
+                                    "type": "boolean"
+                                  },
+                                  "cancellation": {
+                                    "type": "boolean"
+                                  },
+                                  "webhooks": {
+                                    "type": "boolean"
+                                  },
+                                  "currencies": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "sandboxOnly": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "initiation",
+                                  "verification",
+                                  "cancellation",
+                                  "webhooks",
+                                  "currencies",
+                                  "sandboxOnly"
+                                ],
+                                "additionalProperties": false
+                              }
                             },
-                            "environment": {
-                              "type": "string",
-                              "enum": [
-                                "sandbox"
-                              ]
-                            },
-                            "configured": {
-                              "type": "boolean"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "environment",
-                            "configured"
-                          ],
-                          "additionalProperties": false
+                            "required": [
+                              "id",
+                              "displayName",
+                              "environment",
+                              "configured",
+                              "isDefault",
+                              "capabilities"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "defaultProviderId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "agreementLocked": {
                           "type": "boolean"
@@ -69265,14 +69317,13 @@
                               },
                               "provider": {
                                 "type": "string",
-                                "enum": [
-                                  "shurjopay"
-                                ]
+                                "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
                               },
                               "environment": {
                                 "type": "string",
                                 "enum": [
-                                  "sandbox"
+                                  "sandbox",
+                                  "live"
                                 ]
                               },
                               "orderId": {
@@ -69321,7 +69372,7 @@
                                   "null"
                                 ]
                               },
-                              "bankTransactionId": {
+                              "providerTransactionId": {
                                 "type": [
                                   "string",
                                   "null"
@@ -69392,7 +69443,7 @@
                               "sandbox",
                               "realMoneyReceived",
                               "checkoutUrl",
-                              "bankTransactionId",
+                              "providerTransactionId",
                               "paymentMethod",
                               "providerCode",
                               "failureReason",
@@ -69407,7 +69458,8 @@
                         }
                       },
                       "required": [
-                        "provider",
+                        "providers",
+                        "defaultProviderId",
                         "agreementLocked",
                         "payments"
                       ],
@@ -69462,7 +69514,7 @@
         "tags": [
           "Customer auth"
         ],
-        "summary": "Start a ShurjoPay sandbox payment for an eligible milestone and return its checkout URL (test only)",
+        "summary": "Start a payment for an eligible milestone through an enabled provider and return its checkout URL",
         "description": "Any signed-in customer.",
         "security": [
           {
@@ -69485,7 +69537,12 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {},
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+                  }
+                },
                 "additionalProperties": false
               }
             }
@@ -69493,7 +69550,7 @@
         },
         "responses": {
           "200": {
-            "description": "The sandbox payment attempt with its checkout URL while pending",
+            "description": "The payment attempt with its checkout URL while pending",
             "content": {
               "application/json": {
                 "schema": {
@@ -69528,14 +69585,13 @@
                         },
                         "provider": {
                           "type": "string",
-                          "enum": [
-                            "shurjopay"
-                          ]
+                          "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
                         },
                         "environment": {
                           "type": "string",
                           "enum": [
-                            "sandbox"
+                            "sandbox",
+                            "live"
                           ]
                         },
                         "orderId": {
@@ -69584,7 +69640,7 @@
                             "null"
                           ]
                         },
-                        "bankTransactionId": {
+                        "providerTransactionId": {
                           "type": [
                             "string",
                             "null"
@@ -69655,7 +69711,7 @@
                         "sandbox",
                         "realMoneyReceived",
                         "checkoutUrl",
-                        "bankTransactionId",
+                        "providerTransactionId",
                         "paymentMethod",
                         "providerCode",
                         "failureReason",
@@ -69741,12 +69797,12 @@
         }
       }
     },
-    "/api/v1/auth/market/payments/shurjopay/verify": {
+    "/api/v1/auth/market/payments/verify": {
       "post": {
         "tags": [
           "Customer auth"
         ],
-        "summary": "Verify a ShurjoPay sandbox payment server-side from its saved provider reference (never from browser success parameters)",
+        "summary": "Verify a payment server-side from its saved provider reference (never from browser success parameters)",
         "description": "Any signed-in customer.",
         "security": [
           {
@@ -69763,6 +69819,10 @@
                   "providerOrderId": {
                     "type": "string",
                     "pattern": "^[A-Za-z0-9_-]{4,120}$"
+                  },
+                  "provider": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
                   }
                 },
                 "required": [
@@ -69775,7 +69835,7 @@
         },
         "responses": {
           "200": {
-            "description": "The verified, failed, cancelled or pending sandbox payment",
+            "description": "The verified, failed, cancelled or pending payment",
             "content": {
               "application/json": {
                 "schema": {
@@ -69810,14 +69870,13 @@
                         },
                         "provider": {
                           "type": "string",
-                          "enum": [
-                            "shurjopay"
-                          ]
+                          "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
                         },
                         "environment": {
                           "type": "string",
                           "enum": [
-                            "sandbox"
+                            "sandbox",
+                            "live"
                           ]
                         },
                         "orderId": {
@@ -69866,7 +69925,7 @@
                             "null"
                           ]
                         },
-                        "bankTransactionId": {
+                        "providerTransactionId": {
                           "type": [
                             "string",
                             "null"
@@ -69937,7 +69996,292 @@
                         "sandbox",
                         "realMoneyReceived",
                         "checkoutUrl",
-                        "bankTransactionId",
+                        "providerTransactionId",
+                        "paymentMethod",
+                        "providerCode",
+                        "failureReason",
+                        "createdAt",
+                        "initiatedAt",
+                        "verifiedAt",
+                        "failedAt",
+                        "cancelledAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid BFF key or session, or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The profile was saved elsewhere; reload to get the current version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Customer authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/market/payments/{provider}/verify": {
+      "post": {
+        "tags": [
+          "Customer auth"
+        ],
+        "summary": "Verify a payment through a named provider; the provider must match the saved payment intent",
+        "description": "Any signed-in customer.",
+        "security": [
+          {
+            "userBffKey": [],
+            "userSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "provider",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "providerOrderId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{4,120}$"
+                  },
+                  "provider": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+                  }
+                },
+                "required": [
+                  "providerOrderId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The verified, failed, cancelled or pending payment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "projectId": {
+                          "type": "string"
+                        },
+                        "milestoneId": {
+                          "type": "string"
+                        },
+                        "provider": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+                        },
+                        "environment": {
+                          "type": "string",
+                          "enum": [
+                            "sandbox",
+                            "live"
+                          ]
+                        },
+                        "orderId": {
+                          "type": "string"
+                        },
+                        "providerOrderId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "amountMinor": {
+                          "type": "integer"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "enum": [
+                            "BDT"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "initializing",
+                            "pending",
+                            "verified",
+                            "failed",
+                            "cancelled"
+                          ]
+                        },
+                        "sandbox": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "realMoneyReceived": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "checkoutUrl": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "providerTransactionId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "paymentMethod": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "providerCode": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "failureReason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "initiatedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "verifiedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "failedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "cancelledAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "projectId",
+                        "milestoneId",
+                        "provider",
+                        "environment",
+                        "orderId",
+                        "providerOrderId",
+                        "amountMinor",
+                        "currency",
+                        "status",
+                        "sandbox",
+                        "realMoneyReceived",
+                        "checkoutUrl",
+                        "providerTransactionId",
                         "paymentMethod",
                         "providerCode",
                         "failureReason",

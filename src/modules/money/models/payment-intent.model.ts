@@ -1,4 +1,5 @@
 import { Schema, model, type Types } from "mongoose";
+import { payment_environments, type PaymentEnvironment } from "@modules/money/payment.constants.js";
 
 export const payment_intent_statuses = [
     "initializing",
@@ -19,8 +20,8 @@ export type PaymentIntentStatus = (typeof payment_intent_statuses)[number];
 export interface PaymentIntentDoc {
     readonly _id: Types.ObjectId;
     kind: "milestone_funding_sandbox";
-    provider: "shurjopay";
-    environment: "sandbox";
+    provider: string;
+    environment: PaymentEnvironment;
     orderId: string;
     providerOrderId: string | null;
     checkoutUrl: string | null;
@@ -32,7 +33,10 @@ export interface PaymentIntentDoc {
     currency: "BDT";
     status: PaymentIntentStatus;
     providerCode: string | null;
-    bankTransactionId: string | null;
+    providerTransactionId: string | null;
+    /** Legacy field kept readable for records written by the first ShurjoPay sandbox release. */
+    bankTransactionId?: string | null;
+    providerMetadata: Record<string, string | number | boolean | null> | null;
     paymentMethod: string | null;
     failureReason: string | null;
     verifiedKey: string | null;
@@ -52,8 +56,8 @@ const schema = new Schema<PaymentIntentDoc>(
             required: true,
             default: "milestone_funding_sandbox",
         },
-        provider: { type: String, enum: ["shurjopay"], required: true, default: "shurjopay" },
-        environment: { type: String, enum: ["sandbox"], required: true, default: "sandbox" },
+        provider: { type: String, required: true, trim: true, maxlength: 40 },
+        environment: { type: String, enum: payment_environments, required: true },
         orderId: { type: String, required: true, unique: true, maxlength: 64 },
         providerOrderId: { type: String, default: null, maxlength: 120 },
         checkoutUrl: { type: String, default: null, maxlength: 2000 },
@@ -70,7 +74,9 @@ const schema = new Schema<PaymentIntentDoc>(
             default: "initializing",
         },
         providerCode: { type: String, default: null, maxlength: 20 },
-        bankTransactionId: { type: String, default: null, maxlength: 120 },
+        providerTransactionId: { type: String, default: null, maxlength: 160 },
+        bankTransactionId: { type: String, default: null, maxlength: 160 },
+        providerMetadata: { type: Schema.Types.Mixed, default: null },
         paymentMethod: { type: String, default: null, maxlength: 60 },
         failureReason: { type: String, default: null, maxlength: 80 },
         verifiedKey: { type: String, default: null, maxlength: 120 },
@@ -94,6 +100,7 @@ schema.index(
     { verifiedKey: 1 },
     { unique: true, partialFilterExpression: { verifiedKey: { $type: "string" } } },
 );
+schema.index({ provider: 1, environment: 1 });
 schema.index({ projectId: 1, createdAt: -1, _id: -1 });
 schema.index({ milestoneId: 1, createdAt: -1, _id: -1 });
 
