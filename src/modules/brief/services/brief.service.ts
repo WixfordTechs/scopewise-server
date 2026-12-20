@@ -138,7 +138,7 @@ export class BriefService {
                 },
                 $inc: { version: 1 },
             },
-            { new: true },
+            { returnDocument: "after" },
         ).exec();
         if (!updated) {
             throw new ConflictError(
@@ -175,7 +175,7 @@ export class BriefService {
                 $set: { status: "submitted", submittedAt: now, purgeAfter: null, updatedAt: now },
                 $inc: { version: 1 },
             },
-            { new: true },
+            { returnDocument: "after" },
         ).exec();
         if (!updated) {
             throw new ConflictError(

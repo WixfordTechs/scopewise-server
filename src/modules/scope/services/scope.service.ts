@@ -123,7 +123,7 @@ export class ScopeService {
                 },
                 $inc: { version: 1 },
             },
-            { new: true },
+            { returnDocument: "after" },
         ).exec();
         if (!updated) {
             throw new ConflictError(

@@ -138,7 +138,7 @@ export class ReviewRepository {
         return ReviewModel.findOneAndUpdate(
             { _id: id, version },
             { $set: { ...update, updatedAt: new Date() }, $inc: { version: 1 } },
-            { new: true, session },
+            { returnDocument: "after", session },
         ).exec();
     }
 
@@ -152,7 +152,7 @@ export class ReviewRepository {
         return ReviewModel.findOneAndUpdate(
             { _id: id, version, status: "open" },
             { $set: { ...update, updatedAt: new Date() }, $inc: { version: 1 } },
-            { new: true, session },
+            { returnDocument: "after", session },
         ).exec();
     }
 

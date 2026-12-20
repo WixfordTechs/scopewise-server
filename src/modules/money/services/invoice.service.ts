@@ -88,7 +88,7 @@ export class InvoiceService {
         const counter = await InvoiceSequenceModel.findOneAndUpdate(
             { _id: sequenceKey },
             { $inc: { seq: 1 } },
-            { upsert: true, new: true, session },
+            { upsert: true, returnDocument: "after", session },
         )
             .lean()
             .exec();

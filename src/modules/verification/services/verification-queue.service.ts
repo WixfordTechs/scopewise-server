@@ -274,7 +274,7 @@ export class VerificationQueueService {
                       },
                       $inc: { version: 1 },
                   },
-                  { new: true },
+                  { returnDocument: "after" },
               ).exec()
             : await VerificationRuleModel.create({
                   key,

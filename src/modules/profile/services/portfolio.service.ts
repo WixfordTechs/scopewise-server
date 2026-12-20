@@ -126,7 +126,7 @@ export class PortfolioService {
                 ...(Object.keys(set).length > 0 && { $set: set }),
                 ...(Object.keys(unset).length > 0 && { $unset: unset }),
             },
-            { new: true },
+            { returnDocument: "after" },
         ).exec();
         if (!updated) throw new NotFoundError("That portfolio entry does not exist.");
 

@@ -727,7 +727,7 @@ export class MarketFlowService {
                 status: { $in: ["submitted", "shortlisted"] },
             },
             { $set: { status: "withdrawn" } },
-            { session, new: false },
+            { session, returnDocument: "before" },
         ).exec();
         if (bid) {
             await this.audit.record(

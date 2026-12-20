@@ -187,7 +187,7 @@ export class VerificationApplicationService {
                     },
                     $inc: { version: 1 },
                 },
-                { new: true, session },
+                { returnDocument: "after", session },
             ).exec();
             if (!doc) throw staleVersion();
             await this.audit.record(
@@ -228,7 +228,7 @@ export class VerificationApplicationService {
             const doc = await VerificationApplicationModel.findOneAndUpdate(
                 { _id: application._id, version: application.version },
                 { $pull: { documents: { mediaId: id } }, $inc: { version: 1 } },
-                { new: true, session },
+                { returnDocument: "after", session },
             ).exec();
             if (!doc) throw staleVersion();
             await this.audit.record(
@@ -280,7 +280,7 @@ export class VerificationApplicationService {
                     },
                     $inc: { version: 1 },
                 },
-                { new: true, session },
+                { returnDocument: "after", session },
             ).exec();
             if (!doc) throw staleVersion();
             await this.audit.record(
@@ -334,7 +334,7 @@ export class VerificationApplicationService {
                     },
                     $inc: { version: 1 },
                 },
-                { new: true, session },
+                { returnDocument: "after", session },
             ).exec();
             if (!doc) throw staleVersion();
             await this.audit.record(
@@ -384,7 +384,7 @@ export class VerificationApplicationService {
                     },
                     $inc: { version: 1 },
                 },
-                { new: true, session },
+                { returnDocument: "after", session },
             ).exec();
             if (!doc) throw staleVersion();
             await this.audit.record(
@@ -494,7 +494,7 @@ export class VerificationApplicationService {
                     },
                     $inc: { version: 1 },
                 },
-                { new: true, session },
+                { returnDocument: "after", session },
             ).exec();
             if (!doc) throw staleVersion();
             await this.audit.record(
@@ -582,7 +582,7 @@ export class VerificationApplicationService {
                     ...(Object.keys(unset).length > 0 && { $unset: unset }),
                     $inc: { version: 1 },
                 },
-                { new: true, session },
+                { returnDocument: "after", session },
             ).exec();
             if (!doc) throw staleVersion();
             await this.audit.record(
@@ -719,7 +719,7 @@ export class VerificationApplicationService {
                     },
                     $inc: { version: 1 },
                 },
-                { new: true, session },
+                { returnDocument: "after", session },
             ).exec();
             if (!doc) throw staleVersion();
             await this.audit.record(
