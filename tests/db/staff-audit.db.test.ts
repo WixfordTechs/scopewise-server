@@ -17,7 +17,6 @@ import { hashToken } from "@shared/security/token.service.js";
 import type { StaffRole, StaffStatus } from "@modules/staff-auth/constants/staff-auth.constants.js";
 import { OutboxModel } from "@shared/outbox/outbox.model.js";
 import { connectIsolatedDb } from "./helpers.js";
-import { driveOutbox, waitForOutboxMail } from "./outbox-drive.js";
 
 const mail = vi.hoisted(() => ({ sent: [] as { to: string; text: string }[] }));
 

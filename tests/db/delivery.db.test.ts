@@ -1,5 +1,5 @@
 import type { Express } from "express";
-import { type Types } from "mongoose";
+import type { ClientSession } from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AuditEventModel } from "@shared/audit/audit.model.js";
@@ -150,8 +150,7 @@ const setup = async () => {
 
 const post = (token: string, path: string, body: object = {}) =>
     request(app).post(`${prefix}${path}`).set(as(token, true)).send(body);
-const inTx = <T>(work: (s: import("mongoose").ClientSession) => Promise<T>) =>
-    withTransaction(work);
+const inTx = <T>(work: (s: ClientSession) => Promise<T>) => withTransaction(work);
 
 describe("change requests (P7 D-01…D-03)", () => {
     it("lets staff note and nudge, never decide, and limits nudges to one a day", async () => {

@@ -97,7 +97,7 @@ export const createReviewRouter = (): Router => {
                 retentionClass: "standard",
                 domainGuard: decisionGuard("approved"),
             },
-            async ({ req, res, session }) => {
+            async ({ req, session }) => {
                 if (!req.staff) throw new UnauthorizedError("Authentication required");
                 const receipt = await reviewService.approve(
                     req.staff,

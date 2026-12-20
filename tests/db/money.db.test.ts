@@ -1,5 +1,5 @@
 import type { Express } from "express";
-import { Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AuditEventModel } from "@shared/audit/audit.model.js";
@@ -42,9 +42,7 @@ import { ChangeRequestModel } from "@modules/delivery/models/change-request.mode
 import { DisputeModel } from "@modules/delivery/models/dispute.model.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { ReviewModel } from "@modules/delivery/models/review.model.js";
-import { changeRequestService } from "@modules/delivery/services/change-request.service.js";
 import { disputeService } from "@modules/delivery/services/dispute.service.js";
-import { reviewModerationService } from "@modules/delivery/services/review-moderation.service.js";
 import { withTransaction } from "@shared/database/transaction.js";
 import { BidModel } from "@modules/marketplace/models/bid.model.js";
 import { FlagModel } from "@modules/marketplace/models/flag.model.js";
@@ -159,8 +157,7 @@ const customer = async (role: "client" | "agency", name: string) => {
     return user;
 };
 
-const inTx = <T>(work: (s: import("mongoose").ClientSession) => Promise<T>) =>
-    withTransaction(work);
+const inTx = <T>(work: (s: ClientSession) => Promise<T>) => withTransaction(work);
 const post = (token: string, path: string, body: object = {}) =>
     request(app).post(`${prefix}${path}`).set(as(token, true)).send(body);
 

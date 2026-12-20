@@ -3,7 +3,6 @@ import { auditService, type AuditService } from "@shared/audit/audit.service.js"
 import {
     BadRequestError,
     ConflictError,
-    InvalidIdError,
     NotFoundError,
     ValidationError,
     VersionConflictError,
@@ -205,11 +204,6 @@ export const slugify = (value: string): string =>
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "")
         .slice(0, 120);
-
-const toId = (value: string): Types.ObjectId => {
-    if (!Types.ObjectId.isValid(value)) throw new InvalidIdError("userId is not a valid id");
-    return new Types.ObjectId(value);
-};
 
 const currentVersion = (version?: number): VersionConflictError =>
     new VersionConflictError(

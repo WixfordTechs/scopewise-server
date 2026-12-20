@@ -251,12 +251,7 @@ export class DeliveryFlowService {
         milestoneId: string,
         session: ClientSession,
     ): Promise<void> {
-        const { milestone, project } = await this.milestoneOf(
-            milestoneId,
-            "client",
-            clientId,
-            session,
-        );
+        const { milestone } = await this.milestoneOf(milestoneId, "client", clientId, session);
         const fund = await FundModel.findOne({ milestoneId: milestone._id })
             .session(session)
             .exec();

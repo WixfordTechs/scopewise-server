@@ -10,7 +10,6 @@ import { VerificationController } from "@modules/verification/controllers/verifi
 import {
     addVerificationNoteSchema,
     setEligibilityRuleSchema,
-    verificationQueueQuerySchema,
 } from "@modules/verification/verification.staff.schemas.js";
 import {
     addVerificationReferenceSchema,

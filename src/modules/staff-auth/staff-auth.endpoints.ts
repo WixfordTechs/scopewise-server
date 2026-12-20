@@ -63,7 +63,6 @@ import {
     staffCursorQuerySchema,
     decideSchema,
     disputesSnapshotSchema,
-    noteSchema as changeNoteSchema,
     reviewHideSchema,
 } from "@modules/delivery/delivery.schemas.js";
 import {

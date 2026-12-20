@@ -3,7 +3,13 @@ import { auditService, type AuditService } from "@shared/audit/audit.service.js"
 import { ConflictError, PreconditionFailedError } from "@shared/errors/app.error.js";
 import type { AuthenticatedStaff } from "@modules/staff-auth/types/staff-auth.types.js";
 import { StaffModel } from "@modules/staff-auth/models/staff.model.js";
-import { fee_units, revenue_streams, type RevenueStream } from "@modules/money/money.constants.js";
+import {
+    type fee_regions,
+    type fee_taxes,
+    fee_units,
+    revenue_streams,
+    type RevenueStream,
+} from "@modules/money/money.constants.js";
 import { FeeVersionModel } from "@modules/money/models/fee-version.model.js";
 
 /** Versioned fee schedule (F-09, M14-T04). Versions are never edited; a posting records the one it used. */
@@ -72,8 +78,8 @@ export class FeeService {
             category: RevenueStream;
             value: number;
             effectiveFrom: Date;
-            tax: (typeof import("@modules/money/money.constants.js").fee_taxes)[number];
-            region: (typeof import("@modules/money/money.constants.js").fee_regions)[number];
+            tax: (typeof fee_taxes)[number];
+            region: (typeof fee_regions)[number];
             keepExisting: boolean;
         },
         session: ClientSession,

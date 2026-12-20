@@ -12,11 +12,11 @@ const pingState = vi.hoisted(() => ({
 }));
 
 vi.mock("mongoose", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("mongoose")>();
+    const actual = await importOriginal<{ default: object } & Record<string, unknown>>();
     return {
-        ...(actual as object),
+        ...actual,
         default: {
-            ...(actual as { default: object }).default,
+            ...actual.default,
             connection: {
                 get readyState() {
                     return pingState.readyState;

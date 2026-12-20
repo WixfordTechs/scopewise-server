@@ -20,10 +20,7 @@ import { ScopePackModel, packLabel } from "@modules/scope/models/scope-pack.mode
 import { estimateRulesService } from "@modules/estimate/services/estimate-rules.service.js";
 import { computeEstimate, type EstimateCatalog } from "@modules/estimate/estimate.engine.js";
 import { priceEstimate } from "@modules/estimate/estimate.pricing.js";
-import {
-    estimate_coefficients,
-    estimate_validity_days,
-} from "@modules/estimate/estimate.constants.js";
+import { estimate_validity_days } from "@modules/estimate/estimate.constants.js";
 import {
     EstimateSnapshotModel,
     snapshotChecksum,

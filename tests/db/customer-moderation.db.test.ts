@@ -1,5 +1,4 @@
 import type { Express } from "express";
-import { Types } from "mongoose";
 import request from "supertest";
 import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

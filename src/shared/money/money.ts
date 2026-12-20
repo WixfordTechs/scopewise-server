@@ -24,8 +24,8 @@ export interface Money {
 /** Combining different currencies is a programming error, not a client error. */
 export class CurrencyMismatchError extends Error {
     constructor(
-        readonly expected: SupportedCurrency,
-        readonly received: SupportedCurrency,
+        public readonly expected: SupportedCurrency,
+        public readonly received: SupportedCurrency,
     ) {
         super(`Cannot combine ${received} with ${expected}`);
         this.name = "CurrencyMismatchError";

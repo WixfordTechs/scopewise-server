@@ -27,7 +27,7 @@ export interface AiProvider {
 export class AiProviderError extends Error {
     constructor(
         message: string,
-        readonly status: number | null = null,
+        public readonly status: number | null = null,
     ) {
         super(message);
         this.name = "AiProviderError";
