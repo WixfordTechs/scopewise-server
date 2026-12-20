@@ -10,6 +10,7 @@ Companion documents: [`mongodb-production-setup.md`](./mongodb-production-setup.
 (alert conditions, severity, calibration),
 [`logging-and-redaction.md`](./logging-and-redaction.md) (what may be logged),
 [`memory-management-audit.md`](./memory-management-audit.md) (memory limits, measurements, remaining risks),
+[`memory-hardening-follow-up.md`](./memory-hardening-follow-up.md) (upload concurrency gate, real Chromium stress test, DB growth review),
 [`local-development.md`](./local-development.md) (local boot/smoke),
 [`hosting-and-proxies.md`](./hosting-and-proxies.md) (proxy facts).
 
@@ -147,16 +148,25 @@ Measured limits and the repeatable local measurement procedure live in
 - Node's heap limit is the runtime default unless the deployment sets
   `NODE_OPTIONS=--max-old-space-size=…`; set it only from a measured staging
   steady state with headroom, never to mask a leak.
-- Request bodies are bounded globally by `BODY_LIMIT` (`1mb`) and on the three
+- Request bodies are bounded globally by `BODY_LIMIT` (`1mb`) and on the
   authenticated upload routes by a route-local raw limit (`15mb`, service check
   `10mb`). Upload bytes are held in memory until the ClamAV scan and Cloudinary
-  upload complete.
+  upload complete; `UPLOAD_CONCURRENCY` (default 4, 1-16) admits at most that many
+  upload requests at once and answers excess with `503 SERVICE_UNAVAILABLE` plus
+  `Retry-After: 1` before the body is buffered.
 - PDF rendering launches one Chromium per request; concurrent browsers are
   capped by `PDF_RENDER_CONCURRENCY` (default 2, 1-8) and a bounded queue answers
   503 when full instead of spawning without bound.
 - `process_memory_usage_bytes{kind=...}` on `/metrics` (when enabled) reports
   `heap_used`, `heap_total`, `external`, `array_buffers` and `rss` on each scrape;
   `scripts/memory-benchmark.mjs` samples them under a reproducible workload.
+- Upload/PDF concurrency gauges and rejections are bounded-cardinality and
+  label-free (plus the registry-wide `service` label): `upload_active_operations`,
+  `upload_concurrency_rejections_total`, `pdf_active_renders`,
+  `pdf_render_queue_depth`, `pdf_render_queue_rejections_total`.
+- Real Chromium PDF rendering stress: `pnpm pdf:stress` (requires
+  `CHROMIUM_EXECUTABLE_PATH`; it builds `dist` and runs repeated concurrent real
+  renders, queue overflow and forced render failures).
 - Known product-shape risks (not silently paginated here) are recorded in the
   audit: the CRM board returns every lead, brief list returns every brief for an
   account, and PDF/document responses are base64 JSON. Each needs a product
@@ -169,24 +179,29 @@ Registry: the single `MetricsRegistry` (`src/middleware/metrics.middleware.ts`);
 production — scrape over a private network). Alert conditions, severity and
 calibration live in [`observability-alerts.md`](./observability-alerts.md).
 
-| Metric                               | Labels                                                                                                                                   | Meaning                                                     |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `http_requests_total`                | `method, route, status_code`                                                                                                             | every request (route is the matched pattern, never raw ids) |
-| `http_request_duration_seconds`      | `method, route, status_code`                                                                                                             | latency histogram                                           |
-| `http_requests_in_flight`            | `method`                                                                                                                                 | currently processing                                        |
-| `process_memory_usage_bytes`         | `kind` (`heap_used`, `heap_total`, `external`, `array_buffers`, `rss`)                                                                   | process memory by kind, refreshed on scrape                 |
-| `auth_failures_total`                | `audience` (`staff`\|`user`), `reason` (`missing_token`, `invalid_token`, `forbidden`, `bff_auth`, `invalid_credentials`, `unavailable`) | auth failures; closed enums — never email/user id/IP/token  |
-| `job_runs_total`                     | `job, status` (`success`\|`failure`)                                                                                                     | completed job runs                                          |
-| `job_duration_seconds`               | `job`                                                                                                                                    | run duration histogram                                      |
-| `job_last_success_timestamp_seconds` | `job`                                                                                                                                    | last success (lag alert input)                              |
-| `job_retries_total`                  | `job`                                                                                                                                    | retry attempts beyond the first                             |
-| `job_lease_lost_total`               | `job`                                                                                                                                    | heartbeat/release lease losses                              |
-| `job_lease_failures_total`           | `job`, `operation` (`acquire`\|`renew`\|`release`)                                                                                       | lease operation failures (renew errors, not renew-false)    |
-| `job_lease_recovered_total`          | `job`                                                                                                                                    | stale leases taken over after the previous owner expired    |
-| `outbox_deliveries_total`            | `type`, `outcome` (`delivered`, `retry`, `dead_letter`, `no_handler`, `superseded`)                                                      | recorded outbox transitions only                            |
-| `outbox_pending`                     | `type` (registered types only)                                                                                                           | pending+processing outbox backlog                           |
-| `outbox_pending_unhandled`           | none                                                                                                                                     | outbox backlog with no registered handler                   |
-| `process_uptime_seconds`, `nodejs_*` | `service`                                                                                                                                | process/runtime (prom-client defaults)                      |
+| Metric                                | Labels                                                                                                                                   | Meaning                                                     |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `http_requests_total`                 | `method, route, status_code`                                                                                                             | every request (route is the matched pattern, never raw ids) |
+| `http_request_duration_seconds`       | `method, route, status_code`                                                                                                             | latency histogram                                           |
+| `http_requests_in_flight`             | `method`                                                                                                                                 | currently processing                                        |
+| `process_memory_usage_bytes`          | `kind` (`heap_used`, `heap_total`, `external`, `array_buffers`, `rss`)                                                                   | process memory by kind, refreshed on scrape                 |
+| `upload_active_operations`            | none (global `service`)                                                                                                                  | uploads holding an admission slot                           |
+| `upload_concurrency_rejections_total` | none (global `service`)                                                                                                                  | uploads rejected at `UPLOAD_CONCURRENCY`                    |
+| `pdf_active_renders`                  | none (global `service`)                                                                                                                  | PDF renders holding a Chromium slot                         |
+| `pdf_render_queue_depth`              | none (global `service`)                                                                                                                  | PDF renders waiting for a free slot                         |
+| `pdf_render_queue_rejections_total`   | none (global `service`)                                                                                                                  | PDF renders rejected by the bounded queue                   |
+| `auth_failures_total`                 | `audience` (`staff`\|`user`), `reason` (`missing_token`, `invalid_token`, `forbidden`, `bff_auth`, `invalid_credentials`, `unavailable`) | auth failures; closed enums — never email/user id/IP/token  |
+| `job_runs_total`                      | `job, status` (`success`\|`failure`)                                                                                                     | completed job runs                                          |
+| `job_duration_seconds`                | `job`                                                                                                                                    | run duration histogram                                      |
+| `job_last_success_timestamp_seconds`  | `job`                                                                                                                                    | last success (lag alert input)                              |
+| `job_retries_total`                   | `job`                                                                                                                                    | retry attempts beyond the first                             |
+| `job_lease_lost_total`                | `job`                                                                                                                                    | heartbeat/release lease losses                              |
+| `job_lease_failures_total`            | `job`, `operation` (`acquire`\|`renew`\|`release`)                                                                                       | lease operation failures (renew errors, not renew-false)    |
+| `job_lease_recovered_total`           | `job`                                                                                                                                    | stale leases taken over after the previous owner expired    |
+| `outbox_deliveries_total`             | `type`, `outcome` (`delivered`, `retry`, `dead_letter`, `no_handler`, `superseded`)                                                      | recorded outbox transitions only                            |
+| `outbox_pending`                      | `type` (registered types only)                                                                                                           | pending+processing outbox backlog                           |
+| `outbox_pending_unhandled`            | none                                                                                                                                     | outbox backlog with no registered handler                   |
+| `process_uptime_seconds`, `nodejs_*`  | `service`                                                                                                                                | process/runtime (prom-client defaults)                      |
 
 Logs: structured Pino JSON in production (pretty in development). Every
 record carries `env`/`pid`; HTTP access logs carry `requestId` and never

@@ -9,6 +9,20 @@ const cloudinary = {
     CLOUDINARY_API_SECRET: "test-secret",
 };
 
+describe("envSchema upload concurrency", () => {
+    it("defaults upload concurrency to four and rejects values that would disable or weaken the bound", () => {
+        expect(envSchema.parse(base).UPLOAD_CONCURRENCY).toBe(4);
+        expect(envSchema.parse({ ...base, UPLOAD_CONCURRENCY: "1" }).UPLOAD_CONCURRENCY).toBe(1);
+        expect(envSchema.parse({ ...base, UPLOAD_CONCURRENCY: "16" }).UPLOAD_CONCURRENCY).toBe(16);
+        for (const invalid of ["0", "-1", "17", "2.5", "abc", "4x"]) {
+            expect(
+                envSchema.safeParse({ ...base, UPLOAD_CONCURRENCY: invalid }).success,
+                invalid,
+            ).toBe(false);
+        }
+    });
+});
+
 describe("envSchema media", () => {
     it("leaves Cloudinary disabled when the trio is unset", () => {
         const parsed = envSchema.parse(base);

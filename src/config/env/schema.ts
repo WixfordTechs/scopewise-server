@@ -84,6 +84,12 @@ export const envSchema = z
         BODY_LIMIT: z.string().trim().min(1).default("1mb"),
 
         /**
+         * How many upload requests may be parsed, scanned and stored concurrently. Each upload can hold up to
+         * the 10 MB file limit in memory, so excess requests are rejected with 503 before their body is buffered.
+         */
+        UPLOAD_CONCURRENCY: EnvPrimitives.integer(4, { min: 1, max: 16 }),
+
+        /**
          * Refuse to start when a declared index is missing (default on in production, where
          * indexes are a deploy step). Unique indexes carry data rules, so a gap is not safe.
          */

@@ -44,6 +44,7 @@ import { updateNotificationPreferencesSchema } from "@modules/notifications/noti
 import { saveAgencyRateCardSchema } from "@modules/rates/rate-card.schemas.js";
 import { ClientProfileController } from "@modules/profile/controllers/client-profile.controller.js";
 import { file_upload_body_limit } from "@modules/media/services/file.service.js";
+import { requireUploadSlot } from "@shared/media/upload-concurrency.middleware.js";
 import {
     applyForVerificationSchema,
     attachVerificationDocumentSchema,
@@ -259,6 +260,7 @@ export const createUserAuthRouter = (): Router => {
         requireUserBff(),
         authenticateUser(),
         requireUserRole("agency"),
+        requireUploadSlot(),
         express.raw({ type: () => true, limit: file_upload_body_limit }),
         asyncHandler(ClientProfileController.profileMedia),
     );

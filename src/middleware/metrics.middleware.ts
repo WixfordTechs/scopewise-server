@@ -56,6 +56,16 @@ export class MetricsRegistry {
     public readonly outboxDeliveriesTotal: Counter<"type" | "outcome">;
     /** Pending outbox backlog gauge, refreshed by the worker each tick. */
     public readonly outboxPending: Gauge<"type">;
+    /** Upload requests currently holding an upload concurrency slot. */
+    public readonly uploadActiveOperations: Gauge<never>;
+    /** Upload requests rejected because the upload concurrency limit was reached. */
+    public readonly uploadConcurrencyRejectionsTotal: Counter<never>;
+    /** PDF renders currently holding a Chromium concurrency slot. */
+    public readonly pdfActiveRenders: Gauge<never>;
+    /** PDF renders waiting for a Chromium concurrency slot. */
+    public readonly pdfRenderQueueDepth: Gauge<never>;
+    /** PDF renders rejected because the render queue was full. */
+    public readonly pdfRenderQueueRejectionsTotal: Counter<never>;
 
     private constructor() {
         this.registry.setDefaultLabels({ service: service_name });
@@ -181,6 +191,35 @@ export class MetricsRegistry {
             labelNames: ["kind"] as const,
             registers: [this.registry],
         });
+
+        this.uploadActiveOperations = new Gauge({
+            name: "upload_active_operations",
+            help: "Upload requests currently holding an upload concurrency slot.",
+            registers: [this.registry],
+        });
+        this.uploadConcurrencyRejectionsTotal = new Counter({
+            name: "upload_concurrency_rejections_total",
+            help: "Upload requests rejected because upload concurrency was saturated.",
+            registers: [this.registry],
+        });
+        this.pdfActiveRenders = new Gauge({
+            name: "pdf_active_renders",
+            help: "PDF renders currently holding a Chromium concurrency slot.",
+            registers: [this.registry],
+        });
+        this.pdfRenderQueueDepth = new Gauge({
+            name: "pdf_render_queue_depth",
+            help: "PDF renders waiting for a Chromium concurrency slot.",
+            registers: [this.registry],
+        });
+        this.pdfRenderQueueRejectionsTotal = new Counter({
+            name: "pdf_render_queue_rejections_total",
+            help: "PDF renders rejected because the Chromium render queue was full.",
+            registers: [this.registry],
+        });
+        this.uploadActiveOperations.set(0);
+        this.pdfActiveRenders.set(0);
+        this.pdfRenderQueueDepth.set(0);
     }
 
     /** Process-wide singleton. */

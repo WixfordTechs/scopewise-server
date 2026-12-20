@@ -3,6 +3,9 @@
 Scope: `scopewise-server` at baseline `334408f` (branch `mahin`). `scopewise-web` (`86c8191`) and
 `scopewise-admin` (`0fcabb4`) were inspected only for preflight state and were not modified.
 
+> Follow-up sprint: see [`memory-hardening-follow-up.md`](./memory-hardening-follow-up.md) for the
+> upload concurrency gate, real Chromium PDF stress verification, and the database growth review.
+
 This is an implementation audit plus targeted fixes and a repeatable local measurement script. It is
 not a production-scale benchmark and not a formal third-party memory-profiling engagement. No
 staging, production, Atlas, Railway or DNS resources were touched.

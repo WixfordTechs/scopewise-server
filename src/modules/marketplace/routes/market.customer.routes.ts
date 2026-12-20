@@ -24,6 +24,7 @@ import {
 } from "@modules/delivery/delivery.schemas.js";
 import { taskService } from "@modules/delivery/services/task.service.js";
 import { fileService, file_upload_body_limit } from "@modules/media/services/file.service.js";
+import { requireUploadSlot } from "@shared/media/upload-concurrency.middleware.js";
 import { documentsService } from "@modules/documents/documents.service.js";
 import { invoiceService } from "@modules/money/services/invoice.service.js";
 import { paymentService } from "@modules/money/services/payment.service.js";
@@ -612,7 +613,9 @@ export const registerMarketRoutes = (router: Router): void => {
         ...base,
         // One file per request as raw bytes, so the larger body limit belongs to this route alone (X-FILE-01: 10 MB).
         // The global JSON parser ignores this content type, and uploads are a stated exclusion from the idempotency
-        // wrapper (a retried upload makes a second file, not a corrupt project).
+        // wrapper (a retried upload makes a second file, not a corrupt project). The concurrency slot is taken
+        // before the raw parser so excess uploads are refused without buffering their bytes.
+        requireUploadSlot(),
         express.raw({ type: () => true, limit: file_upload_body_limit }),
         asyncHandler(async (req, res) =>
             ApiResponse.ok(

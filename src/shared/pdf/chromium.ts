@@ -1,4 +1,5 @@
 import { env } from "@config/env.js";
+import { MetricsRegistry } from "@middleware/metrics.middleware.js";
 import { ServiceUnavailableError } from "@shared/errors/app.error.js";
 import { logger } from "@utils/logger.js";
 import puppeteer from "puppeteer-core";
@@ -16,14 +17,21 @@ type Waiter = (release: () => void) => void;
 let rendersInFlight = 0;
 const waitingRenders: Waiter[] = [];
 
+const metrics = (): MetricsRegistry => MetricsRegistry.get();
+
 const makeRelease = (): (() => void) => {
     let released = false;
     return () => {
         if (released) return;
         released = true;
         const next = waitingRenders.shift();
-        if (next) next(makeRelease());
-        else rendersInFlight -= 1;
+        metrics().pdfRenderQueueDepth.set(waitingRenders.length);
+        if (next) {
+            next(makeRelease());
+        } else {
+            rendersInFlight -= 1;
+            metrics().pdfActiveRenders.set(rendersInFlight);
+        }
     };
 };
 
@@ -39,13 +47,17 @@ const acquireRenderSlot = async (): Promise<() => void> => {
     const maxConcurrent = env.PDF_RENDER_CONCURRENCY;
     if (rendersInFlight < maxConcurrent) {
         rendersInFlight += 1;
+        metrics().pdfActiveRenders.set(rendersInFlight);
+        metrics().pdfRenderQueueDepth.set(waitingRenders.length);
         return makeRelease();
     }
     if (waitingRenders.length >= maxConcurrent * queue_multiplier) {
+        metrics().pdfRenderQueueRejectionsTotal.inc();
         throw new ServiceUnavailableError("Document rendering is busy. Try again shortly.");
     }
     return new Promise<() => void>((resolve) => {
         waitingRenders.push(resolve);
+        metrics().pdfRenderQueueDepth.set(waitingRenders.length);
     });
 };
 
