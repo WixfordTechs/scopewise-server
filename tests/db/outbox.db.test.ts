@@ -79,7 +79,7 @@ describe("outbox infrastructure (M2-T07, handlers pending policy)", () => {
         expect(batch.some((d) => d.eventId === doc.eventId)).toBe(true);
         const claimed = batch.find((d) => d.eventId === doc.eventId)!;
         await handlers.get("test.deliver")!(claimed);
-        await outboxService.markDelivered(claimed._id.toString());
+        expect(await outboxService.markDelivered(claimed._id.toString(), "worker-test")).toBe(true);
 
         expect(seen).toEqual([doc.eventId]);
         const stored = await OutboxModel.findById(doc._id).exec();

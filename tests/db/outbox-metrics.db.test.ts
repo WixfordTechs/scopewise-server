@@ -243,6 +243,63 @@ describe("outbox delivery metric correctness (M2-T10)", () => {
         expect(stored?.attempts).toBe(0);
     });
 
+    it("exposes active leases, attempts, lease recoveries and bounded-outcome latency", async () => {
+        const handlers = new OutboxHandlers();
+        let activeDuringHandler = 0;
+        handlers.register("metrics.observe", async () => {
+            const text = await MetricsRegistry.get().render();
+            const line = text.split("\n").find((entry) => entry.startsWith("outbox_active_leases"));
+            activeDuringHandler = line ? Number(line.trim().split(/\s+/).pop()) : 0;
+        });
+        await enqueue("metrics.observe", "observe-1");
+
+        const attemptsBefore = await metricValue("outbox_delivery_attempts_total", {
+            type: "metrics.observe",
+        });
+        const latencyBefore = await metricValue("outbox_delivery_duration_seconds_count", {
+            outcome: "delivered",
+        });
+
+        await runTick(handlers);
+
+        expect(activeDuringHandler).toBeGreaterThanOrEqual(1);
+        expect(await metricValue("outbox_active_leases")).toBe(0);
+        expect(
+            (await metricValue("outbox_delivery_attempts_total", {
+                type: "metrics.observe",
+            })) - attemptsBefore,
+        ).toBe(1);
+        expect(
+            (await metricValue("outbox_delivery_duration_seconds_count", {
+                outcome: "delivered",
+            })) - latencyBefore,
+        ).toBe(1);
+
+        // Expired lease recovery is counted and the active-lease gauge drains again.
+        const stuck = await enqueue("metrics.recovered", "recover-1");
+        await outboxService.claimBatch("crashed-worker", 10);
+        await OutboxModel.updateOne(
+            { _id: stuck._id },
+            { $set: { claimedAt: new Date(Date.now() - 11 * 60_000) } },
+        );
+        const recoveredHandlers = new OutboxHandlers();
+        recoveredHandlers.register("metrics.recovered", async () => undefined);
+        const recoveriesBefore = await metricValue("outbox_lease_recoveries_total");
+        await runTick(recoveredHandlers);
+        expect((await metricValue("outbox_lease_recoveries_total")) - recoveriesBefore).toBe(1);
+        expect(await metricValue("outbox_active_leases")).toBe(0);
+
+        // Latency outcome labels stay inside the closed, bounded set.
+        const text = await MetricsRegistry.get().render();
+        for (const line of text.split("\n")) {
+            if (!line.startsWith("outbox_delivery_duration_seconds_count{")) continue;
+            const outcome = /outcome="([^"]+)"/.exec(line)?.[1];
+            expect(["delivered", "retry", "dead_letter", "superseded", "aborted"]).toContain(
+                outcome,
+            );
+        }
+    });
+
     it("keeps recipient and credential values out of every outbox metric", async () => {
         const handlers = new OutboxHandlers();
         handlers.register("metrics.private", async () => undefined);

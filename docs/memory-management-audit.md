@@ -106,6 +106,12 @@ None verified.
   next tick continues the backlog. Existing dead-letter semantics and metric counts are unchanged.
 - **Verification:** new DB test drains 5 stuck rows with limit 2 in three passes and asserts all rows
   end pending with one recorded crashed attempt.
+- **Outbox hardening 2026-12-21:** `claimBatch` now claims atomically one row at a time with a
+  code-enforced ceiling of 100 (`outbox_claim_batch_max`), so the worker never pre-loads a candidate array
+  and cannot be asked for an unbounded batch; the worker batch is 20. Per-event handler timeout is 30s
+  (`outbox_delivery_timeout_ms`, below the 120s scheduler lease), aborting the signal and releasing/handling
+  the claim safely. Covered by `outbox-reliability.db.test.ts`, `outbox-metrics.db.test.ts`,
+  `outbox-schedule.test.ts`.
 
 #### M3 — CRM board hydrated and transferred every lead with full embedded message bodies
 
@@ -147,7 +153,7 @@ None verified.
 | L5  | `src/middleware/idempotency.middleware.ts:129-148`                                                  | If mounted, v1 middleware stores `JSON.stringify(body)` for every 2xx without a byte cap (the v2 `IdempotencyExecutor` has `maxResponseBytes`). Currently not mounted on any route.                     | Documented; add a byte cap when adoption is approved.                                                                                                                                                         |
 | L6  | `src/modules/calendar/business-clock.ts:28-45`                                                      | `formatters` cache keyed by timezone has no explicit eviction; keys come from validated IANA calendar timezone and the calendar is a single settings row.                                               | Informational; no practical leak.                                                                                                                                                                             |
 | L7  | `src/modules/media/services/media-cleanup.service.ts`, `src/modules/media/services/file.service.ts` | Sweeps are bounded (100 rows per pass) and signal-aware.                                                                                                                                                | Verified safe.                                                                                                                                                                                                |
-| L8  | `src/shared/outbox/outbox.model.ts`                                                                 | Delivered/dead-lettered outbox rows have no TTL; database storage grows over time (not Node heap). Retention policy is pending X-NOT-01.                                                                | Operational/product recommendation.                                                                                                                                                                           |
+| L8  | `src/shared/outbox/outbox.model.ts`                                                                 | Delivered/dead-lettered outbox rows have no TTL; database storage grows over time (not Node heap). Retention policy is pending X-NOT-01.                                                                | Operational/product recommendation (retention policy unchanged by outbox reliability hardening 2026-12-21).                                                                                                   |
 
 ## 4. Verified safe areas (no defect found)
 

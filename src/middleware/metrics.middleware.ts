@@ -56,6 +56,14 @@ export class MetricsRegistry {
     public readonly outboxDeliveriesTotal: Counter<"type" | "outcome">;
     /** Pending outbox backlog gauge, refreshed by the worker each tick. */
     public readonly outboxPending: Gauge<"type">;
+    /** Outbox handler invocations (delivery attempts) by registered event type. */
+    public readonly outboxDeliveryAttemptsTotal: Counter<"type">;
+    /** Active outbox leases (rows currently processing), label-free. */
+    public readonly outboxActiveLeases: Gauge<never>;
+    /** Stuck outbox leases recovered by the worker, label-free. */
+    public readonly outboxLeaseRecoveriesTotal: Counter<never>;
+    /** Outbox handler delivery latency in seconds by capped outcome. */
+    public readonly outboxDeliveryDuration: Histogram<"outcome">;
     /** Upload requests currently holding an upload concurrency slot. */
     public readonly uploadActiveOperations: Gauge<never>;
     /** Upload requests rejected because the upload concurrency limit was reached. */
@@ -153,7 +161,7 @@ export class MetricsRegistry {
 
         this.outboxDeliveriesTotal = new Counter({
             name: "outbox_deliveries_total",
-            help: "Outbox delivery attempts by registered event type and outcome (delivered|retry|dead_letter|no_handler). No payloads, recipients or secrets are labelled.",
+            help: "Outbox delivery outcomes by registered event type: delivered, retry (retryable failure), dead_letter (permanent failure after ceiling), no_handler, superseded, aborted. No payloads, recipients or secrets are labelled.",
             labelNames: ["type", "outcome"] as const,
             registers: [this.registry],
         });
@@ -168,6 +176,33 @@ export class MetricsRegistry {
         this.outboxUnhandledPending = new Gauge({
             name: "outbox_pending_unhandled",
             help: "Pending outbox rows whose event type has no registered handler (deliberately label-free).",
+            registers: [this.registry],
+        });
+
+        this.outboxDeliveryAttemptsTotal = new Counter({
+            name: "outbox_delivery_attempts_total",
+            help: "Outbox handler delivery attempts by registered event type.",
+            labelNames: ["type"] as const,
+            registers: [this.registry],
+        });
+
+        this.outboxActiveLeases = new Gauge({
+            name: "outbox_active_leases",
+            help: "Outbox rows currently leased by a worker (status=processing), label-free.",
+            registers: [this.registry],
+        });
+
+        this.outboxLeaseRecoveriesTotal = new Counter({
+            name: "outbox_lease_recoveries_total",
+            help: "Stuck outbox leases released for retry or dead-letter by the worker, label-free.",
+            registers: [this.registry],
+        });
+
+        this.outboxDeliveryDuration = new Histogram({
+            name: "outbox_delivery_duration_seconds",
+            help: "Outbox handler delivery latency in seconds by capped outcome.",
+            labelNames: ["outcome"] as const,
+            buckets: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30],
             registers: [this.registry],
         });
 
@@ -218,6 +253,7 @@ export class MetricsRegistry {
             registers: [this.registry],
         });
         this.uploadActiveOperations.set(0);
+        this.outboxActiveLeases.set(0);
         this.pdfActiveRenders.set(0);
         this.pdfRenderQueueDepth.set(0);
     }
