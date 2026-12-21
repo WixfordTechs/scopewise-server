@@ -127,6 +127,18 @@ const post = (t: string, path: string, body: object = {}) =>
 const get = (t: string, path: string) =>
     request(app).get(`${prefix}${path}`).set(headers(t, false));
 
+const draftBriefOf = async (owner: { _id: Types.ObjectId }) =>
+    BriefModel.create({
+        userId: owner._id,
+        text: "We need a clinic booking platform with reminders and payments.",
+        language: "en",
+        status: "draft",
+        wordCount: 10,
+        charCount: 60,
+        version: 1,
+        purgeAfter: new Date(Date.now() + 86_400_000),
+        submittedAt: null,
+    });
 const briefOf = async (owner: { _id: Types.ObjectId }) =>
     BriefModel.create({
         userId: owner._id,
@@ -235,6 +247,54 @@ describe("publishing a project made from a brief", () => {
             (p: { id: string }) => p.id === id,
         );
         expect(seen.briefId).toBeNull();
+    });
+
+    it("marks a draft source brief submitted on publish and audits it once", async () => {
+        const client = await person("client", "Client Co");
+        const brief = await draftBriefOf(client);
+        await lockPack(brief._id);
+        const id = await draftFrom(client, { briefId: brief.id, scope: ["Booking"] });
+
+        expect((await post(client.token, `/market/projects/${id}/publish`)).status).toBe(200);
+        const updated = await BriefModel.findById(brief._id).lean();
+        expect(updated).toMatchObject({
+            status: "submitted",
+            version: 2,
+            purgeAfter: null,
+        });
+        expect(updated?.submittedAt).not.toBeNull();
+        const events = await AuditEventModel.find({
+            event: "brief.submitted",
+            "metadata.briefId": brief.id,
+        }).lean();
+        expect(events).toHaveLength(1);
+        expect(events[0]?.metadata).toMatchObject({ briefId: brief.id, version: 2 });
+
+        // A second publish attempt fails before touching the brief or writing another submit audit.
+        expect((await post(client.token, `/market/projects/${id}/publish`)).status).toBe(409);
+        expect(
+            await AuditEventModel.countDocuments({
+                event: "brief.submitted",
+                "metadata.briefId": brief.id,
+            }),
+        ).toBe(1);
+    });
+
+    it("leaves a draft brief as a draft when publishing is refused", async () => {
+        const client = await person("client", "Client Co");
+        const brief = await draftBriefOf(client);
+        const id = await draftFrom(client, { briefId: brief.id, scope: ["Booking"] });
+
+        expect((await post(client.token, `/market/projects/${id}/publish`)).status).toBe(400);
+        const unchanged = await BriefModel.findById(brief._id).lean();
+        expect(unchanged).toMatchObject({ status: "draft", version: 1 });
+        expect(unchanged?.purgeAfter).not.toBeNull();
+        expect(
+            await AuditEventModel.countDocuments({
+                event: "brief.submitted",
+                "metadata.briefId": brief.id,
+            }),
+        ).toBe(0);
     });
 
     it("still publishes a project typed by hand without a brief", async () => {
