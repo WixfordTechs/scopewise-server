@@ -78,17 +78,28 @@ procedure is documented or approved here.
 
 ## 3. Scheduler operations
 
-Lifecycle: jobs register before `start()` (registration after start throws);
-each tick acquires a Mongo lease (`job_leases`), heartbeats at
-`leaseMs/3`, retries with exponential backoff + jitter up to `maxAttempts`
-(default 3), records the outcome, then releases with
-`nextRunAt = finishedAt + intervalMs`. `stop()` aborts in-flight runs and
-waits for them to settle.
+Lifecycle: jobs register before `start()` (registration after start and
+duplicate names throw); each tick acquires a Mongo lease (`job_leases`),
+heartbeats at `leaseMs/3`, retries with exponential backoff + jitter up to
+`maxAttempts` (default 3), records the outcome, then releases with
+`nextRunAt = finishedAt + intervalMs`. Renewal only succeeds while the
+owner still holds a **live** lease (`nextRunAt > now`), so an expired lease
+cannot be revived. A job tick is bounded by `job.timeoutMs` (scheduler
+default 15 min), and `stop()` aborts in-flight runs, waits for them to
+settle, and has a deterministic upper bound (`shutdownTimeoutMs`, default
+30s); even a handler that ignores its AbortSignal ends its tick at the
+scheduler timeout/abort race so it cannot block shutdown or unrelated jobs.
+Handlers receive the scheduler `AbortSignal`; unacknowledged work is
+released by the job's own cleanup (e.g. outbox/brief retention) or left to
+lease expiry.
 
 Signals (see §5 for names): `job_runs_total{status}`, `job_retries_total`,
 `job_lease_lost_total`, `job_lease_failures_total{operation}`,
-`job_lease_recovered_total`, `job_last_success_timestamp_seconds`,
-`job_duration_seconds`.
+`job_lease_acquisitions_total{outcome}`,
+`job_lease_renewals_total{outcome}`, `job_lease_recovered_total`,
+`job_aborts_total{reason}`, `job_timeouts_total`, `job_active`,
+`job_scheduler_shutdowns_total{outcome}`,
+`job_last_success_timestamp_seconds`, `job_duration_seconds`.
 
 Lifecycle logs (M2-T10): `job scheduler started` (`registered`, `scheduled`,
 `disabled`, `pollMs`), `job scheduler stopping`/`stopped` (`inFlight`,
@@ -106,9 +117,20 @@ Recovery behavior (verified in `job-scheduler.db.test.ts`,
   increments, the run records the bounded reason `aborted: lease lost` and
   logs `job run aborted after lease loss`; readiness is **not** gated on
   lease loss (no approved semantics) — it stays observable, not fatal.
-- Renewal **error** (DB/driver throw) → `job_lease_failures_total{operation="renew"}`
-  and a `job lease renewal failed` warning; it is deliberately _not_ also
-  counted as a lease loss, so one incident cannot appear as two signals.
+- Renewal **error** (DB/driver throw) → `job_lease_failures_total{operation="renew"}`,
+  `job_lease_renewals_total{outcome="failure"}`, `job_aborts_total{reason="lease_renewal_failed"}`,
+  and a `job lease renewal failed; aborting run` warning; the run aborts because
+  ownership can no longer be proven. It is deliberately _not_ also counted as
+  a lease loss, so one incident cannot appear as two signals.
+- Renewal lost (lease taken over or already expired) → `job_lease_lost_total`,
+  `job_lease_renewals_total{outcome="lost"}`, `job_aborts_total{reason="lease_lost"}`.
+- Job execution timeout → the run aborts with `timed out after <ms>ms`,
+  `job_timeouts_total` and `job_aborts_total{reason="timeout"}` increment, the
+  heartbeat/listener timers are cleared, and the lease is released (status failure).
+- Shutdown → `job_aborts_total{reason="shutdown"}`; `stop()` waits up to
+  `shutdownTimeoutMs` and records `job_scheduler_shutdowns_total{outcome="clean|timed_out"}`.
+- Job active gauge (`job_active`) increments only after lease acquisition and
+  decrements in cleanup on success, failure, timeout and abort.
 - Contended acquisition (another instance is the leader) →
   `job_lease_failures_total{operation="acquire"}` at `debug` level. This is
   normal on non-leader instances; alert only together with a stale
@@ -116,8 +138,10 @@ Recovery behavior (verified in `job-scheduler.db.test.ts`,
 - Recovered stale lease (previous owner died, lease expiry passed) →
   `job_lease_recovered_total` and a `recovered expired job lease` warning.
 - Shutdown abort → the run records `aborted: scheduler shutdown`; shutdown
-  waits for in-flight runs, then logs `job scheduler stopped` with
-  `inFlight`/`waitedMs`.
+  stops admitting new ticks (including a tick whose lease acquisition was in
+  flight, releasing that lease without running the job), waits up to
+  `shutdownTimeoutMs` for in-flight runs, then logs `job scheduler stopped`
+  with `inFlight`/`waitedMs`.
 - Process restart → old instance releases (or its lease lapses); a fresh
   scheduler re-acquires and runs the job. Verified end-to-end (instance A
   stops, instance B takes over).
@@ -206,6 +230,12 @@ calibration live in [`observability-alerts.md`](./observability-alerts.md).
 | `job_lease_lost_total`                | `job`                                                                                                                                    | heartbeat/release lease losses                              |
 | `job_lease_failures_total`            | `job`, `operation` (`acquire`\|`renew`\|`release`)                                                                                       | lease operation failures (renew errors, not renew-false)    |
 | `job_lease_recovered_total`           | `job`                                                                                                                                    | stale leases taken over after the previous owner expired    |
+| `job_active`                          | none                                                                                                                                     | active job executions in this process                       |
+| `job_lease_acquisitions_total`        | `job`, `outcome` (`acquired`\|`recovered`\|`contended`\|`error`)                                                                         | lease acquisition outcomes                                  |
+| `job_lease_renewals_total`            | `job`, `outcome` (`success`\|`lost`\|`failure`)                                                                                          | heartbeat lease renewal outcomes                            |
+| `job_aborts_total`                    | `job`, `reason` (`shutdown`\|`lease_lost`\|`lease_renewal_failed`\|`timeout`)                                                            | runs aborted by bounded reason                              |
+| `job_timeouts_total`                  | `job`                                                                                                                                    | runs terminated by their configured timeout                 |
+| `job_scheduler_shutdowns_total`       | `outcome` (`clean`\|`timed_out`)                                                                                                         | scheduler stop outcome                                      |
 | `outbox_deliveries_total`             | `type`, `outcome` (`delivered`, `retry`, `dead_letter`, `no_handler`, `superseded`, `aborted`)                                           | recorded outbox transitions only                            |
 | `outbox_delivery_attempts_total`      | `type` (registered types only)                                                                                                           | outbox handler invocations (delivery attempts)              |
 | `outbox_delivery_duration_seconds`    | `outcome` (bounded closed enum)                                                                                                          | outbox handler latency histogram                            |
@@ -594,21 +624,22 @@ Status reflects only what code and tests in this repository demonstrate.
 
 ### M2-T13 — Operations runbook and recovery verification: **IN PROGRESS**
 
-| Criterion                                                                | Status      | Evidence                                                                     |
-| ------------------------------------------------------------------------ | ----------- | ---------------------------------------------------------------------------- |
-| MongoDB disconnect detection + readiness 503                             | Verified    | `health-readiness.db.test.ts`, `recovery-health.db.test.ts`                  |
-| Recovery after reconnect, no restart, no stale state                     | Verified    | `recovery-health.db.test.ts`                                                 |
-| DB-dependent operations fail safely during the outage                    | Verified    | `recovery-health.db.test.ts` (standard envelope, no driver internals)        |
-| Scheduler start / lease ownership / no duplicate execution               | Verified    | `job-scheduler.db.test.ts`, `recovery-lease-safety.db.test.ts`               |
-| Expired lease recovered; a crash never blocks a job                      | Verified    | `observability-lease.db.test.ts`, `recovery-lease-safety.db.test.ts`         |
-| Stale worker cannot overwrite newer lease state                          | Verified    | `recovery-lease-safety.db.test.ts`                                           |
-| Shutdown stops new work and completes the active run                     | Verified    | `recovery-lease-safety.db.test.ts`, `recovery-scheduler-shutdown.db.test.ts` |
-| Restart resumes jobs without overlapping execution                       | Verified    | `recovery-lease-safety.db.test.ts`, `recovery-scheduler-shutdown.db.test.ts` |
-| Outbox backlog/unhandled/dead letters stay inspectable during failures   | Verified    | `recovery-outbox.db.test.ts`, `outbox-status.db.test.ts`                     |
-| Recovery never resets delivery state; inspection never delivers          | Verified    | `recovery-outbox.db.test.ts`                                                 |
-| Runbook procedures use real commands, read-only vs mutating is explicit  | Documented  | §6, §7 (R6–R10)                                                              |
-| Backup/DR provider, frequency, retention, RPO/RTO, restore authorization | **BLOCKED** | X-OPS-01 + owner decision (M16-T10); §8                                      |
-| Production alert delivery and threshold calibration                      | **BLOCKED** | X-OPS-01 → M16-T12; `observability-alerts.md`                                |
+| Criterion                                                                | Status      | Evidence                                                                                           |
+| ------------------------------------------------------------------------ | ----------- | -------------------------------------------------------------------------------------------------- |
+| MongoDB disconnect detection + readiness 503                             | Verified    | `health-readiness.db.test.ts`, `recovery-health.db.test.ts`                                        |
+| Recovery after reconnect, no restart, no stale state                     | Verified    | `recovery-health.db.test.ts`                                                                       |
+| DB-dependent operations fail safely during the outage                    | Verified    | `recovery-health.db.test.ts` (standard envelope, no driver internals)                              |
+| Scheduler start / lease ownership / no duplicate execution               | Verified    | `job-scheduler.db.test.ts`, `recovery-lease-safety.db.test.ts`, `scheduler-reliability.db.test.ts` |
+| Job timeout / renewal-failure abort / shutdown upper bound / cleanup     | Verified    | `scheduler-reliability.db.test.ts`                                                                 |
+| Expired lease recovered; a crash never blocks a job                      | Verified    | `observability-lease.db.test.ts`, `recovery-lease-safety.db.test.ts`                               |
+| Stale worker cannot overwrite newer lease state                          | Verified    | `recovery-lease-safety.db.test.ts`                                                                 |
+| Shutdown stops new work and completes the active run                     | Verified    | `recovery-lease-safety.db.test.ts`, `recovery-scheduler-shutdown.db.test.ts`                       |
+| Restart resumes jobs without overlapping execution                       | Verified    | `recovery-lease-safety.db.test.ts`, `recovery-scheduler-shutdown.db.test.ts`                       |
+| Outbox backlog/unhandled/dead letters stay inspectable during failures   | Verified    | `recovery-outbox.db.test.ts`, `outbox-status.db.test.ts`                                           |
+| Recovery never resets delivery state; inspection never delivers          | Verified    | `recovery-outbox.db.test.ts`                                                                       |
+| Runbook procedures use real commands, read-only vs mutating is explicit  | Documented  | §6, §7 (R6–R10)                                                                                    |
+| Backup/DR provider, frequency, retention, RPO/RTO, restore authorization | **BLOCKED** | X-OPS-01 + owner decision (M16-T10); §8                                                            |
+| Production alert delivery and threshold calibration                      | **BLOCKED** | X-OPS-01 → M16-T12; `observability-alerts.md`                                                      |
 
 T13 therefore stays **IN PROGRESS**: every independently testable recovery
 behaviour is implemented, documented and covered by tests, but the

@@ -45,6 +45,18 @@ export class MetricsRegistry {
     public readonly jobLeaseFailuresTotal: Counter<"job" | "operation">;
     /** Stale leases (previous owner's lease had expired) successfully taken over. */
     public readonly jobLeaseRecoveredTotal: Counter<"job">;
+    /** Current active job executions in this process (label-free). */
+    public readonly jobActive: Gauge<never>;
+    /** Lease acquisition outcomes by job and bounded outcome (acquired|recovered|contended|error). */
+    public readonly jobLeaseAcquisitionsTotal: Counter<"job" | "outcome">;
+    /** Lease renewal outcomes by job and bounded outcome (success|lost|failure). */
+    public readonly jobLeaseRenewalsTotal: Counter<"job" | "outcome">;
+    /** Job runs aborted by a bounded reason (shutdown|lease_lost|lease_renewal_failed|timeout). */
+    public readonly jobAbortsTotal: Counter<"job" | "reason">;
+    /** Job runs terminated by their configured timeout. */
+    public readonly jobTimeoutsTotal: Counter<"job">;
+    /** Scheduler shutdown outcomes by bounded outcome (clean|timed_out). */
+    public readonly jobSchedulerShutdownsTotal: Counter<"outcome">;
     /** Outbox rows whose event type has no registered handler (bounded, label-free). */
     public readonly outboxUnhandledPending: Gauge<never>;
     /**
@@ -152,6 +164,47 @@ export class MetricsRegistry {
             registers: [this.registry],
         });
 
+        this.jobActive = new Gauge({
+            name: "job_active",
+            help: "Background job executions currently active in this process, label-free.",
+            registers: [this.registry],
+        });
+
+        this.jobLeaseAcquisitionsTotal = new Counter({
+            name: "job_lease_acquisitions_total",
+            help: "Background job lease acquisition outcomes by job (acquired|recovered|contended|error).",
+            labelNames: ["job", "outcome"] as const,
+            registers: [this.registry],
+        });
+
+        this.jobLeaseRenewalsTotal = new Counter({
+            name: "job_lease_renewals_total",
+            help: "Background job lease renewal outcomes by job (success|lost|failure).",
+            labelNames: ["job", "outcome"] as const,
+            registers: [this.registry],
+        });
+
+        this.jobAbortsTotal = new Counter({
+            name: "job_aborts_total",
+            help: "Background job runs aborted by a bounded reason (shutdown|lease_lost|lease_renewal_failed|timeout), by job.",
+            labelNames: ["job", "reason"] as const,
+            registers: [this.registry],
+        });
+
+        this.jobTimeoutsTotal = new Counter({
+            name: "job_timeouts_total",
+            help: "Background job runs terminated by their configured timeout, by job.",
+            labelNames: ["job"] as const,
+            registers: [this.registry],
+        });
+
+        this.jobSchedulerShutdownsTotal = new Counter({
+            name: "job_scheduler_shutdowns_total",
+            help: "Background job scheduler shutdown outcomes (clean|timed_out).",
+            labelNames: ["outcome"] as const,
+            registers: [this.registry],
+        });
+
         this.authFailuresTotal = new Counter({
             name: "auth_failures_total",
             help: "Authentication/authorization failures by audience and bounded reason. No identities or credentials are labelled.",
@@ -253,6 +306,7 @@ export class MetricsRegistry {
             registers: [this.registry],
         });
         this.uploadActiveOperations.set(0);
+        this.jobActive.set(0);
         this.outboxActiveLeases.set(0);
         this.pdfActiveRenders.set(0);
         this.pdfRenderQueueDepth.set(0);

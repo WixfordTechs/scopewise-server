@@ -71,10 +71,16 @@ export class JobLeaseStore {
         }
     }
 
+    /**
+     * Renews only a live lease still owned by this process. A lease whose expiry already passed is not
+     * revived (another process may be about to take it or already took it), so the caller treats `false` as a
+     * lost lease and aborts the run instead of continuing without a valid lease.
+     */
     public async renew(name: string, owner: string, leaseMs: number): Promise<boolean> {
+        const now = new Date();
         const result = await JobLeaseModel.updateOne(
-            { _id: name, owner },
-            { $set: { nextRunAt: new Date(Date.now() + leaseMs) } },
+            { _id: name, owner, nextRunAt: { $gt: now } },
+            { $set: { nextRunAt: new Date(now.getTime() + leaseMs) } },
         ).exec();
         return result.matchedCount === 1;
     }

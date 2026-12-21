@@ -64,7 +64,7 @@ describe("JobLeaseStore", () => {
     it("holds the job until the interval elapses after release", async () => {
         await store.acquire("interval", "a", 10_000);
         const startedAt = new Date();
-        const released = await store.release("interval", "a", 40, {
+        const released = await store.release("interval", "a", 120, {
             status: "success",
             startedAt,
             finishedAt: new Date(),
@@ -72,7 +72,7 @@ describe("JobLeaseStore", () => {
 
         expect(released).toBe(true);
         expect(await store.acquire("interval", "b", 10_000)).toBe(false);
-        await new Promise((resolve) => setTimeout(resolve, 60));
+        await new Promise((resolve) => setTimeout(resolve, 160));
         expect(await store.acquire("interval", "b", 10_000)).toBe(true);
     });
 

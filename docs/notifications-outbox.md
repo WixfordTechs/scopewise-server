@@ -236,9 +236,14 @@ nextAttemptAt=now` (no automated replay UI exists — do not invent one
   `outbox-reliability.db.test.ts` (crash before delivery, crash after side
   effect before acknowledgement, expired lease recovery, stale-worker
   fencing, concurrent claim, timeout, shutdown/abort and batch bounds).
-- **Scheduler/lease ownership** is unchanged (see Operations runbook §3);
-  graceful shutdown stops the scheduler and awaits in-flight ticks, so
-  claimed rows are either finished or become stuck-release candidates.
+- **Scheduler/lease ownership**: the shared scheduler acquires atomic
+  Mongo leases, renews only live leases, aborts runs on lease loss or
+  renewal failure, enforces a 15-minute default per-job timeout and a
+  bounded shutdown (30s default), and propagates AbortSignal so a hung
+  outbox tick cannot block shutdown. Completed in-flight ticks are awaited;
+  rows whose handler was aborted are released back to `pending` without
+  consuming an attempt, while a crashed process's claimed rows become
+  stuck-release candidates (see Operations runbook §3).
 - **Health**: `dependencies.notifications` is `healthy` only when the
   scheduler is started **and** the `outbox-delivery` job is registered;
   otherwise `not_configured`. It never blocks readiness.
