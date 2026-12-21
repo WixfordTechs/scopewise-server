@@ -2,12 +2,14 @@ import { Types, type ClientSession } from "mongoose";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import { withTransaction } from "@shared/database/transaction.js";
 import {
+    BadRequestError,
     ConflictError,
     InvalidIdError,
     NotFoundError,
     PreconditionFailedError,
     ValidationError,
 } from "@shared/errors/app.error.js";
+import { cursorMeta, decodeCursor, encodeCursor, seekCondition } from "@shared/http/pagination.js";
 import {
     brief_draft_retention_days,
     brief_max_open_drafts,
@@ -18,7 +20,11 @@ import { BriefModel, type BriefDoc } from "@modules/brief/models/brief.model.js"
 import { BriefScopeModel } from "@modules/scope/models/brief-scope.model.js";
 import { ScopePackModel } from "@modules/scope/models/scope-pack.model.js";
 import { EstimateSnapshotModel } from "@modules/estimate/models/estimate-snapshot.model.js";
-import type { CreateBriefInput, UpdateBriefInput } from "@modules/brief/brief.schemas.js";
+import type {
+    BriefListQuery,
+    CreateBriefInput,
+    UpdateBriefInput,
+} from "@modules/brief/brief.schemas.js";
 
 /**
  * Brief intake (M9-T06): the customer's own brief, from first keystroke to a submitted record.
@@ -98,12 +104,45 @@ export class BriefService {
         return toView(created);
     }
 
-    public async list(userId: string) {
-        const rows = await BriefModel.find({ userId: new Types.ObjectId(userId) })
-            .sort({ createdAt: -1 })
+    public async list(userId: string, query: BriefListQuery = { limit: 20 }) {
+        const owner = new Types.ObjectId(userId);
+        const filter: Record<string, unknown> = { userId: owner };
+        if (query.cursor) {
+            const after = decodeCursor(query.cursor, ["createdAt", "id"] as const);
+            const createdAt = new Date(String(after.createdAt));
+            if (Number.isNaN(createdAt.getTime()) || !Types.ObjectId.isValid(String(after.id))) {
+                throw new BadRequestError("Invalid cursor");
+            }
+            Object.assign(
+                filter,
+                seekCondition({
+                    field: "createdAt",
+                    direction: "desc",
+                    value: createdAt,
+                    id: new Types.ObjectId(String(after.id)),
+                }),
+            );
+        }
+        const rows = await BriefModel.find(filter)
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(query.limit + 1)
             .lean()
             .exec();
-        return rows.map(toView);
+        const page = rows.slice(0, query.limit);
+        const last = page.at(-1);
+        return {
+            briefs: page.map(toView),
+            meta: cursorMeta(query, {
+                items: page,
+                hasNext: rows.length > query.limit,
+                cursor: last
+                    ? encodeCursor({
+                          createdAt: last.createdAt.toISOString(),
+                          id: last._id.toString(),
+                      })
+                    : null,
+            }),
+        };
     }
 
     public async get(userId: string, briefId: string) {

@@ -243,8 +243,9 @@ are covered by deterministic bounds/tests (§3, §5), not by this HTTP loop.
 1. **CRM board pagination:** the board still returns every lead (N-ADM-04 approved full prototype
    parity). Projection/lean reduced per-row memory, but row count grows with captured leads; add
    cursor/offset pagination when the product contract is approved.
-2. **Brief list pagination:** a user's briefs are returned in full (20 open-draft cap bounds drafts;
-   submitted briefs can accumulate). Consider cursor pagination if account history grows.
+2. **Brief list pagination:** **done 2026-12-21** — `GET /briefs` now uses the shared cursor pagination contract
+   (`limit` 1–100, default 20, deterministic `createdAt`/`_id` order, `meta.cursor`) with the matching index;
+   the web `PlanJourney` loads older ideas a page at a time.
 3. **Base64 PDF/document responses:** documents return base64 JSON (≈1.33× PDF bytes plus JSON
    serialization). This is the approved response shape; if documents grow, a binary/streamed download
    endpoint is the next product/API decision.

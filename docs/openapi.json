@@ -61587,7 +61587,7 @@
         "tags": [
           "Customer auth"
         ],
-        "summary": "Your briefs, newest first",
+        "summary": "Your briefs, newest first, a cursor page at a time",
         "description": "Any signed-in customer.",
         "security": [
           {
@@ -61595,9 +61595,32 @@
             "userSession": []
           }
         ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Your briefs",
+            "description": "Your briefs with cursor pagination metadata",
             "content": {
               "application/json": {
                 "schema": {
@@ -61696,10 +61719,37 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "meta": {
+                          "type": "object",
+                          "properties": {
+                            "page": {
+                              "type": "integer"
+                            },
+                            "limit": {
+                              "type": "integer"
+                            },
+                            "total": {
+                              "type": "integer"
+                            },
+                            "totalPages": {
+                              "type": "integer"
+                            },
+                            "hasNext": {
+                              "type": "boolean"
+                            },
+                            "cursor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          }
                         }
                       },
                       "required": [
-                        "briefs"
+                        "briefs",
+                        "meta"
                       ]
                     }
                   },
@@ -61709,6 +61759,16 @@
                     "message",
                     "data"
                   ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, malformed id, invalid code or link, or captcha failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }

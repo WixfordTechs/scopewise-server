@@ -96,8 +96,40 @@ describe("brief intake (M9-T06)", () => {
             httpStatus: 404,
         });
 
-        expect(await briefService.list(theirs)).toEqual([]);
-        expect(await briefService.list(mine)).toHaveLength(1);
+        expect((await briefService.list(theirs)).briefs).toEqual([]);
+        expect((await briefService.list(mine)).briefs).toHaveLength(1);
+    });
+
+    it("pages a customer's briefs newest first with an opaque cursor", async () => {
+        const userId = owner();
+        const created = [];
+        for (let index = 0; index < 3; index += 1) {
+            created.push(
+                await briefService.create(userId, {
+                    text: `${good} item ${index}`,
+                }),
+            );
+        }
+
+        const first = await briefService.list(userId, { limit: 2 });
+        expect(first.briefs).toHaveLength(2);
+        expect(first.meta).toMatchObject({ limit: 2, hasNext: true });
+        expect(typeof first.meta.cursor).toBe("string");
+
+        const second = await briefService.list(userId, {
+            limit: 2,
+            cursor: first.meta.cursor ?? undefined,
+        });
+        expect(second.briefs).toHaveLength(1);
+        expect(second.meta).toMatchObject({ limit: 2, hasNext: false, cursor: null });
+
+        const seen = [...first.briefs, ...second.briefs].map((brief) => brief.id);
+        expect(new Set(seen).size).toBe(3);
+        expect(seen.sort()).toEqual(created.map((brief) => brief.id).sort());
+
+        await expect(
+            briefService.list(userId, { limit: 2, cursor: "not-a-cursor" }),
+        ).rejects.toMatchObject({ httpStatus: 400 });
     });
 
     it("edits a draft on its version and refuses a stale save", async () => {

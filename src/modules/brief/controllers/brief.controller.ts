@@ -2,10 +2,11 @@ import type { Request, Response } from "express";
 import { ApiResponse } from "@shared/http/api-response.js";
 import { UnauthorizedError } from "@shared/errors/app.error.js";
 import { briefService } from "@modules/brief/services/brief.service.js";
-import type {
-    CreateBriefInput,
-    SubmitBriefInput,
-    UpdateBriefInput,
+import {
+    briefListQuerySchema,
+    type CreateBriefInput,
+    type SubmitBriefInput,
+    type UpdateBriefInput,
 } from "@modules/brief/brief.schemas.js";
 
 /**
@@ -28,7 +29,8 @@ export class BriefController {
 
     public static list = async (req: Request, res: Response): Promise<void> => {
         if (!req.customer) throw new UnauthorizedError("Authentication required");
-        ApiResponse.ok(res, { briefs: await briefService.list(req.customer.id) });
+        const query = briefListQuerySchema.parse(req.query);
+        ApiResponse.ok(res, await briefService.list(req.customer.id, query));
     };
 
     public static get = async (req: Request, res: Response): Promise<void> => {

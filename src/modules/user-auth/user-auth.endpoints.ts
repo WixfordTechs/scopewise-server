@@ -12,11 +12,13 @@ import {
     scopeViewSchema,
 } from "@modules/scope/scope.schemas.js";
 import {
+    briefListQuerySchema,
     briefSchema,
     createBriefSchema,
     submitBriefSchema,
     updateBriefSchema,
 } from "@modules/brief/brief.schemas.js";
+import { paginationMetaSchema } from "@shared/http/pagination.js";
 import {
     user_languages,
     user_roles,
@@ -694,14 +696,15 @@ const core_user_endpoints: readonly UserEndpoint[] = [
     {
         method: "get",
         path: "/briefs",
-        summary: "Your briefs, newest first",
+        summary: "Your briefs, newest first, a cursor page at a time",
         access: session,
+        query: briefListQuerySchema,
         success: {
             status: 200,
-            description: "Your briefs",
-            data: z.object({ briefs: z.array(briefSchema) }),
+            description: "Your briefs with cursor pagination metadata",
+            data: z.object({ briefs: z.array(briefSchema), meta: paginationMetaSchema }),
         },
-        errors: [401, 403, 503],
+        errors: [400, 401, 403, 503],
     },
     {
         method: "get",

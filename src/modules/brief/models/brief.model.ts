@@ -48,8 +48,9 @@ const briefSchema = new Schema<BriefDoc>(
     { collection: "briefs", versionKey: false, timestamps: true },
 );
 
-// A customer reads their own briefs newest first; the retention sweep reads drafts by purge date.
-briefSchema.index({ userId: 1, createdAt: -1 });
+// A customer reads their own briefs newest first with the _id tie-breaker used by cursor paging; the
+// retention sweep reads drafts by purge date.
+briefSchema.index({ userId: 1, createdAt: -1, _id: -1 });
 briefSchema.index({ status: 1, purgeAfter: 1 });
 
 export const BriefModel = model<BriefDoc>("Brief", briefSchema);
