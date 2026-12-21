@@ -303,6 +303,7 @@ describe("verification state machine (M8-T03)", () => {
                 scope: ["x"],
                 budgetMinor: 1000,
                 status: "closed",
+                closedReason: "completed",
             });
         }
         await ProjectModel.create({
@@ -312,6 +313,15 @@ describe("verification state machine (M8-T03)", () => {
             scope: ["x"],
             budgetMinor: 1000,
             status: "published",
+        });
+        await ProjectModel.create({
+            clientId: new Types.ObjectId(),
+            agencyId: agency.user._id,
+            title: "Cancelled project",
+            scope: ["x"],
+            budgetMinor: 1000,
+            status: "closed",
+            closedReason: "cancelled",
         });
         await verificationApplicationService.addReference(id, staffId(), {
             name: "Rina Chowdhury",

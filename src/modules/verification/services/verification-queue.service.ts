@@ -143,7 +143,7 @@ export class VerificationQueueService {
         const application = await this.applications.byId(applicationId);
         const [profile, notes] = await Promise.all([
             AgencyProfileModel.findOne({ userId: application.agencyUserId })
-                .select({ agencyName: 1 })
+                .select({ agencyName: 1, minimumProjectMinor: 1 })
                 .exec(),
             VerificationNoteModel.find({ applicationId: application._id })
                 .sort({ createdAt: -1 })
@@ -155,6 +155,7 @@ export class VerificationQueueService {
             ...toApplicationView(application),
             agencyUserId: application.agencyUserId.toString(),
             agencyName: profile?.agencyName ?? null,
+            minimumProjectMinor: profile?.minimumProjectMinor ?? null,
             notes: views,
             latestNote: views[0] ?? null,
         };

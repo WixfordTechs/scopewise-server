@@ -70,6 +70,7 @@ import {
 } from "@modules/money/services/wallet.service.js";
 import { marketFlowService } from "@modules/marketplace/services/market-flow.service.js";
 import { consultationService } from "@modules/crm/services/consultation.service.js";
+import { agencyProfileService } from "@modules/profile/services/agency-profile.service.js";
 
 const me = (req: Request): string => {
     if (!req.customer) throw new UnauthorizedError("Authentication required");
@@ -109,6 +110,16 @@ const page = (req: Request): { limit: number; cursor?: string } => pageQuerySche
  * stack, so a sub-router would hide them). Each command is idempotent; each read and write names the caller's side.
  */
 export const registerMarketRoutes = (router: Router): void => {
+    // Public marketplace profile by slug (no customer session; BFF guard still applies to /auth routes).
+    router.get(
+        "/market/agencies/:slug",
+        asyncHandler(async (req, res) => {
+            ApiResponse.ok(
+                res,
+                await agencyProfileService.publicBySlug(String(req.params.slug ?? "")),
+            );
+        }),
+    );
     const base = [requireUserBff(), authenticateUser()];
     const client = [...base, requireUserRole("client")];
     const agency = [...base, requireUserRole("agency")];

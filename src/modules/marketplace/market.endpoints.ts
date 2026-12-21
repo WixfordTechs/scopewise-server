@@ -10,6 +10,7 @@ import { walletQuerySchema, withdrawSchema } from "@modules/money/services/walle
 import { fileListSchema, fileViewSchema } from "@modules/media/files.schemas.js";
 import { documentFileSchema, documentQuerySchema } from "@modules/documents/documents.schemas.js";
 import { invoiceListSchema } from "@modules/money/money.schemas.js";
+import { agencyProfilePublicSchema } from "@modules/profile/profile.schemas.js";
 import {
     initiatePaymentSchema,
     paymentViewSchema,
@@ -125,6 +126,18 @@ const done = { status: 200, description: "Done" } as const;
 const err = [400, 401, 404, 409, 503] as const;
 
 export const market_endpoints: readonly MarketEndpoint[] = [
+    {
+        method: "get",
+        path: "/market/agencies/{slug}",
+        access: "public",
+        summary: "Public agency profile by slug, including completed projects count",
+        success: {
+            status: 200,
+            description: "The public agency profile",
+            data: agencyProfilePublicSchema,
+        },
+        errors: [401, 404, 503],
+    },
     {
         method: "post",
         path: "/market/projects",

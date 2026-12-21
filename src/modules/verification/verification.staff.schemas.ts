@@ -80,6 +80,7 @@ export const verificationDetailSchema = verificationApplicationSchema
     .extend({
         agencyUserId: z.string(),
         agencyName: z.string().nullable(),
+        minimumProjectMinor: z.number().int().nullable(),
         notes: z.array(verificationNoteSchema),
         latestNote: verificationNoteSchema.nullable(),
     })

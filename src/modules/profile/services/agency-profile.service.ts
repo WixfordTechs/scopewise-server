@@ -12,7 +12,9 @@ import type { AgencyProfileDoc } from "@modules/profile/models/agency-profile.mo
 import { flagOnRefusal } from "@modules/marketplace/services/contact-guard.js";
 import { findContactInfo } from "@modules/profile/services/contact-info.js";
 import { resolveAgencyActor, resolveAgencyWriter } from "@modules/profile/services/agency-scope.js";
+import { countCompletedProjects } from "@modules/profile/services/agency-stats.service.js";
 import type {
+    AgencyProfilePublic,
     AgencyProfileView,
     UpdateAgencyProfileInput,
 } from "@modules/profile/profile.schemas.js";
@@ -42,7 +44,18 @@ export class AgencyProfileService {
         const actor = await resolveAgencyActor(userId, roles);
         const doc = await AgencyProfileModel.findOne({ userId: actor.agencyUserId }).exec();
         if (!doc) throw new NotFoundError("No agency profile has been saved yet.");
-        return toView(doc);
+        return toView(doc, await countCompletedProjects(doc.userId));
+    }
+
+    /** Public marketplace view by slug: no rates, no verification internals, includes the completed count. */
+    public async publicBySlug(slug: string): Promise<AgencyProfilePublic> {
+        const normalized = slug.trim().toLowerCase();
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(normalized)) {
+            throw new NotFoundError("That agency profile does not exist.");
+        }
+        const doc = await AgencyProfileModel.findOne({ slug: normalized }).exec();
+        if (!doc) throw new NotFoundError("That agency profile does not exist.");
+        return toPublicView(doc, await countCompletedProjects(doc.userId));
     }
 
     /**
@@ -57,7 +70,7 @@ export class AgencyProfileService {
             userId: new Types.ObjectId(agencyUserId),
         }).exec();
         if (!doc) throw new NotFoundError("That agency has no profile yet.");
-        return toView(doc);
+        return toView(doc, await countCompletedProjects(doc.userId));
     }
 
     public async upsert(
@@ -83,7 +96,7 @@ export class AgencyProfileService {
             if (typeof set.slug === "string") await this.assertSlugFree(set.slug, id);
             const doc = await this.update(id, existing.version, set, unset);
             await this.record(userId, id, set, unset);
-            return toView(doc);
+            return toView(doc, await countCompletedProjects(doc.userId));
         }
 
         if (typeof set.agencyName !== "string") {
@@ -102,7 +115,7 @@ export class AgencyProfileService {
         await this.assertSlugFree(slug, id);
         const doc = await this.create(id, { ...set, slug }, unset);
         await this.record(userId, id, { ...set, slug }, unset);
-        return toView(doc);
+        return toView(doc, await countCompletedProjects(doc.userId));
     }
 
     private async create(
@@ -279,7 +292,7 @@ const completenessOf = (doc: AgencyProfileDoc): number => {
     return Math.round((filled / 9) * 100);
 };
 
-const toView = (doc: AgencyProfileDoc): AgencyProfileView => ({
+const toView = (doc: AgencyProfileDoc, completedProjects: number): AgencyProfileView => ({
     id: doc._id.toString(),
     version: doc.version,
     slug: doc.slug,
@@ -288,6 +301,7 @@ const toView = (doc: AgencyProfileDoc): AgencyProfileView => ({
     city: doc.city ?? null,
     country: doc.country ?? null,
     tier: doc.tier,
+    completedProjects,
     stack: [...doc.stack],
     domains: [...doc.domains],
     skills: [...doc.skills],
@@ -314,6 +328,29 @@ const toView = (doc: AgencyProfileDoc): AgencyProfileView => ({
     completeness: completenessOf(doc),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
+});
+
+const toPublicView = (doc: AgencyProfileDoc, completedProjects: number): AgencyProfilePublic => ({
+    slug: doc.slug,
+    agencyName: doc.agencyName,
+    city: doc.city ?? null,
+    country: doc.country ?? null,
+    tier: doc.tier,
+    completedProjects,
+    stack: [...doc.stack],
+    domains: [...doc.domains],
+    skills: [...doc.skills],
+    minimumProjectMinor: doc.minimumProjectMinor ?? null,
+    capacity: doc.capacity
+        ? {
+              concurrentProjects: doc.capacity.concurrentProjects,
+              availableFrom: doc.capacity.availableFrom?.toISOString() ?? null,
+          }
+        : null,
+    teamSize: doc.teamSize ?? null,
+    yearsActive: doc.yearsActive ?? null,
+    summary: doc.summary ?? null,
+    verificationStatus: doc.verification.status,
 });
 
 export const agencyProfileService = new AgencyProfileService();

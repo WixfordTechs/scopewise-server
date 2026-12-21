@@ -97,6 +97,7 @@ const seedStaff = async (email: string, role: StaffRole): Promise<string> => {
 
 const seedAgencyApplication = async (
     name: string,
+    minimumProjectMinor?: number,
 ): Promise<{ user: UserDoc; applicationId: string }> => {
     sequence += 1;
     const user = await UserModel.create({
@@ -118,7 +119,10 @@ const seedAgencyApplication = async (
     await request(app)
         .patch(`${customer_prefix}/profile/agency`)
         .set({ "x-user-bff-key": user_bff_secret, authorization: `Bearer ${token}` })
-        .send({ agencyName: name })
+        .send({
+            agencyName: name,
+            ...(minimumProjectMinor !== undefined && { minimumProjectMinor }),
+        })
         .expect(200);
     await request(app)
         .post(`${customer_prefix}/profile/agency/portfolio`)
@@ -217,7 +221,7 @@ describe("staff vetting endpoints (M8-T05)", () => {
 
     it("returns the application with its evidence and note history", async () => {
         const analyst = await seedStaff("analyst.detail@example.test", "analyst");
-        const { applicationId } = await seedAgencyApplication("Detail Studio");
+        const { applicationId } = await seedAgencyApplication("Detail Studio", 1_500_000);
 
         const detail = await request(app)
             .get(`${prefix}/verification/applications/${applicationId}`)
@@ -226,6 +230,7 @@ describe("staff vetting endpoints (M8-T05)", () => {
         expect(detail.body.data).toMatchObject({
             status: "new",
             agencyName: "Detail Studio",
+            minimumProjectMinor: 1_500_000,
             notes: [],
         });
         expect(detail.body.data.documents).toHaveLength(1);

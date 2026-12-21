@@ -1,4 +1,3 @@
-import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { Types, type ClientSession } from "mongoose";
 import {
     staffNotificationProducer,
@@ -25,6 +24,7 @@ import {
     type VerificationStatus,
 } from "@modules/profile/models/client-profile.model.js";
 import { resolveAgencyActor, resolveAgencyWriter } from "@modules/profile/services/agency-scope.js";
+import { countCompletedProjects } from "@modules/profile/services/agency-stats.service.js";
 import {
     VerificationApplicationModel,
     type VerificationApplicationDoc,
@@ -643,7 +643,7 @@ export class VerificationApplicationService {
      * (the project then becomes `closed`, P10). Counted at decision time and stored on the application.
      */
     private async completedProjects(agencyUserId: Types.ObjectId): Promise<number> {
-        return ProjectModel.countDocuments({ agencyId: agencyUserId, status: "closed" }).exec();
+        return countCompletedProjects(agencyUserId);
     }
 
     /** Guards shared by every path that could open a new application. */

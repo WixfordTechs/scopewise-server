@@ -19,8 +19,33 @@ import {
 import { checkStageMove, firstStage } from "@modules/crm/crm.stages.js";
 import type { CreateLeadInput, OutcomeInput } from "@modules/crm/crm.schemas.js";
 import { CrmLeadModel, type CrmLeadDoc } from "@modules/crm/models/crm-lead.model.js";
+import { ConsultationModel } from "@modules/crm/models/consultation.model.js";
 import { consentService } from "@modules/crm/services/consent.service.js";
 import { estimateSnapshotService } from "@modules/estimate/services/estimate-snapshot.service.js";
+import { EstimateSnapshotModel } from "@modules/estimate/models/estimate-snapshot.model.js";
+import { ScopePackModel, packLabel } from "@modules/scope/models/scope-pack.model.js";
+import { ReviewModel } from "@modules/review/models/review.model.js";
+import { ProjectModel } from "@modules/marketplace/models/project.model.js";
+import { BidModel } from "@modules/marketplace/models/bid.model.js";
+import { FlagModel } from "@modules/marketplace/models/flag.model.js";
+import { CampaignModel } from "@modules/marketplace/models/sponsorship-campaign.model.js";
+import { MessageModel } from "@modules/messaging/models/message.model.js";
+import { ChangeRequestModel } from "@modules/delivery/models/change-request.model.js";
+import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
+import { VerificationApplicationModel } from "@modules/verification/models/verification-application.model.js";
+import { UserModel } from "@modules/user-auth/models/user.model.js";
+import { loadNames } from "@modules/delivery/services/names.js";
+
+/** Bounded caps for CRM drawer related records; kept small so one drawer never loads a whole history. */
+export const crm_related_caps = {
+    projects: 20,
+    bids: 50,
+    messages: 20,
+    changeRequests: 50,
+    consultations: 20,
+    campaigns: 10,
+    flags: 20,
+} as const;
 
 const hour = 3_600_000;
 
@@ -143,7 +168,399 @@ export class CrmService {
     }
 
     public async lead(leadId: string, session?: ClientSession) {
-        return detailOf(await this.load(leadId, session));
+        const doc = await this.load(leadId, session);
+        return { ...detailOf(doc), related: await this.related(doc, session) };
+    }
+
+    /**
+     * Related records for the drawer, resolved from existing modules in bounded, batched queries (no N+1,
+     * no unbounded find, no message file hydration). `unavailable` distinguishes a missing account/brief
+     * link from a genuinely empty collection; `truncated` says a cap was reached.
+     */
+    private async related(lead: CrmLeadDoc, session?: ClientSession) {
+        const sx = session ?? null;
+        const caps = crm_related_caps;
+        const unavailable: string[] = [];
+        let linkedUserId: Types.ObjectId | null = lead.briefRef?.userId ?? null;
+        if (!linkedUserId && lead.email) {
+            const linkedUser = await UserModel.findOne({
+                email: lead.email,
+                status: { $ne: "deleted" },
+            })
+                .select({ _id: 1 })
+                .session(sx)
+                .lean()
+                .exec();
+            linkedUserId = linkedUser?._id ?? null;
+        }
+        const linked = Boolean(lead.briefRef ?? linkedUserId);
+
+        const projectFilter = (() => {
+            if (lead.kind === "agency") {
+                return linkedUserId ? { agencyId: linkedUserId } : null;
+            }
+            const ors: Record<string, unknown>[] = [];
+            if (linkedUserId) ors.push({ clientId: linkedUserId });
+            if (lead.briefRef?.briefId) ors.push({ briefId: lead.briefRef.briefId });
+            if (ors.length === 0) return null;
+            return ors.length === 1 ? ors[0] : { $or: ors };
+        })();
+
+        if (!linked) {
+            unavailable.push(
+                lead.kind === "agency"
+                    ? "No customer account matches this agency email, so related account records cannot be matched."
+                    : "No customer account or brief is linked to this lead, so related records cannot be matched.",
+            );
+        } else if (lead.kind === "client" && !lead.briefRef) {
+            unavailable.push(
+                "This lead is not linked to a brief, so no Scope Pack or estimate can be matched.",
+            );
+        }
+
+        const briefId = lead.briefRef?.briefId ?? null;
+        const [
+            projectRowsRaw,
+            scopePack,
+            estimate,
+            review,
+            consultationsRaw,
+            profile,
+            application,
+            campaignsRaw,
+            flagsRaw,
+        ] = await Promise.all([
+            projectFilter
+                ? ProjectModel.find(projectFilter)
+                      .sort({ postedAt: -1, _id: -1 })
+                      .limit(caps.projects + 1)
+                      .select({
+                          title: 1,
+                          status: 1,
+                          closedReason: 1,
+                          postedAt: 1,
+                          clientId: 1,
+                          agencyId: 1,
+                          briefId: 1,
+                      })
+                      .session(sx)
+                      .lean()
+                      .exec()
+                : [],
+            briefId
+                ? ScopePackModel.findOne({ briefId, status: "locked" })
+                      .select({ number: 1, items: 1, lockedAt: 1 })
+                      .session(sx)
+                      .lean()
+                      .exec()
+                : null,
+            briefId
+                ? EstimateSnapshotModel.findOne({ briefId, status: "current" })
+                      .select({ confidence: 1, price: 1 })
+                      .session(sx)
+                      .lean()
+                      .exec()
+                : null,
+            briefId
+                ? ReviewModel.findOne({ briefRef: briefId })
+                      .sort({ createdAt: -1, _id: -1 })
+                      .select({ reference: 1 })
+                      .session(sx)
+                      .lean()
+                      .exec()
+                : null,
+            ConsultationModel.find({ leadId: lead._id })
+                .sort({ startsAt: -1, _id: -1 })
+                .limit(caps.consultations + 1)
+                .select({
+                    startsAt: 1,
+                    status: 1,
+                    channel: 1,
+                    ownerId: 1,
+                    questions: 1,
+                    answered: 1,
+                    outcomeNote: 1,
+                })
+                .session(sx)
+                .lean()
+                .exec(),
+            lead.kind === "agency" && linkedUserId
+                ? AgencyProfileModel.findOne({ userId: linkedUserId })
+                      .select({ agencyName: 1, tier: 1, verification: 1 })
+                      .session(sx)
+                      .lean()
+                      .exec()
+                : null,
+            lead.kind === "agency" && linkedUserId
+                ? VerificationApplicationModel.findOne({ agencyUserId: linkedUserId })
+                      .sort({ createdAt: -1, _id: -1 })
+                      .select({
+                          status: 1,
+                          tier: 1,
+                          checks: 1,
+                          affiliated: 1,
+                          completedProjects: 1,
+                      })
+                      .session(sx)
+                      .lean()
+                      .exec()
+                : null,
+            lead.kind === "agency" && linkedUserId
+                ? CampaignModel.find({ agencyId: linkedUserId })
+                      .sort({ createdAt: -1, _id: -1 })
+                      .limit(caps.campaigns + 1)
+                      .select({ categories: 1, status: 1 })
+                      .session(sx)
+                      .lean()
+                      .exec()
+                : [],
+            lead.kind === "agency" && linkedUserId
+                ? FlagModel.find({ agencyId: linkedUserId })
+                      .sort({ createdAt: -1, _id: -1 })
+                      .limit(caps.flags + 1)
+                      .select({ kind: 1, location: 1, status: 1, action: 1, createdAt: 1 })
+                      .session(sx)
+                      .lean()
+                      .exec()
+                : [],
+        ]);
+
+        let truncated = false;
+        const projects = projectRowsRaw.slice(0, caps.projects);
+        if (projectRowsRaw.length > caps.projects) truncated = true;
+        const consultationRows = consultationsRaw.slice(0, caps.consultations);
+        if (consultationsRaw.length > caps.consultations) truncated = true;
+        const campaigns = campaignsRaw.slice(0, caps.campaigns);
+        if (campaignsRaw.length > caps.campaigns) truncated = true;
+        const flags = flagsRaw.slice(0, caps.flags);
+        if (flagsRaw.length > caps.flags) truncated = true;
+
+        const projectIds = projects.map((p) => p._id);
+        const [bidRowsRaw, changeRowsRaw, messageRowsRaw] = projectIds.length
+            ? await Promise.all([
+                  BidModel.find({ projectId: { $in: projectIds } })
+                      .sort({ createdAt: -1, _id: -1 })
+                      .limit(caps.bids + 1)
+                      .select({
+                          projectId: 1,
+                          agencyId: 1,
+                          amountMinor: 1,
+                          weeks: 1,
+                          fit: 1,
+                          leftOut: 1,
+                          status: 1,
+                          version: 1,
+                          createdAt: 1,
+                      })
+                      .session(sx)
+                      .lean()
+                      .exec(),
+                  ChangeRequestModel.find({ projectId: { $in: projectIds } })
+                      .sort({ createdAt: -1, _id: -1 })
+                      .limit(caps.changeRequests + 1)
+                      .select({
+                          projectId: 1,
+                          request: 1,
+                          raisedBy: 1,
+                          costMinor: 1,
+                          weeks: 1,
+                          status: 1,
+                      })
+                      .session(sx)
+                      .lean()
+                      .exec(),
+                  MessageModel.find({ projectId: { $in: projectIds } })
+                      .sort({ createdAt: -1, _id: -1 })
+                      .limit(caps.messages + 1)
+                      .select({ projectId: 1, agencyId: 1, senderId: 1, text: 1, createdAt: 1 })
+                      .session(sx)
+                      .lean()
+                      .exec(),
+              ])
+            : [[], [], []];
+
+        const bidsRaw = bidRowsRaw.slice(0, caps.bids);
+        if (bidRowsRaw.length > caps.bids) truncated = true;
+        const changesRaw = changeRowsRaw.slice(0, caps.changeRequests);
+        if (changeRowsRaw.length > caps.changeRequests) truncated = true;
+        const messagesRaw = messageRowsRaw.slice(0, caps.messages);
+        if (messageRowsRaw.length > caps.messages) truncated = true;
+
+        const projectById = new Map(projects.map((p) => [p._id.toString(), p]));
+        const clientIds = projects.map((p) => p.clientId);
+        const agencyIds = [
+            ...projects.map((p) => p.agencyId),
+            ...bidsRaw.map((b) => b.agencyId),
+            ...messagesRaw.map((m) => m.agencyId),
+        ];
+        const names = await loadNames(clientIds, agencyIds, session);
+
+        const projectView = projects.map((p) => ({
+            id: p._id.toString(),
+            title: p.title,
+            status: p.status,
+            closedReason: p.closedReason ?? null,
+            postedAt: p.postedAt.toISOString(),
+        }));
+        const firstProject = projects[0] ?? null;
+
+        const scopeView = scopePack
+            ? {
+                  version: packLabel(scopePack.number),
+                  confidence: estimate?.confidence.score ?? 0,
+                  estimateLowMinor: estimate?.price?.low.totalMinor ?? null,
+                  estimateHighMinor: estimate?.price?.high.totalMinor ?? null,
+                  items: scopePack.items.map((item) => ({
+                      key: item.itemId,
+                      name: item.name,
+                      status: item.status,
+                  })),
+                  reviewId: review?.reference ?? null,
+              }
+            : null;
+
+        const bidView = bidsRaw.map((b) => {
+            const project = projectById.get(b.projectId.toString());
+            return {
+                id: b._id.toString(),
+                projectId: b.projectId.toString(),
+                project: project?.title ?? "Project",
+                agency: names.agency(b.agencyId),
+                amountMinor: b.amountMinor,
+                weeks: b.weeks,
+                fit: b.fit ?? null,
+                leftOut: [...b.leftOut],
+                state: b.status,
+            };
+        });
+
+        const visibleBids = bidView.filter(
+            (b) => b.state === "submitted" || b.state === "shortlisted" || b.state === "won",
+        );
+        const proposal = (() => {
+            if (firstProject && lead.kind === "client") {
+                const won = bidView.find((b) => b.state === "won");
+                if (won) {
+                    const raw = bidsRaw.find((b) => b._id.toString() === won.id);
+                    return {
+                        status: "Accepted" as const,
+                        from: won.agency,
+                        amountMinor: won.amountMinor,
+                        version: raw?.version ?? 1,
+                        updatedAt: (raw?.createdAt ?? firstProject.postedAt).toISOString(),
+                    };
+                }
+                if (visibleBids.length > 0) {
+                    const latest = visibleBids[0]!;
+                    const raw = bidsRaw.find((b) => b._id.toString() === latest.id);
+                    const agencies = new Set(visibleBids.map((b) => b.agency));
+                    return {
+                        status: "Bids in" as const,
+                        from:
+                            agencies.size === 1
+                                ? latest.agency
+                                : `${agencies.size} verified agencies`,
+                        amountMinor: latest.amountMinor,
+                        version: raw?.version ?? 1,
+                        updatedAt: (raw?.createdAt ?? firstProject.postedAt).toISOString(),
+                    };
+                }
+            }
+            return null;
+        })();
+
+        const conversation = messagesRaw.map((m) => {
+            const project = projectById.get(m.projectId.toString());
+            const senderIsClient = project ? m.senderId.equals(project.clientId) : false;
+            const clientName = project ? names.user(project.clientId) : "Client";
+            const agencyDisplay = names.agency(m.agencyId);
+            const who = senderIsClient ? clientName : agencyDisplay;
+            const to = senderIsClient ? agencyDisplay : clientName;
+            return {
+                id: m._id.toString(),
+                projectId: m.projectId.toString(),
+                project: project?.title ?? "Project",
+                agencyId: m.agencyId.toString(),
+                agency: agencyDisplay,
+                side: senderIsClient ? ("client" as const) : ("agency" as const),
+                who,
+                to,
+                text: m.text,
+                at: m.createdAt.toISOString(),
+            };
+        });
+
+        const changeRequests = changesRaw.map((c) => ({
+            id: c._id.toString(),
+            projectId: c.projectId.toString(),
+            request: c.request,
+            from: c.raisedBy,
+            costMinor: c.costMinor,
+            weeks: c.weeks,
+            status: c.status,
+        }));
+
+        const consultations = consultationRows.map((c) => ({
+            id: c._id.toString(),
+            startsAt: c.startsAt.toISOString(),
+            status: c.status,
+            channel: c.channel,
+            ownerId: c.ownerId.toString(),
+            openQuestions: Math.max(0, c.questions.length - c.answered.length),
+            outcome: c.outcomeNote,
+        }));
+
+        const account =
+            lead.kind === "agency" && linkedUserId
+                ? {
+                      applicationId: application?._id.toString() ?? null,
+                      verification:
+                          application?.status ??
+                          (profile?.verification.status &&
+                          profile.verification.status !== "not_started"
+                              ? profile.verification.status
+                              : null),
+                      checksPassed: application
+                          ? Object.values(application.checks).filter((state) => state === 1).length
+                          : profile
+                            ? Object.values(profile.verification.checks).filter(
+                                  (state) => state === 1,
+                              ).length
+                            : 0,
+                      totalChecks: 7,
+                      tier: application?.tier ?? profile?.tier ?? null,
+                      affiliated: application?.affiliated ?? false,
+                      subscription: null,
+                      sponsorships: campaigns.map((c) => ({
+                          id: c._id.toString(),
+                          categories: [...c.categories],
+                          status: c.status === "rejected" ? ("stopped" as const) : c.status,
+                      })),
+                      flags: flags.map((f) => ({
+                          kind: f.kind,
+                          where: f.location,
+                          status: f.status,
+                          ...(f.status === "resolved" && f.action ? { resolution: f.action } : {}),
+                          at: f.createdAt.toISOString(),
+                      })),
+                  }
+                : null;
+
+        return {
+            linked,
+            unavailable,
+            scope: scopeView,
+            projects: projectView,
+            proposal,
+            projectRef: firstProject?._id.toString() ?? null,
+            projectTitle: firstProject?.title ?? null,
+            bids: bidView,
+            conversation,
+            changeRequests,
+            consultations,
+            account,
+            truncated,
+        };
     }
 
     /**
