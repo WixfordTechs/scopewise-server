@@ -46,6 +46,10 @@ A malformed or stale-shape cursor is `400 BAD_REQUEST`; another account's rows a
 
 - Every read and write is scoped by the session's `userId`; another account's brief id is a **404**, not a 403.
 - A submitted brief cannot be edited (412), deleted (412) or submitted twice (409).
+- Publishing a marketplace project made from a draft brief submits that brief inside the same publish transaction
+  (clears `purgeAfter`, sets `submittedAt`, bumps `version`, audits `brief.submitted`), so the brief, its scope,
+  Scope Pack versions and estimate history cannot be purged as an abandoned draft while the project exists. An
+  already-submitted brief is left untouched, and a refused publish leaves the brief as a draft.
 - Audit records ids, counts and language — **never the brief text**: `brief.created`, `brief.updated`,
   `brief.submitted`, `brief.deleted`, `brief.anonymised`.
 
