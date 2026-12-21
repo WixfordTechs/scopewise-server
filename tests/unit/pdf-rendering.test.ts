@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ServiceUnavailableError } from "@shared/errors/app.error.js";
 
 /** D9: with no browser on the deployment, PDF rendering says so (503) instead of answering an empty file. */
 describe("PDF rendering", () => {
@@ -33,6 +34,7 @@ describe("PDF rendering concurrency gate", () => {
         while (releaseAll.length > 0) releaseAll.shift()!();
         releaseAll = [];
         vi.doUnmock("puppeteer-core");
+        vi.doUnmock("@shared/pdf/font.js");
         vi.unstubAllEnvs();
         vi.resetModules();
     });
@@ -45,6 +47,7 @@ describe("PDF rendering concurrency gate", () => {
             return {
                 newPage: vi.fn(async () => ({
                     setContent: vi.fn(async () => undefined),
+                    evaluate: vi.fn(async () => ({ loaded: true, statuses: ["loaded"] })),
                     pdf: vi.fn(async () => Buffer.from("%PDF-1.4")),
                 })),
                 close: vi.fn(async () => undefined),
@@ -91,6 +94,76 @@ describe("PDF rendering concurrency gate", () => {
         await expect(Promise.all([one, two, three])).resolves.toHaveLength(3);
         expect(await metric("pdf_active_renders")).toBe(0);
         expect(await metric("pdf_render_queue_depth")).toBe(0);
+    });
+
+    it("embeds the bundled Bengali font and waits for it before printing", async () => {
+        const setContent = vi.fn(async () => undefined);
+        const evaluate = vi.fn(async () => ({ loaded: true, statuses: ["loaded"] }));
+        const pdf = vi.fn(async () => Buffer.from("%PDF-1.4"));
+        const close = vi.fn(async () => undefined);
+        const launch = vi.fn(async () => ({
+            newPage: vi.fn(async () => ({ setContent, evaluate, pdf })),
+            close,
+            process: vi.fn(() => null),
+        }));
+        vi.doMock("puppeteer-core", () => ({ default: { launch } }));
+        vi.stubEnv("CHROMIUM_EXECUTABLE_PATH", "/usr/bin/chromium");
+        vi.stubEnv("PDF_RENDER_CONCURRENCY", "1");
+        vi.resetModules();
+        const { renderPdf } = await import("@shared/pdf/chromium.js");
+        await renderPdf('<!doctype html><html lang="bn"><head></head><body>বাংলা</body></html>');
+        const html = (setContent.mock.calls[0] as unknown[])[0] as string;
+        expect(html).toContain('data-scopewise-font="bengali"');
+        expect(html).toContain("@font-face");
+        expect(html).toContain("ScopeWise Bengali");
+        expect(html).toContain("data:font/ttf;base64,");
+        expect(evaluate).toHaveBeenCalledTimes(1);
+        expect(pdf).toHaveBeenCalledTimes(1);
+        expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it("fails closed with 503 when the bundled font cannot load before printing", async () => {
+        const pdf = vi.fn(async () => Buffer.from("%PDF-1.4"));
+        const close = vi.fn(async () => undefined);
+        const launch = vi.fn(async () => ({
+            newPage: vi.fn(async () => ({
+                setContent: vi.fn(async () => undefined),
+                evaluate: vi.fn(async () => ({ loaded: false, statuses: ["error"] })),
+                pdf,
+            })),
+            close,
+            process: vi.fn(() => null),
+        }));
+        vi.doMock("puppeteer-core", () => ({ default: { launch } }));
+        vi.stubEnv("CHROMIUM_EXECUTABLE_PATH", "/usr/bin/chromium");
+        vi.stubEnv("PDF_RENDER_CONCURRENCY", "1");
+        vi.resetModules();
+        const { renderPdf } = await import("@shared/pdf/chromium.js");
+        await expect(renderPdf("<html><body>বাংলা</body></html>")).rejects.toMatchObject({
+            httpStatus: 503,
+        });
+        expect(pdf).not.toHaveBeenCalled();
+        expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it("fails closed with 503 and launches no browser when the font bundle is unavailable", async () => {
+        const launch = vi.fn();
+        vi.doMock("puppeteer-core", () => ({ default: { launch } }));
+        vi.doMock("@shared/pdf/font.js", () => ({
+            PDF_FONT_FAMILY: "ScopeWise Bengali",
+            embedPdfFontFace: () => {
+                throw new ServiceUnavailableError(
+                    "PDF rendering is not configured: the bundled Bengali font is unavailable.",
+                );
+            },
+        }));
+        vi.stubEnv("CHROMIUM_EXECUTABLE_PATH", "/usr/bin/chromium");
+        vi.resetModules();
+        const { renderPdf } = await import("@shared/pdf/chromium.js");
+        await expect(renderPdf("<html><body>বাংলা</body></html>")).rejects.toMatchObject({
+            httpStatus: 503,
+        });
+        expect(launch).not.toHaveBeenCalled();
     });
 
     it("rejects with 503 when the waiting queue is full instead of spawning without bound", async () => {

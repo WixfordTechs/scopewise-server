@@ -36,7 +36,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env --watch --import tsx server.ts",
     "start": "node --env-file-if-exists=.env dist/server.js",
-    "build": "tsc --project tsconfig.json && tsc-alias --project tsconfig.json --resolve-full-paths",
+    "build": "tsc --project tsconfig.json && tsc-alias --project tsconfig.json --resolve-full-paths && node scripts/copy-pdf-assets.mjs",
     "build:watch": "tsc --watch --project tsconfig.json",
     "typecheck": "tsc --noEmit --project tsconfig.json",
     "lint": "eslint .",
@@ -71,7 +71,8 @@
     "env:check": "node --env-file-if-exists=.env --import tsx scripts/check-env.ts",
     "db:verify": "pnpm indexes:check && pnpm audit:verify-role",
     "memory:benchmark": "node scripts/memory-benchmark.mjs",
-    "pdf:stress": "pnpm build && node scripts/pdf-stress.mjs"
+    "pdf:stress": "pnpm build && node scripts/pdf-stress.mjs",
+    "pdf:bangla": "pnpm build && node scripts/pdf-bangla-verify.mjs"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",

@@ -1,6 +1,7 @@
 import { env } from "@config/env.js";
 import { MetricsRegistry } from "@middleware/metrics.middleware.js";
 import { ServiceUnavailableError } from "@shared/errors/app.error.js";
+import { embedPdfFontFace, PDF_FONT_FAMILY } from "@shared/pdf/font.js";
 import { logger } from "@utils/logger.js";
 import puppeteer from "puppeteer-core";
 
@@ -12,7 +13,22 @@ const browser_close_timeout_ms = 5_000;
 const queue_multiplier = 4;
 
 type Browser = Awaited<ReturnType<typeof puppeteer.launch>>;
+type Page = Awaited<ReturnType<Browser["newPage"]>>;
 type Waiter = (release: () => void) => void;
+
+/** Minimal DOM shapes for the in-page font-readiness check (the server tsconfig has no DOM lib). */
+interface FontFaceStatus {
+    readonly family: string;
+    readonly status: string;
+}
+interface DocumentFonts {
+    load(font: string, text?: string): Promise<unknown>;
+    readonly ready: Promise<unknown>;
+    check(font: string, text?: string): boolean;
+}
+interface PageDocument {
+    readonly fonts: DocumentFonts & Iterable<FontFaceStatus>;
+}
 
 let rendersInFlight = 0;
 const waitingRenders: Waiter[] = [];
@@ -88,6 +104,46 @@ const closeBrowser = async (browser: Browser): Promise<void> => {
     }
 };
 
+/** Waits for the bundled Bengali `@font-face` to finish loading before Chromium prints the page. */
+const waitForPdfFont = async (page: Page, timeout_ms: number): Promise<void> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+            () => reject(new Error("bundled Bengali font did not load in time")),
+            timeout_ms,
+        );
+        timer.unref?.();
+    });
+    const readiness = page.evaluate(async (family: string) => {
+        const doc = (globalThis as unknown as { document: PageDocument }).document;
+        const sample = "এই স্কোপ প্যাকটি ১২৩৪৫ ScopeWise";
+        try {
+            await doc.fonts.load(`12pt "${family}"`, sample);
+        } catch {
+            // Reported as not-loaded below.
+        }
+        await doc.fonts.ready;
+        const faces = Array.from(doc.fonts).filter(
+            (face) => face.family.replace(/["']/g, "") === family,
+        );
+        const loaded =
+            faces.length > 0 &&
+            faces.every((face) => face.status === "loaded") &&
+            doc.fonts.check(`12pt "${family}"`, sample);
+        return { loaded, statuses: faces.map((face) => face.status) };
+    }, PDF_FONT_FAMILY);
+    try {
+        const result = await Promise.race([readiness, timeout]);
+        if (!result.loaded) {
+            throw new Error(
+                `bundled Bengali font did not load before PDF generation (statuses: ${result.statuses.join(", ") || "none"})`,
+            );
+        }
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+};
+
 /**
  * Renders HTML to a PDF with a Chromium the deployment provides (D9, owner's answer 2026-12-17: `puppeteer-core` and
  * an ops-installed browser, so the npm package stays small and the image carries the browser only where it is
@@ -98,8 +154,9 @@ const closeBrowser = async (browser: Browser): Promise<void> => {
  * request answers 503 rather than spawning an unbounded number of browser processes.
  *
  * `CHROMIUM_EXECUTABLE_PATH` unset means PDF rendering is off, and the answer is a plain 503 rather than an empty
- * file. Bangla output needs a Bangla font installed next to the browser; the documents name a font stack, and the
- * environment notes carry the requirement (`docs/environment-and-secrets.md`).
+ * file. The Bengali font is bundled in the repository (`src/shared/pdf/fonts`) and injected as a data-URL
+ * `@font-face`; the renderer verifies it loaded before printing, so a missing font fails with 503 instead of
+ * silently producing missing-glyph boxes.
  */
 export const renderPdf = async (
     html: string,
@@ -111,6 +168,9 @@ export const renderPdf = async (
             "PDF rendering is not configured on this server: set CHROMIUM_EXECUTABLE_PATH.",
         );
     }
+    // Fail closed before taking a render slot when the repository-managed font bundle is missing.
+    const htmlWithFont = embedPdfFontFace(html);
+    const timeoutMs = options.timeoutMs ?? render_timeout_ms;
     const release = await acquireRenderSlot();
     let browser: Browser | undefined;
     try {
@@ -119,12 +179,14 @@ export const renderPdf = async (
             headless: true,
             // A container has no user namespaces for the sandbox and a small /dev/shm; both flags are the usual pair.
             args: ["--no-sandbox", "--disable-dev-shm-usage", "--font-render-hinting=none"],
-            timeout: options.timeoutMs ?? render_timeout_ms,
+            timeout: timeoutMs,
         });
         const page = await browser.newPage();
-        // `load` waits for the stylesheet and fonts in the document; there are no other requests to wait for.
+        // `load` waits for the document; the bundled Bengali font is a data URL inside the HTML, and the
+        // explicit `document.fonts` wait below guarantees it is ready before Chromium prints.
         // Bengali is written with conjuncts, so the page declares the language for the shaper.
-        await page.setContent(html, { waitUntil: "load", timeout: render_timeout_ms });
+        await page.setContent(htmlWithFont, { waitUntil: "load", timeout: timeoutMs });
+        await waitForPdfFont(page, timeoutMs);
         const pdf = await page.pdf({
             format: "A4",
             printBackground: true,
@@ -132,6 +194,7 @@ export const renderPdf = async (
         });
         return Buffer.from(pdf);
     } catch (error) {
+        if (error instanceof ServiceUnavailableError) throw error;
         logger.error({ err: error }, "document render failed");
         throw new ServiceUnavailableError(
             "The document could not be rendered. Try again, or ask support.",

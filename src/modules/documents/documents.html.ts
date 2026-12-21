@@ -16,14 +16,16 @@ export const page = (title: string, body: string): string => `<!doctype html>
 <meta charset="utf-8">
 <title>${escapeHtml(title)}</title>
 <style>
-  /* A Bangla-capable stack first: the deployment installs Noto Sans Bengali or Kalpurush next to the browser. */
-  body { font-family: "Noto Sans Bengali", "Kalpurush", "Nirmala UI", Arial, sans-serif; color: #1a1a1a; font-size: 11pt; line-height: 1.5; }
-  h1 { font-size: 18pt; margin: 0 0 4pt; }
-  h2 { font-size: 13pt; margin: 18pt 0 6pt; border-bottom: 1px solid #ddd; padding-bottom: 3pt; }
-  h3 { font-size: 11.5pt; margin: 12pt 0 4pt; }
+  /* ScopeWise Bengali is bundled into the repository and embedded by the PDF renderer as a data-URL @font-face;
+     the rest of the stack is only a fallback for non-browser previews. */
+  body { font-family: "ScopeWise Bengali", "Noto Sans Bengali", "Kalpurush", "Nirmala UI", Arial, sans-serif; color: #1a1a1a; font-size: 11pt; line-height: 1.5; }
+  h1 { font-size: 18pt; margin: 0 0 4pt; break-after: avoid; page-break-after: avoid; }
+  h2 { font-size: 13pt; margin: 18pt 0 6pt; border-bottom: 1px solid #ddd; padding-bottom: 3pt; break-after: avoid; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 12pt 0 4pt; break-after: avoid; page-break-after: avoid; }
   p, li, td, th { font-size: 10.5pt; }
   table { width: 100%; border-collapse: collapse; margin: 6pt 0; }
   th, td { border: 1px solid #ddd; padding: 4pt 6pt; text-align: left; vertical-align: top; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
   th { background: #f4f4f4; }
   .muted { color: #666; }
   .total { font-weight: bold; }

@@ -167,6 +167,11 @@ Measured limits and the repeatable local measurement procedure live in
 - Real Chromium PDF rendering stress: `pnpm pdf:stress` (requires
   `CHROMIUM_EXECUTABLE_PATH`; it builds `dist` and runs repeated concurrent real
   renders, queue overflow and forced render failures).
+- Bengali PDF rendering: the Noto Sans Bengali 3.011 font (SIL OFL 1.1) is
+  bundled in the repository and embedded as data-URL `@font-face` rules; the
+  renderer waits for it and fails with 503 rather than printing missing glyphs.
+  Verify all four templates with `pnpm pdf:bangla -- --clean-fontconfig`; see
+  [`pdf-rendering.md`](./pdf-rendering.md). No host Bengali font is required.
 - Known product-shape risks (not silently paginated here) are recorded in the
   audit: the CRM board returns every lead, brief list returns every brief for an
   account, and PDF/document responses are base64 JSON. Each needs a product
