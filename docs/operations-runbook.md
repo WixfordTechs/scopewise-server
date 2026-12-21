@@ -167,6 +167,9 @@ Measured limits and the repeatable local measurement procedure live in
 - Real Chromium PDF rendering stress: `pnpm pdf:stress` (requires
   `CHROMIUM_EXECUTABLE_PATH`; it builds `dist` and runs repeated concurrent real
   renders, queue overflow and forced render failures).
+- Background retention: the `brief-retention` job runs every six hours and deletes abandoned draft briefs
+  whose DS-11 12-month `purgeAfter` has passed, in bounded transactional batches (scope row, Scope Packs and
+  estimate snapshots go with the draft). Submitted briefs are never purged.
 - Bengali PDF rendering: the Noto Sans Bengali 3.011 font (SIL OFL 1.1) is
   bundled in the repository and embedded as data-URL `@font-face` rules; the
   renderer waits for it and fails with 503 rather than printing missing glyphs.

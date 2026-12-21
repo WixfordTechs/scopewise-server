@@ -1,5 +1,6 @@
 import { Types, type ClientSession } from "mongoose";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
+import { withTransaction } from "@shared/database/transaction.js";
 import {
     ConflictError,
     InvalidIdError,
@@ -10,6 +11,7 @@ import {
 import {
     brief_draft_retention_days,
     brief_max_open_drafts,
+    brief_purge_batch_size,
     type BriefLanguage,
 } from "@modules/brief/brief.constants.js";
 import { BriefModel, type BriefDoc } from "@modules/brief/models/brief.model.js";
@@ -254,24 +256,58 @@ export class BriefService {
     /**
      * DS-11's 12-month rule: delete abandoned drafts whose purge date has passed. Submitted briefs never match —
      * their `purgeAfter` is null — so this sweep cannot remove the record of agreed work.
+     *
+     * Runs in bounded batches, each inside one transaction with its scope row, Scope Packs and estimate
+     * snapshots, so a large backlog cannot load every id at once or leave orphaned dependants behind. Stops
+     * cleanly between batches when the job's abort signal fires; the next tick resumes from the remaining rows.
      */
-    public async purgeAbandoned(now = new Date()): Promise<number> {
-        const doomed = await BriefModel.find({ status: "draft", purgeAfter: { $lte: now } })
-            .select({ _id: 1 })
-            .exec();
-        if (doomed.length === 0) return 0;
+    public async purgeAbandoned(
+        now = new Date(),
+        options: { readonly signal?: AbortSignal; readonly batchSize?: number } = {},
+    ): Promise<number> {
+        const batchSize = Math.max(1, Math.floor(options.batchSize ?? brief_purge_batch_size));
+        let purged = 0;
+        while (!options.signal?.aborted) {
+            const result = await withTransaction(async (session) => {
+                const doomed = await BriefModel.find({
+                    status: "draft",
+                    purgeAfter: { $lte: now },
+                })
+                    .sort({ _id: 1 })
+                    .limit(batchSize)
+                    .select({ _id: 1 })
+                    .session(session)
+                    .lean()
+                    .exec();
+                if (doomed.length === 0) return { purged: 0, done: true };
 
-        const result = await BriefModel.deleteMany({
-            _id: { $in: doomed.map((row) => row._id) },
-        }).exec();
-        // The scope row and its pack versions are part of the draft; an orphan scope would be a scope nobody
-        // can open.
-        await BriefScopeModel.deleteMany({ briefId: { $in: doomed.map((row) => row._id) } }).exec();
-        await ScopePackModel.deleteMany({ briefId: { $in: doomed.map((row) => row._id) } }).exec();
-        await EstimateSnapshotModel.deleteMany({
-            briefId: { $in: doomed.map((row) => row._id) },
-        }).exec();
-        return result.deletedCount;
+                const ids = doomed.map((row) => row._id);
+                // The scope row and its pack versions are part of the draft; an orphan scope would be a scope
+                // nobody can open. Dependants are removed with the brief in the same transaction.
+                await BriefScopeModel.deleteMany({ briefId: { $in: ids } })
+                    .session(session)
+                    .exec();
+                await ScopePackModel.deleteMany({ briefId: { $in: ids } })
+                    .session(session)
+                    .exec();
+                await EstimateSnapshotModel.deleteMany({ briefId: { $in: ids } })
+                    .session(session)
+                    .exec();
+                const deleted = await BriefModel.deleteMany({
+                    _id: { $in: ids },
+                    status: "draft",
+                })
+                    .session(session)
+                    .exec();
+                return {
+                    purged: deleted.deletedCount ?? 0,
+                    done: doomed.length < batchSize,
+                };
+            });
+            purged += result.purged;
+            if (result.done || result.purged === 0) break;
+        }
+        return purged;
     }
 }
 

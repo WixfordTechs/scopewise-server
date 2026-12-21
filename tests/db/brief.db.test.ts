@@ -2,6 +2,8 @@ import { Types } from "mongoose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AuditEventModel } from "@shared/audit/audit.model.js";
 import { BriefModel } from "@modules/brief/models/brief.model.js";
+import { BriefScopeModel } from "@modules/scope/models/brief-scope.model.js";
+import { ScopePackModel } from "@modules/scope/models/scope-pack.model.js";
 import { briefService } from "@modules/brief/services/brief.service.js";
 import { createBriefSchema } from "@modules/brief/brief.schemas.js";
 import { brief_draft_retention_days } from "@modules/brief/brief.constants.js";
@@ -20,7 +22,12 @@ const owner = (): string => new Types.ObjectId().toString();
 
 beforeAll(async () => {
     cleanup = await connectIsolatedDb("brief");
-    await Promise.all([AuditEventModel.init(), BriefModel.init()]);
+    await Promise.all([
+        AuditEventModel.init(),
+        BriefModel.init(),
+        BriefScopeModel.init(),
+        ScopePackModel.init(),
+    ]);
 });
 
 afterAll(async () => {
@@ -28,7 +35,11 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-    await BriefModel.deleteMany({}).exec();
+    await Promise.all([
+        BriefModel.deleteMany({}).exec(),
+        BriefScopeModel.deleteMany({}).exec(),
+        ScopePackModel.deleteMany({}).exec(),
+    ]);
 });
 
 const good = "I need a marketplace where sellers list items and buyers pay by card.";
@@ -136,6 +147,95 @@ describe("brief intake (M9-T06)", () => {
         const rows = await BriefModel.find().exec();
         expect(rows.map((row) => row._id.toString())).toEqual([kept.id]);
         expect(await BriefModel.exists({ _id: draft.id })).toBeNull();
+    });
+
+    it("purges expired drafts in bounded batched transactions with their scope rows, stopping on abort", async () => {
+        const now = new Date();
+        const past = new Date(now.getTime() - 60_000);
+        const expired = await Promise.all(
+            Array.from({ length: 7 }, (_, index) =>
+                BriefModel.create({
+                    userId: new Types.ObjectId(),
+                    text: `${good} expired ${index}`,
+                    language: "en",
+                    status: "draft",
+                    wordCount: 5,
+                    charCount: good.length,
+                    version: 1,
+                    purgeAfter: past,
+                    submittedAt: null,
+                    anonymisedAt: null,
+                }),
+            ),
+        );
+        await Promise.all(
+            expired.map((brief) =>
+                BriefScopeModel.create({
+                    briefId: brief._id,
+                    answers: {},
+                    version: 0,
+                    items: [],
+                    features: [],
+                    openQuestions: [],
+                }),
+            ),
+        );
+        await Promise.all(
+            expired.map((brief, index) =>
+                ScopePackModel.create({
+                    briefId: brief._id,
+                    number: 1,
+                    status: "locked",
+                    answers: {},
+                    items: [],
+                    features: [],
+                    openQuestions: [],
+                    checksum: `${index}`.padStart(64, "a"),
+                    lockedAt: past,
+                    supersededAt: null,
+                }),
+            ),
+        );
+        const future = await BriefModel.create({
+            userId: new Types.ObjectId(),
+            text: `${good} future`,
+            language: "en",
+            status: "draft",
+            wordCount: 5,
+            charCount: good.length,
+            version: 1,
+            purgeAfter: new Date(now.getTime() + 86_400_000),
+            submittedAt: null,
+            anonymisedAt: null,
+        });
+        const submitted = await BriefModel.create({
+            userId: new Types.ObjectId(),
+            text: `${good} submitted`,
+            language: "en",
+            status: "submitted",
+            wordCount: 5,
+            charCount: good.length,
+            version: 2,
+            purgeAfter: null,
+            submittedAt: past,
+            anonymisedAt: null,
+        });
+
+        // An already-aborted signal means the sweep does nothing and leaves the backlog for the next tick.
+        const aborted = new AbortController();
+        aborted.abort();
+        expect(
+            await briefService.purgeAbandoned(now, { signal: aborted.signal, batchSize: 2 }),
+        ).toBe(0);
+        expect(await BriefModel.countDocuments()).toBe(9);
+        expect(await BriefScopeModel.countDocuments()).toBe(7);
+
+        expect(await briefService.purgeAbandoned(now, { batchSize: 2 })).toBe(7);
+        expect(await BriefModel.countDocuments()).toBe(2);
+        expect(await BriefModel.exists({ _id: future._id })).not.toBeNull();
+        expect(await BriefModel.exists({ _id: submitted._id })).not.toBeNull();
+        expect(await BriefScopeModel.countDocuments()).toBe(0);
+        expect(await ScopePackModel.countDocuments()).toBe(0);
     });
 
     it("anonymises on erasure: the text stays, the owner link goes (DS-11)", async () => {

@@ -21,14 +21,19 @@ script instead of trusting a client claim.
 
 ## Retention row (DS-11, approved 2026-12-15)
 
-| Data            | When                                    | What happens                                                                | Where                                                           |
-| --------------- | --------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Draft brief     | 12 months after creation (`purgeAfter`) | deleted by the retention sweep                                              | `briefService.purgeAbandoned`, `briefRetentionJob`              |
-| Submitted brief | never on its own                        | kept; a submitted brief has no `purgeAfter`                                 | —                                                               |
-| Any brief       | account erasure                         | **anonymised, not deleted**: `userId` → null, `anonymisedAt` set, text kept | `briefService.eraseStep`, called inside `userDataService.erase` |
+| Data            | When                                    | What happens                                                                      | Where                                                                     |
+| --------------- | --------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Draft brief     | 12 months after creation (`purgeAfter`) | deleted by the retention sweep (registered job, 6 h, batched 100 per transaction) | `briefService.purgeAbandoned`, `briefRetentionJob` (via `server-jobs.ts`) |
+| Submitted brief | never on its own                        | kept; a submitted brief has no `purgeAfter`                                       | —                                                                         |
+| Any brief       | account erasure                         | **anonymised, not deleted**: `userId` → null, `anonymisedAt` set, text kept       | `briefService.eraseStep`, called inside `userDataService.erase`           |
 
 The erase step runs inside the account-erasure transaction, so a failure rolls the whole erase back instead of
 leaving a half-anonymised account. A draft also has its `purgeAfter` brought forward to the erasure moment.
+
+The retention sweep (`brief-retention`) is registered on the server scheduler every six hours. It deletes
+expired drafts in bounded batches (`brief_purge_batch_size = 100`), each batch in one transaction with its
+scope row, Scope Packs and estimate snapshots, and stops between batches when the scheduler's abort signal
+fires so the next tick resumes the remaining rows.
 
 ## Ownership rules
 
