@@ -247,6 +247,37 @@ describe("envSchema customer auth", () => {
             true,
         );
     });
+    it("allows an explicit CAPTCHA_ENFORCE override without disabling production", () => {
+        const messages = (input: object) => {
+            const result = envSchema.safeParse(input);
+            return result.success ? [] : result.error.issues.map((issue) => issue.message);
+        };
+        expect(envSchema.safeParse({ ...base, CAPTCHA_ENFORCE: "true" }).success).toBe(false);
+        expect(
+            envSchema.safeParse({
+                ...base,
+                CAPTCHA_ENFORCE: "true",
+                TURNSTILE_SECRET_KEY: "test-secret",
+            }).success,
+        ).toBe(true);
+        expect(
+            messages({
+                ...production,
+                TURNSTILE_SECRET_KEY: "test-secret",
+                CAPTCHA_ENFORCE: "false",
+            }),
+        ).toContain("CAPTCHA_ENFORCE cannot be false in production");
+        expect(
+            messages({
+                ...production,
+                TURNSTILE_SECRET_KEY: "test-secret",
+                CAPTCHA_ENFORCE: "true",
+            }),
+        ).toEqual([]);
+        expect(
+            envSchema.parse({ ...base, TURNSTILE_EXPECTED_HOSTNAMES: "a.example,b.example" }),
+        ).toMatchObject({ TURNSTILE_EXPECTED_HOSTNAMES: ["a.example", "b.example"] });
+    });
 });
 
 describe("envSchema staff two-factor", () => {

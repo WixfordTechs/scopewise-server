@@ -761,13 +761,13 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         method: "get",
         path: "/overview",
         tag: "Overview",
-        summary: "Overview dashboard skeleton (analyst/admin variants and period filter)",
+        summary: "Overview dashboard metrics and funnels (analyst/admin variants, period filter)",
         access: need("review"),
         query: overviewQuerySchema,
         success: {
             status: 200,
             description:
-                "Viewer, selected period and explicitly pending KPI and section placeholders; no business KPI is fabricated",
+                "Viewer, selected period, counted or ledger-derived KPIs, and truthful unavailable reasons where a definition or role is missing; no KPI is fabricated",
             data: overviewResponseSchema,
         },
         errors: [400, 401, 403, 503],

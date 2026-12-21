@@ -45,10 +45,13 @@ Rows carry no customer personal data and no free text.
 
 ## 3. Overview (M4-T03)
 
-`openReviews`, `assignedToMe` and `agenciesToVet` are now `available` with real counts, each only
-for a caller who holds the permission of the queue it counts; `sections.oldestReviews` returns the
-five oldest open reviews as the same summary rows `GET /staff/reviews` returns. Everything without
-a data source (revenue, funnels, SLA, consultations, accuracy) remains `pending` with its milestone.
+`openReviews`, `assignedToMe` and `agenciesToVet` are counted, each only for a caller who holds the
+permission of the queue it counts; `sections.oldestReviews` returns the five oldest open reviews as
+the same summary rows `GET /staff/reviews` returns. The admin dashboard also reports ledger-derived
+money metrics (`revenue`, `releasedToAgencies`, `clientMoneyHeld` in BDT minor units, and
+`payoutsWaiting` count), plus `activeProjects`, `consultationsToday` and both funnels. Metrics still
+without an approved definition or role access return `pending` with a truthful `reason` (never a
+fabricated zero) and the admin UI renders that reason instead of a milestone placeholder.
 
 ## 4. Search (M4-T05)
 

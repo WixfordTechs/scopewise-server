@@ -74,6 +74,7 @@ export const overviewMetricsSchema = z.object({
     payoutsWaiting: overviewMetricSchema,
     openReviews: overviewMetricSchema,
     assignedToMe: overviewMetricSchema,
+    medianTurnaround: overviewMetricSchema,
     slaAtRisk: overviewMetricSchema,
     consultationsToday: overviewMetricSchema,
     agenciesToVet: overviewMetricSchema,

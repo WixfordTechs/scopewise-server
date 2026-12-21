@@ -230,7 +230,7 @@ export const invoiceListSchema = z.object({ invoices: z.array(invoiceViewSchema)
 
 export const paymentsSnapshotSchema = z
     .object({
-        providerConfigured: z.literal(false),
+        providerConfigured: z.boolean(),
         refundsThisMonthMinor: z.number().int(),
         subscriptions: z.array(z.object({ id: z.string() }).strict()),
         events: z.array(z.object({ id: z.string() }).strict()),

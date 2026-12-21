@@ -40,14 +40,14 @@ const accepted = (res: Response, message: string): Response =>
 export class UserAuthController {
     public static signUp = async (req: Request, res: Response): Promise<void> => {
         const { captchaToken, ...input } = signUpSchema.parse(req.body);
-        await assertCaptcha(captchaToken, clientOf(req).ip);
+        await assertCaptcha(captchaToken, clientOf(req).ip, { action: "signup" });
         await userAuthService.signUp(input);
         accepted(res, "If this email can be registered, a verification code is on its way.");
     };
 
     public static resendCode = async (req: Request, res: Response): Promise<void> => {
         const { email, captchaToken } = resendCodeSchema.parse(req.body);
-        await assertCaptcha(captchaToken, clientOf(req).ip);
+        await assertCaptcha(captchaToken, clientOf(req).ip, { action: "resend" });
         await userAuthService.resendCode(email);
         accepted(res, "If that email is waiting for verification, a new code is on its way.");
     };
@@ -133,7 +133,7 @@ export class UserAuthController {
 
     public static forgotPassword = async (req: Request, res: Response): Promise<void> => {
         const { email, captchaToken } = forgotPasswordSchema.parse(req.body);
-        await assertCaptcha(captchaToken, clientOf(req).ip);
+        await assertCaptcha(captchaToken, clientOf(req).ip, { action: "forgot" });
         await userPasswordService.requestReset(email);
         accepted(res, "If that email has an account, a reset link is on its way.");
     };

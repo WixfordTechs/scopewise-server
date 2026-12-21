@@ -195,7 +195,7 @@ export class OpenApiDocument {
                 {
                     name: "Overview",
                     description:
-                        "Admin overview dashboard skeleton: viewer, period and explicitly pending KPIs",
+                        "Admin overview dashboard: viewer, period, counted or ledger-derived KPIs, and truthful unavailable reasons",
                 },
                 {
                     name: "Platform settings",

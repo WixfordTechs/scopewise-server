@@ -10,6 +10,8 @@ import { ConsultationModel } from "@modules/crm/models/consultation.model.js";
 import { BriefModel } from "@modules/brief/models/brief.model.js";
 import { ScopePackModel } from "@modules/scope/models/scope-pack.model.js";
 import { FundModel } from "@modules/money/models/fund.model.js";
+import { PayoutModel } from "@modules/money/models/payout.model.js";
+import { revenueService, type RevenueService } from "@modules/money/services/revenue.service.js";
 import { calendarService } from "@modules/calendar/services/calendar.service.js";
 
 type Metric = OverviewResponse["metrics"][keyof OverviewResponse["metrics"]];
@@ -28,50 +30,70 @@ export const oldest_reviews_limit = 5;
 /**
  * Overview dashboard (M4-T03).
  *
- * A KPI is `available` only when it is counted from a collection that exists today: reviews and
- * vetting (M5/M8), marketplace projects (M10) and consultations (M9) for the roles that may open
- * those screens. Money KPIs stay `pending` with M14 until payments are live (R6), because a zero
- * there would read as a measured fact rather than "not enabled yet".
+ * A KPI is `available` only when its authoritative source exists: reviews and vetting (M5/M8),
+ * marketplace projects (M10), consultations (M9), and the ledger/funds collections for money.
+ * Money figures are sums of posted ledger lines or stored fund releases, never estimates:
  *
- * The counts are current state ("open now"), not period totals, so they do not vary with the
- * `period` filter; the period is echoed for the period-bound KPIs that arrive with M10/M14.
+ * - revenue: signed sum of revenue_* ledger accounts posted in the selected period.
+ * - releasedToAgencies: gross `release.agencyMinor` on funds settled in the selected period.
+ * - clientMoneyHeld: current `client_held` ledger liability balance.
+ * - payoutsWaiting: current count of payouts in `review`.
+ *
  * Each live metric is computed only for a viewer whose role could open the underlying screen, so
- * the dashboard cannot become a side door around a permission.
+ * the dashboard cannot become a side door around a permission. A metric without an approved
+ * definition or an authorised viewer stays `pending` with a truthful reason; never a fake zero.
  */
 export class OverviewService {
-    constructor(private readonly reviews: ReviewService = reviewService) {}
+    constructor(
+        private readonly reviews: ReviewService = reviewService,
+        private readonly revenue: RevenueService = revenueService,
+    ) {}
 
     public async get(staff: AuthenticatedStaff, period: OverviewPeriod): Promise<OverviewResponse> {
         const mayReview = hasPermission(staff.role, "review");
         const mayVet = hasPermission(staff.role, "vet");
         const mayModerate = hasPermission(staff.role, "moderate");
         const mayCrm = hasPermission(staff.role, "crm");
+        const maySeeMoney = hasPermission(staff.role, "revenue");
         const now = new Date();
         const since = new Date(now.getTime() - period * 86_400_000);
 
-        const [reviewCounts, oldest, agenciesToVet, activeProjects, consultationsToday] =
-            await Promise.all([
-                mayReview ? this.reviews.summary(staff) : null,
-                mayReview
-                    ? this.reviews.list(staff, {
-                          status: "open",
-                          order: "asc",
-                          limit: oldest_reviews_limit,
-                      })
-                    : null,
-                mayVet
-                    ? VerificationApplicationModel.countDocuments({
-                          status: { $in: ["new", "review"] },
-                      }).exec()
-                    : null,
-                mayModerate
-                    ? ProjectModel.countDocuments({
-                          status: "published",
-                          agencyId: { $ne: null },
-                      }).exec()
-                    : null,
-                mayCrm ? this.consultationsToday(now) : null,
-            ]);
+        const [
+            reviewCounts,
+            oldest,
+            agenciesToVet,
+            activeProjects,
+            consultationsToday,
+            revenueMinor,
+            releasedMinor,
+            heldMinor,
+            payoutsWaiting,
+        ] = await Promise.all([
+            mayReview ? this.reviews.summary(staff) : null,
+            mayReview
+                ? this.reviews.list(staff, {
+                      status: "open",
+                      order: "asc",
+                      limit: oldest_reviews_limit,
+                  })
+                : null,
+            mayVet
+                ? VerificationApplicationModel.countDocuments({
+                      status: { $in: ["new", "review"] },
+                  }).exec()
+                : null,
+            mayModerate
+                ? ProjectModel.countDocuments({
+                      status: "published",
+                      agencyId: { $ne: null },
+                  }).exec()
+                : null,
+            mayCrm ? this.consultationsToday(now) : null,
+            maySeeMoney ? this.revenue.revenueMinor(since, now) : null,
+            maySeeMoney ? this.revenue.releasedToAgenciesMinor(since, now) : null,
+            maySeeMoney ? this.revenue.clientMoneyHeldMinor(now) : null,
+            maySeeMoney ? PayoutModel.countDocuments({ status: "review" }).exec() : null,
+        ]);
 
         const canSeeFunnels = mayModerate && mayCrm;
         const [clientRows, agencyRows] = canSeeFunnels
@@ -79,10 +101,7 @@ export class OverviewService {
             : [null, null];
 
         const noReview = pending("M5", "Your role cannot open the review queue.");
-        const money = pending(
-            "M14",
-            "Revenue is reported once payment collection is live (R6, payment provider pending).",
-        );
+        const noMoney = pending("M14", "Your role cannot open the money screens.");
         const noModerate = pending("M10", "Your role cannot open the marketplace board.");
         const noCrm = pending("M9", "Your role cannot open consultations.");
 
@@ -96,27 +115,21 @@ export class OverviewService {
             variant: staff.role === "analyst" ? "analyst" : "admin",
             generatedAt: new Date().toISOString(),
             metrics: {
-                // Money stays pending until payments are live (R6); a zero would look like a measured fact.
-                revenue: money,
-                releasedToAgencies: pending(
-                    "M14",
-                    "Released amounts are reported once payments are live (R6, payment provider pending).",
-                ),
+                revenue: revenueMinor === null ? noMoney : available(revenueMinor),
+                releasedToAgencies: releasedMinor === null ? noMoney : available(releasedMinor),
                 activeProjects: activeProjects === null ? noModerate : available(activeProjects),
-                clientMoneyHeld: pending(
-                    "M14",
-                    "Held client money is reported once payments are live (R6, payment provider pending).",
-                ),
-                payoutsWaiting: pending(
-                    "M14",
-                    "Payouts are enabled once payments are live (R6, payment provider pending).",
-                ),
+                clientMoneyHeld: heldMinor === null ? noMoney : available(heldMinor),
+                payoutsWaiting: payoutsWaiting === null ? noMoney : available(payoutsWaiting),
                 openReviews: reviewCounts ? available(reviewCounts.counts.open) : noReview,
                 assignedToMe: reviewCounts ? available(reviewCounts.counts.mine) : noReview,
+                medianTurnaround: pending(
+                    "RQ-13",
+                    "A review turnaround target and SLA clock are not set yet, so median turnaround is not reported.",
+                ),
                 // RQ-13: `slaDueAt` is nullable and no rule assigns it, so "at risk" has no definition yet.
                 slaAtRisk: pending(
-                    "M9",
-                    "No rule assigns review due dates yet (RQ-13), so there is nothing to measure against.",
+                    "RQ-13",
+                    "Review due dates are not set yet, so SLA risk cannot be measured.",
                 ),
                 consultationsToday:
                     consultationsToday === null ? noCrm : available(consultationsToday),
@@ -125,14 +138,14 @@ export class OverviewService {
                         ? pending("M8", "Your role cannot open the vetting queue.")
                         : available(agenciesToVet),
                 estimateAccuracy: pending(
-                    "M9",
-                    "Calibration is deferred until delivered projects give actual hours (N-CAL-02).",
+                    "N-CAL-02",
+                    "Calibration starts after delivered projects record actual hours.",
                 ),
             },
             sections: {
                 keyMetric: pending(
-                    "M14",
-                    "Needs funded milestones from live payments (R6, payment provider pending).",
+                    "Product",
+                    "Needs an approved definition of the quotation-to-funded-milestone rate.",
                 ),
                 clientFunnel:
                     clientRows === null
@@ -145,7 +158,7 @@ export class OverviewService {
                     agencyRows === null
                         ? pending("M8–M11", "Your role cannot open the moderation board.")
                         : { status: "available", rows: agencyRows },
-                targets: pending("M9", "Target metrics need later domain data."),
+                targets: pending("Product", "No platform targets have been approved yet."),
                 oldestReviews: oldest
                     ? { status: "available", items: oldest.items }
                     : pending("M5", "Your role cannot open the review queue."),

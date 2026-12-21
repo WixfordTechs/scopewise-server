@@ -37,7 +37,7 @@
     },
     {
       "name": "Overview",
-      "description": "Admin overview dashboard skeleton: viewer, period and explicitly pending KPIs"
+      "description": "Admin overview dashboard: viewer, period, counted or ledger-derived KPIs, and truthful unavailable reasons"
     },
     {
       "name": "Platform settings",
@@ -5736,7 +5736,7 @@
         "tags": [
           "Overview"
         ],
-        "summary": "Overview dashboard skeleton (analyst/admin variants and period filter)",
+        "summary": "Overview dashboard metrics and funnels (analyst/admin variants, period filter)",
         "description": "Requires the `review` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
         "security": [
           {
@@ -5757,7 +5757,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Viewer, selected period and explicitly pending KPI and section placeholders; no business KPI is fabricated",
+            "description": "Viewer, selected period, counted or ledger-derived KPIs, and truthful unavailable reasons where a definition or role is missing; no KPI is fabricated",
             "content": {
               "application/json": {
                 "schema": {
@@ -6153,6 +6153,50 @@
                                 }
                               ]
                             },
+                            "medianTurnaround": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    },
+                                    "value": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "value"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending"
+                                      ]
+                                    },
+                                    "milestone": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "milestone",
+                                    "reason"
+                                  ]
+                                }
+                              ]
+                            },
                             "slaAtRisk": {
                               "oneOf": [
                                 {
@@ -6338,6 +6382,7 @@
                             "payoutsWaiting",
                             "openReviews",
                             "assignedToMe",
+                            "medianTurnaround",
                             "slaAtRisk",
                             "consultationsToday",
                             "agenciesToVet",
@@ -32078,10 +32123,7 @@
                       "type": "object",
                       "properties": {
                         "providerConfigured": {
-                          "type": "boolean",
-                          "enum": [
-                            false
-                          ]
+                          "type": "boolean"
                         },
                         "refundsThisMonthMinor": {
                           "type": "integer"

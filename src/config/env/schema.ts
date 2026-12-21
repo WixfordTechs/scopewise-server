@@ -267,6 +267,21 @@ export const envSchema = z
          */
         TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
 
+        /**
+         * Explicit Turnstile enforcement override for development/test. Defaults to
+         * off outside production and always on in production (cannot be disabled).
+         */
+        CAPTCHA_ENFORCE: z.preprocess(
+            (value) => (value === "" ? undefined : value),
+            z.stringbool().optional(),
+        ),
+
+        /**
+         * Hostnames Turnstile siteverify responses must name (comma-separated).
+         * Optional; when non-empty, a response from any other hostname is refused.
+         */
+        TURNSTILE_EXPECTED_HOSTNAMES: EnvPrimitives.stringList([]),
+
         /** Password for the dev/test staff seed. Never read outside the seed command. */
         SEED_STAFF_PASSWORD: z.string().min(1).optional(),
 
@@ -408,6 +423,22 @@ export const envSchema = z
                 code: "custom",
                 path: ["TURNSTILE_SECRET_KEY"],
                 message: "TURNSTILE_SECRET_KEY is required in production",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && data.CAPTCHA_ENFORCE === false) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["CAPTCHA_ENFORCE"],
+                message: "CAPTCHA_ENFORCE cannot be false in production",
+            });
+        }
+
+        if (data.CAPTCHA_ENFORCE === true && !data.TURNSTILE_SECRET_KEY) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["TURNSTILE_SECRET_KEY"],
+                message: "TURNSTILE_SECRET_KEY is required when CAPTCHA_ENFORCE is true",
             });
         }
 
