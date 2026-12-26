@@ -21,7 +21,7 @@ writes `docs/openapi.json`). No hand-written schema duplicates it.
   `api:generate`, `api:check` and `api:mirror-check` mirror the admin scripts.
 - `src/lib/api/generated/schema.d.ts` is generated with `openapi-typescript`; `src/lib/api/generated/index.ts`
   exposes `DataOf`, `BodyOf`, `QueryOf` and `ApiErrorBody` over it.
-- Feature wire types are aliases over those helpers: market/quote/delivery (`c9c50c38`, `src/features/market/types.ts`),
+- Feature wire types are aliases over those helpers: market/quote/delivery (`9c50c38`, `src/features/market/types.ts`),
   plan (`src/features/plan/types.ts`), quotes (`src/features/quotes/types.ts`), marketplace profile
   (`6a73381`, `src/features/marketplace-profile/types.ts`) and customer account/auth/notifications/leads/legal
   (`6afb05b`). Pure UI projections stay explicit (`CurrentCustomer`, `ConsentWording`, editor `Pick` subsets).
