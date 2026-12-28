@@ -330,14 +330,21 @@ describe("sessions", () => {
 });
 
 describe("PATCH /auth/me/preferences", () => {
-    it("lets any signed-in member set their own idle timeout", async () => {
+    it("lets any signed-in member set each approved idle timeout and returns it on retrieval", async () => {
         await seed("pref.support@example.com", { role: "support" });
         const token = await signIn("pref.support@example.com");
 
-        const res = await call("patch", "/auth/me/preferences", token, { sessionIdleMinutes: 480 });
+        for (const minutes of [30, 60, 480, 720]) {
+            const res = await call("patch", "/auth/me/preferences", token, {
+                sessionIdleMinutes: minutes,
+            });
 
-        expect(res.status).toBe(200);
-        expect((await call("get", "/auth/me", token)).body.data.sessionIdleMinutes).toBe(480);
+            expect(res.status).toBe(200);
+            expect(res.body.data.sessionIdleMinutes).toBe(minutes);
+            expect((await call("get", "/auth/me", token)).body.data.sessionIdleMinutes).toBe(
+                minutes,
+            );
+        }
     });
 
     it("rejects values outside the offered options", async () => {

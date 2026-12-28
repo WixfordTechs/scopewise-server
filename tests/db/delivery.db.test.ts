@@ -175,6 +175,23 @@ describe("change requests (P7 D-01…D-03)", () => {
         expect(note.status).toBe(200);
         expect(note.body.data.requests[0].notes[0].text).toBe("Client called, urgent");
         expect((await post(admin, `/change-requests/${id}/notes`, { text: "x" })).status).toBe(400);
+        // The canonical field is `text`; the CRM-style `note` alias is not accepted.
+        expect(
+            (await post(admin, `/change-requests/${id}/notes`, { note: "Wrong field" })).status,
+        ).toBe(400);
+        expect((await post(admin, `/change-requests/${id}/notes`, { text: "   " })).status).toBe(
+            400,
+        );
+        const finance = await staffToken("finance");
+        expect(
+            (await post(finance, `/change-requests/${id}/notes`, { text: "No permission" })).status,
+        ).toBe(403);
+        const audit = await AuditEventModel.findOne({
+            event: "delivery.change_note_added",
+            "metadata.length": "Client called, urgent".length,
+        }).lean();
+        expect(audit).not.toBeNull();
+        expect(audit?.targetType).toBe("change_request");
 
         expect((await post(admin, `/change-requests/${id}/nudge`)).status).toBe(200);
         const again = await post(admin, `/change-requests/${id}/nudge`);

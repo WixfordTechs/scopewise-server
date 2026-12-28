@@ -658,7 +658,10 @@
                                 "sessionIdleMinutes": {
                                   "type": "number",
                                   "enum": [
-                                    30
+                                    30,
+                                    60,
+                                    480,
+                                    720
                                   ]
                                 },
                                 "twoFactorEnabled": {
@@ -1005,7 +1008,10 @@
                             "sessionIdleMinutes": {
                               "type": "number",
                               "enum": [
-                                30
+                                30,
+                                60,
+                                480,
+                                720
                               ]
                             },
                             "twoFactorEnabled": {
@@ -1208,7 +1214,10 @@
                             "sessionIdleMinutes": {
                               "type": "number",
                               "enum": [
-                                30
+                                30,
+                                60,
+                                480,
+                                720
                               ]
                             },
                             "twoFactorEnabled": {
@@ -1370,7 +1379,10 @@
                         "sessionIdleMinutes": {
                           "type": "number",
                           "enum": [
-                            30
+                            30,
+                            60,
+                            480,
+                            720
                           ]
                         },
                         "twoFactorEnabled": {
@@ -1453,7 +1465,10 @@
                   "sessionIdleMinutes": {
                     "type": "number",
                     "enum": [
-                      30
+                      30,
+                      60,
+                      480,
+                      720
                     ]
                   }
                 },
@@ -27893,13 +27908,14 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "note": {
+                  "text": {
                     "type": "string",
-                    "maxLength": 5000
+                    "minLength": 3,
+                    "maxLength": 1000
                   }
                 },
                 "required": [
-                  "note"
+                  "text"
                 ],
                 "additionalProperties": false
               }
