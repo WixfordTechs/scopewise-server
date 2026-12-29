@@ -1,7 +1,11 @@
 # Frontend → Backend Implementation Handoff
 
 > **Status: evidence-based handoff. Nothing in this directory approves a contract, policy, security
-> design or financial rule.** Backend feature implementation has **not** started.
+> design or financial rule.**
+>
+> **Historical (2026-12-10).** This directory records the state _before_ implementation. Backend
+> feature work has since shipped — see `docs/openapi.json` (260 paths) and the workspace
+> `BACKEND_IMPLEMENTATION_PLAN.md` §14/§17. Do not read the status lines below as current.
 
 Prepared at the end of the frontend closure phase. Inspected states:
 
