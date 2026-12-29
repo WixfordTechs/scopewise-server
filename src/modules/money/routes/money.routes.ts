@@ -22,6 +22,9 @@ import { moneyService } from "@modules/money/services/money.service.js";
 import { reconciliationService } from "@modules/money/services/reconciliation.service.js";
 import { revenueService } from "@modules/money/services/revenue.service.js";
 import { RefundModel } from "@modules/money/models/refund.model.js";
+import { PaymentIntentModel } from "@modules/money/models/payment-intent.model.js";
+import { activePaymentProviderRegistry } from "@modules/money/services/payment-provider-registry.js";
+import { paymentLiveReadiness } from "@modules/money/services/payment-live-readiness.js";
 import {
     moneySettingsService,
     saveMoneySettingsSchema,
@@ -92,8 +95,34 @@ export const createMoneyRouter = (): Router => {
                 { $match: { status: "done", confirmedAt: { $gte: start } } },
                 { $group: { _id: null, n: { $sum: "$amountMinor" } } },
             ]).exec();
+            const registry = activePaymentProviderRegistry();
+            const providers = registry.summaries();
+            const intents = await PaymentIntentModel.find({})
+                .sort({ createdAt: -1, _id: -1 })
+                .limit(50)
+                .lean()
+                .exec();
             ApiResponse.ok(res, {
-                providerConfigured: false,
+                providerConfigured: registry.enabled().length > 0,
+                providers,
+                payments: intents.map((row) => ({
+                    id: row._id.toString(),
+                    projectId: row.projectId.toString(),
+                    milestoneId: row.milestoneId.toString(),
+                    provider: row.provider,
+                    environment: row.environment,
+                    orderId: row.orderId,
+                    providerOrderId: row.providerOrderId ?? null,
+                    status: row.status,
+                    amountMinor: row.amountMinor,
+                    currency: row.currency,
+                    // Every intent the service can create today is a sandbox test record.
+                    sandbox: row.environment === "sandbox",
+                    realMoneyReceived: false,
+                    createdAt: row.createdAt.toISOString(),
+                    verifiedAt: row.verifiedAt?.toISOString() ?? null,
+                })),
+                readiness: paymentLiveReadiness(),
                 refundsThisMonthMinor: done[0]?.n ?? 0,
                 subscriptions: [],
                 events: [],

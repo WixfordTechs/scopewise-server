@@ -10,6 +10,10 @@ import {
     ServiceUnavailableError,
 } from "@shared/errors/app.error.js";
 import { logger } from "@utils/logger.js";
+import {
+    paymentSettlementService,
+    type PaymentSettlementService,
+} from "@modules/money/services/payment-settlement.service.js";
 import type { AgreementService } from "@modules/delivery/services/agreement.service.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { agreementService as defaultAgreementService } from "@modules/delivery/services/agreement.service.js";
@@ -105,6 +109,7 @@ export class PaymentService {
         providerOverride?: PaymentProvider,
         private readonly audit: AuditService = auditService,
         private readonly agreements: AgreementService = defaultAgreementService,
+        private readonly settlement: PaymentSettlementService = paymentSettlementService,
     ) {
         if (providerOverride) {
             this.overrideRegistry = new PaymentProviderRegistry([providerOverride], {
@@ -609,6 +614,17 @@ export class PaymentService {
                 );
                 return doc.toObject();
             });
+            // Payment → money bridge (D-M14-01): a sandbox intent never settles; a live intent settles only
+            // when the live gate is satisfied for that provider. A failure here never turns a verified
+            // payment into an error response, and the bridge is idempotent through its partner reference.
+            try {
+                await this.settlement.settleVerified(updated);
+            } catch (error) {
+                logger.error(
+                    { err: error, intent: updated._id.toString() },
+                    "payment settlement bridge failed",
+                );
+            }
             return toView(updated, true);
         } catch (error) {
             if ((error as { code?: number }).code === 11000) {

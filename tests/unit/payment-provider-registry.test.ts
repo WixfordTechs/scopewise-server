@@ -207,6 +207,28 @@ describe("payment provider registry", () => {
         expect(registry.resolveForIntent("livepay", "live")).toBeNull();
     });
 
+    it("authorises a live provider only when the live gate names that exact provider", () => {
+        const live = fakeProvider("livepay", { environment: "live" });
+        const authorised = new PaymentProviderRegistry([live], {
+            enabledIds: [],
+            defaultId: null,
+            liveAuthorizedIds: ["livepay"],
+        });
+        expect(authorised.enabled().map((provider) => provider.id)).toEqual(["livepay"]);
+        expect(authorised.resolveForInitiation("livepay")).toMatchObject({ ok: true });
+
+        const otherProvider = new PaymentProviderRegistry([live], {
+            enabledIds: [],
+            defaultId: null,
+            liveAuthorizedIds: ["different"],
+        });
+        expect(otherProvider.enabled()).toEqual([]);
+        expect(otherProvider.resolveForInitiation("livepay")).toEqual({
+            ok: false,
+            reason: "live_not_authorized",
+        });
+    });
+
     it("test override swaps the active registry and restores the built-in registry", () => {
         setPaymentProviderForTests(fakeProvider("fake"));
         expect(activePaymentProviderRegistry().defaultProvider()?.id).toBe("fake");

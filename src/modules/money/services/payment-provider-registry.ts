@@ -5,6 +5,7 @@ import type {
     PaymentProviderCapabilities,
 } from "@modules/money/services/payment-provider.js";
 import { shurjopaySandboxProvider } from "@modules/money/providers/shurjopay.provider.js";
+import { paymentLiveReadiness } from "@modules/money/services/payment-live-readiness.js";
 
 export interface PaymentProviderSummary {
     readonly id: string;
@@ -28,19 +29,16 @@ export type ProviderResolution =
               | "live_not_authorized";
       };
 
-/**
- * D-M14-01 (owner, 2026-12-29, option A, conditional): client funds are held and moved by a licensed
- * partner, and the approval says "written legal clearance and partner contract first". Until that partner
- * is named and its live adapter is added deliberately, a live-environment adapter is never authorised: it
- * is excluded from the enabled set and cannot resolve for initiation or for a stored intent. Sandbox
- * adapters keep working exactly as before. This is the single place the rule lives; no provider id is
- * named and nothing provider-specific is assumed.
- */
-const isAuthorized = (provider: PaymentProvider): boolean => provider.environment === "sandbox";
-
 export interface PaymentProviderRegistryOptions {
     readonly enabledIds?: readonly string[];
     readonly defaultId?: string | null;
+    /**
+     * Live-environment provider ids that may be used. Defaults to the live gate in
+     * `paymentLiveReadiness()`: while the D-M14-01 condition ("written legal clearance and partner contract
+     * first") is unsatisfied this list is empty, so a live adapter is excluded from the enabled set and
+     * cannot resolve for initiation or for a stored intent. Tests pass it explicitly.
+     */
+    readonly liveAuthorizedIds?: readonly string[];
 }
 
 /**
@@ -57,6 +55,7 @@ export class PaymentProviderRegistry {
     private readonly providers = new Map<string, PaymentProvider>();
     private readonly enabledIds: readonly string[];
     private readonly defaultId: string | null;
+    private readonly liveAuthorizedIds: readonly string[];
 
     constructor(
         providers: readonly PaymentProvider[] = [],
@@ -67,7 +66,25 @@ export class PaymentProviderRegistry {
             options.defaultId === undefined
                 ? (env.PAYMENT_DEFAULT_PROVIDER ?? null)
                 : options.defaultId;
+        const readiness = paymentLiveReadiness();
+        this.liveAuthorizedIds =
+            options.liveAuthorizedIds ??
+            (readiness.liveAuthorized && readiness.activatedProviderId
+                ? [readiness.activatedProviderId]
+                : []);
         for (const provider of providers) this.register(provider);
+    }
+
+    /**
+     * D-M14-01 (owner, 2026-12-29, option A, conditional): client funds are held and moved by a licensed
+     * partner, and the approval says "written legal clearance and partner contract first". Sandbox adapters
+     * are always allowed (they cannot create funds, ledger entries or invoices); a live-environment adapter
+     * is allowed only when the whole live gate is satisfied for that exact provider id. This is the single
+     * place the rule lives; no provider id is hardcoded and nothing provider-specific is assumed.
+     */
+    private authorized(provider: PaymentProvider): boolean {
+        if (provider.environment === "sandbox") return true;
+        return this.liveAuthorizedIds.includes(provider.id);
     }
 
     public register(provider: PaymentProvider): this {
@@ -89,7 +106,7 @@ export class PaymentProviderRegistry {
     /** Configured, authorised providers allowed by configuration. */
     public enabled(): readonly PaymentProvider[] {
         const configured = [...this.providers.values()].filter(
-            (provider) => isAuthorized(provider) && provider.isConfigured(),
+            (provider) => this.authorized(provider) && provider.isConfigured(),
         );
         if (this.enabledIds.length === 0) return configured;
         return configured.filter((provider) => this.enabledIds.includes(provider.id));
@@ -110,7 +127,7 @@ export class PaymentProviderRegistry {
             if (provider) return { ok: true, provider };
             const registered = this.providers.get(requestedId);
             if (!registered) return { ok: false, reason: "unknown_provider" };
-            if (!isAuthorized(registered)) return { ok: false, reason: "live_not_authorized" };
+            if (!this.authorized(registered)) return { ok: false, reason: "live_not_authorized" };
             if (!registered.isConfigured()) return { ok: false, reason: "not_configured" };
             return { ok: false, reason: "disabled_provider" };
         }
@@ -118,7 +135,7 @@ export class PaymentProviderRegistry {
             const provider = enabled.find((candidate) => candidate.id === this.defaultId);
             if (provider) return { ok: true, provider };
             const registered = this.providers.get(this.defaultId);
-            if (registered && !isAuthorized(registered)) {
+            if (registered && !this.authorized(registered)) {
                 return { ok: false, reason: "live_not_authorized" };
             }
             return {
@@ -142,7 +159,7 @@ export class PaymentProviderRegistry {
         const provider = this.providers.get(providerId);
         if (!provider) return null;
         if (provider.environment !== environment || !provider.isConfigured()) return null;
-        return isAuthorized(provider) ? provider : null;
+        return this.authorized(provider) ? provider : null;
     }
 
     public summaries(): readonly PaymentProviderSummary[] {

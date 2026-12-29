@@ -32153,6 +32153,227 @@
                         "providerConfigured": {
                           "type": "boolean"
                         },
+                        "providers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "displayName": {
+                                "type": "string"
+                              },
+                              "environment": {
+                                "type": "string",
+                                "enum": [
+                                  "sandbox",
+                                  "live"
+                                ]
+                              },
+                              "configured": {
+                                "type": "boolean"
+                              },
+                              "isDefault": {
+                                "type": "boolean"
+                              },
+                              "capabilities": {
+                                "type": "object",
+                                "properties": {
+                                  "initiation": {
+                                    "type": "boolean"
+                                  },
+                                  "verification": {
+                                    "type": "boolean"
+                                  },
+                                  "cancellation": {
+                                    "type": "boolean"
+                                  },
+                                  "webhooks": {
+                                    "type": "boolean"
+                                  },
+                                  "currencies": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "sandboxOnly": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "initiation",
+                                  "verification",
+                                  "cancellation",
+                                  "webhooks",
+                                  "currencies",
+                                  "sandboxOnly"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "displayName",
+                              "environment",
+                              "configured",
+                              "isDefault",
+                              "capabilities"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "payments": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "projectId": {
+                                "type": "string"
+                              },
+                              "milestoneId": {
+                                "type": "string"
+                              },
+                              "provider": {
+                                "type": "string"
+                              },
+                              "environment": {
+                                "type": "string",
+                                "enum": [
+                                  "sandbox",
+                                  "live"
+                                ]
+                              },
+                              "orderId": {
+                                "type": "string"
+                              },
+                              "providerOrderId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "amountMinor": {
+                                "type": "integer"
+                              },
+                              "currency": {
+                                "type": "string"
+                              },
+                              "sandbox": {
+                                "type": "boolean"
+                              },
+                              "realMoneyReceived": {
+                                "type": "boolean",
+                                "enum": [
+                                  false
+                                ]
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "verifiedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "projectId",
+                              "milestoneId",
+                              "provider",
+                              "environment",
+                              "orderId",
+                              "providerOrderId",
+                              "status",
+                              "amountMinor",
+                              "currency",
+                              "sandbox",
+                              "realMoneyReceived",
+                              "createdAt",
+                              "verifiedAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "readiness": {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "ready",
+                                "blocked"
+                              ]
+                            },
+                            "liveAuthorized": {
+                              "type": "boolean"
+                            },
+                            "activatedProviderId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "missing": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "checks": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "ok": {
+                                    "type": "boolean"
+                                  },
+                                  "owner": {
+                                    "type": "string",
+                                    "enum": [
+                                      "owner",
+                                      "legal",
+                                      "accountant",
+                                      "engineering"
+                                    ]
+                                  },
+                                  "detail": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "ok",
+                                  "owner",
+                                  "detail"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "liveAuthorized",
+                            "activatedProviderId",
+                            "missing",
+                            "checks"
+                          ],
+                          "additionalProperties": false
+                        },
                         "refundsThisMonthMinor": {
                           "type": "integer"
                         },
@@ -32290,6 +32511,9 @@
                       },
                       "required": [
                         "providerConfigured",
+                        "providers",
+                        "payments",
+                        "readiness",
                         "refundsThisMonthMinor",
                         "subscriptions",
                         "events",

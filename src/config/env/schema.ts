@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { isIP } from "node:net";
 import { EnvPrimitives } from "@config/env/primitives.js";
-import { payment_provider_ids } from "@modules/money/payment.constants.js";
+import {
+    payment_provider_id_pattern,
+    payment_provider_ids,
+} from "@modules/money/payment.constants.js";
 
 /** True when some, but not all, of a required-together group is present. */
 const isPartiallySet = (values: readonly unknown[]): boolean => {
@@ -322,6 +325,31 @@ export const envSchema = z
             (value) => (value === "" ? undefined : value),
             z.enum(payment_provider_ids).optional(),
         ),
+
+        /**
+         * Live payment activation (D-M14-01, approved conditionally 2026-12-29: "written legal clearance and
+         * partner contract first"). Each value is an **attestation reference**, never a credential: it records
+         * that a prerequisite exists. None of them exists yet, and live money stays disabled while any one is
+         * missing — `NODE_ENV=production` alone never enables it and provider credentials alone never enable
+         * it. The gate itself is `paymentLiveReadiness()` (see `docs/payment-live-activation.md`).
+         */
+        PAYMENT_LIVE_ACTIVATION: z.preprocess(
+            (value) => (value === "" ? undefined : value),
+            z.enum(["enabled"]).optional(),
+        ),
+        PAYMENT_LIVE_PROVIDER: z
+            .string()
+            .trim()
+            .regex(payment_provider_id_pattern, "PAYMENT_LIVE_PROVIDER must be a provider id")
+            .optional(),
+        PAYMENT_LIVE_PARTNER_CONTRACT_REF: z.string().trim().min(3).max(120).optional(),
+        PAYMENT_LIVE_LEGAL_CLEARANCE_REF: z.string().trim().min(3).max(120).optional(),
+        PAYMENT_LIVE_KYC_DELEGATION: z.preprocess(
+            (value) => (value === "" ? undefined : value),
+            z.enum(["confirmed"]).optional(),
+        ),
+        PAYMENT_LIVE_FEES_APPROVED_REF: z.string().trim().min(3).max(120).optional(),
+        PAYMENT_LIVE_INVOICE_CONFIG_APPROVED_REF: z.string().trim().min(3).max(120).optional(),
     })
     .superRefine((data, ctx) => {
         for (const origin of data.CORS_ORIGINS) {
@@ -575,6 +603,29 @@ export const envSchema = z
                     "PAYMENT_DEFAULT_PROVIDER shurjopay requires the SP_* sandbox configuration",
             });
         }
+        if (data.PAYMENT_LIVE_ACTIVATION === "enabled") {
+            const missing = [
+                ["PAYMENT_LIVE_PROVIDER", data.PAYMENT_LIVE_PROVIDER],
+                ["PAYMENT_LIVE_PARTNER_CONTRACT_REF", data.PAYMENT_LIVE_PARTNER_CONTRACT_REF],
+                ["PAYMENT_LIVE_LEGAL_CLEARANCE_REF", data.PAYMENT_LIVE_LEGAL_CLEARANCE_REF],
+                ["PAYMENT_LIVE_KYC_DELEGATION", data.PAYMENT_LIVE_KYC_DELEGATION],
+                ["PAYMENT_LIVE_FEES_APPROVED_REF", data.PAYMENT_LIVE_FEES_APPROVED_REF],
+                [
+                    "PAYMENT_LIVE_INVOICE_CONFIG_APPROVED_REF",
+                    data.PAYMENT_LIVE_INVOICE_CONFIG_APPROVED_REF,
+                ],
+            ]
+                .filter(([, value]) => !value)
+                .map(([name]) => name);
+            if (missing.length > 0) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["PAYMENT_LIVE_ACTIVATION"],
+                    message: `PAYMENT_LIVE_ACTIVATION=enabled requires every prerequisite reference first (missing: ${missing.join(", ")})`,
+                });
+            }
+        }
+
         if (
             data.PAYMENT_DEFAULT_PROVIDER &&
             data.PAYMENT_ENABLED_PROVIDERS.length > 0 &&

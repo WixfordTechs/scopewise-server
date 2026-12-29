@@ -228,9 +228,73 @@ export const invoiceViewSchema = z
 
 export const invoiceListSchema = z.object({ invoices: z.array(invoiceViewSchema) }).strict();
 
+/** One stored payment intent as the admin screen sees it. `sandbox` marks test records. */
+export const paymentIntentStaffSchema = z
+    .object({
+        id: z.string(),
+        projectId: z.string(),
+        milestoneId: z.string(),
+        provider: z.string(),
+        environment: z.enum(["sandbox", "live"]),
+        orderId: z.string(),
+        providerOrderId: z.string().nullable(),
+        status: z.string(),
+        amountMinor: z.number().int(),
+        currency: z.string(),
+        /** True for a sandbox test record; it never represents real money received. */
+        sandbox: z.boolean(),
+        realMoneyReceived: z.literal(false),
+        createdAt: iso,
+        verifiedAt: iso.nullable(),
+    })
+    .strict();
+
+export const paymentProviderSummarySchema = z
+    .object({
+        id: z.string(),
+        displayName: z.string(),
+        environment: z.enum(["sandbox", "live"]),
+        configured: z.boolean(),
+        isDefault: z.boolean(),
+        capabilities: z
+            .object({
+                initiation: z.boolean(),
+                verification: z.boolean(),
+                cancellation: z.boolean(),
+                webhooks: z.boolean(),
+                currencies: z.array(z.string()),
+                sandboxOnly: z.boolean(),
+            })
+            .strict(),
+    })
+    .strict();
+
+/** What must still be supplied before live money may move (D-M14-01, conditional). */
+export const paymentReadinessSchema = z
+    .object({
+        status: z.enum(["ready", "blocked"]),
+        liveAuthorized: z.boolean(),
+        activatedProviderId: z.string().nullable(),
+        missing: z.array(z.string()),
+        checks: z.array(
+            z
+                .object({
+                    id: z.string(),
+                    ok: z.boolean(),
+                    owner: z.enum(["owner", "legal", "accountant", "engineering"]),
+                    detail: z.string(),
+                })
+                .strict(),
+        ),
+    })
+    .strict();
+
 export const paymentsSnapshotSchema = z
     .object({
         providerConfigured: z.boolean(),
+        providers: z.array(paymentProviderSummarySchema),
+        payments: z.array(paymentIntentStaffSchema),
+        readiness: paymentReadinessSchema,
         refundsThisMonthMinor: z.number().int(),
         subscriptions: z.array(z.object({ id: z.string() }).strict()),
         events: z.array(z.object({ id: z.string() }).strict()),
