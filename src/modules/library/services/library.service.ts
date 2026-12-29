@@ -265,7 +265,7 @@ export class LibraryService {
                 },
                 $inc: { version: 1 },
             },
-            { new: true },
+            { returnDocument: "after" },
         ).exec();
 
         if (!updated) {

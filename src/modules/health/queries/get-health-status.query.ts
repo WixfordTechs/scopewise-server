@@ -2,6 +2,8 @@ import mongoose from "mongoose";
 import { env } from "@config/env.js";
 import { jobScheduler } from "@shared/jobs/job.scheduler.js";
 import { isShuttingDown, isStartupComplete } from "@shared/lifecycle.js";
+import { mediaStorage } from "@shared/media/cloudinary.storage.js";
+import { probeMalwareScanner } from "@modules/media/services/malware-scanner.js";
 import { logger } from "@utils/logger.js";
 
 /** Dependency status vocabulary shared by every probe surface. */
@@ -21,6 +23,10 @@ export interface HealthDependencies {
      * mail stays X-NOT-01 OPEN.
      */
     readonly notifications: DependencyStatus;
+    /** Optional object storage: reported for operations, never blocks readiness. */
+    readonly storage: DependencyStatus;
+    /** Optional upload malware scanner: reported for operations, never blocks readiness. */
+    readonly malwareScanner: DependencyStatus;
 }
 
 /** Snapshot returned by the readiness probe. */
@@ -49,6 +55,10 @@ export class GetHealthStatusQuery {
     /** Never throws; a failed ping degrades rather than errors the probe. */
     public static async execute(): Promise<HealthStatus> {
         const database = await GetHealthStatusQuery.pingDatabase();
+        const [storage, malwareScanner] = await Promise.all([
+            GetHealthStatusQuery.probeStorage(),
+            probeMalwareScanner(),
+        ]);
         const scheduler: DependencyStatus = jobScheduler.isStarted() ? "healthy" : "not_configured";
         const ready =
             isStartupComplete() &&
@@ -68,6 +78,8 @@ export class GetHealthStatusQuery {
                 database,
                 scheduler,
                 notifications,
+                storage,
+                malwareScanner,
             },
             uptimeSeconds: Math.round(process.uptime()),
             environment: env.NODE_ENV,
@@ -78,6 +90,20 @@ export class GetHealthStatusQuery {
     /** True when the instance may accept its expected workload. */
     public static async isReady(): Promise<boolean> {
         return (await GetHealthStatusQuery.execute()).status === "ok";
+    }
+
+    private static async probeStorage(): Promise<DependencyStatus> {
+        if (!mediaStorage.isConfigured()) return "not_configured";
+        try {
+            await mediaStorage.healthCheck();
+            return "healthy";
+        } catch {
+            logger.warn(
+                { reason: "storage health check failed" },
+                "readiness dependency check failed",
+            );
+            return "unavailable";
+        }
     }
 
     private static async pingDatabase(): Promise<"up" | "down"> {

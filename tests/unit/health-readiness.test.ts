@@ -12,11 +12,11 @@ const pingState = vi.hoisted(() => ({
 }));
 
 vi.mock("mongoose", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("mongoose")>();
+    const actual = await importOriginal<{ default: object } & Record<string, unknown>>();
     return {
-        ...(actual as object),
+        ...actual,
         default: {
-            ...(actual as { default: object }).default,
+            ...actual.default,
             connection: {
                 get readyState() {
                     return pingState.readyState;
@@ -53,6 +53,9 @@ describe("GetHealthStatusQuery", () => {
         expect(status.database).toBe("down");
         expect(status.dependencies.database).toBe("down");
         expect(status.dependencies.notifications).toBe("not_configured");
+        // Optional dependencies are reported honestly, never fabricated healthy.
+        expect(status.dependencies.storage).toBe("not_configured");
+        expect(status.dependencies.malwareScanner).toBe("healthy"); // test-mode EICAR scanner
         // Scheduler global singleton is not started in unit tests.
         expect(status.dependencies.scheduler).toBe("not_configured");
     });
@@ -66,6 +69,13 @@ describe("GetHealthStatusQuery", () => {
         const status = await GetHealthStatusQuery.execute();
         const serialized = JSON.stringify(status);
         expect(serialized).not.toMatch(/mongodb:\/\/|password|secret|token|10\.\d+\.\d+\.\d+/i);
+        expect(Object.keys(status.dependencies).sort()).toEqual([
+            "database",
+            "malwareScanner",
+            "notifications",
+            "scheduler",
+            "storage",
+        ]);
         expect(jobScheduler.isStarted()).toBe(false);
         expect(jobScheduler.registeredCount()).toBe(jobScheduler.registeredCount());
         void connectionModule;

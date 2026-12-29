@@ -1,6 +1,5 @@
 import { z } from "zod";
 import {
-    idle_timeout_options_minutes,
     staff_permissions,
     staff_roles,
     staff_statuses,
@@ -63,12 +62,13 @@ import {
     staffCursorQuerySchema,
     decideSchema,
     disputesSnapshotSchema,
-    noteSchema as changeNoteSchema,
+    noteSchema as changeRequestNoteSchema,
     reviewHideSchema,
 } from "@modules/delivery/delivery.schemas.js";
 import {
     campaignReasonSchema,
     emptyBodySchema,
+    flagThreadSchema,
     hideBidSchema,
     moderationSnapshotSchema,
     projectReasonSchema,
@@ -273,7 +273,7 @@ const profile = z.object({
     name: z.string().nullable(),
     role,
     permissions: z.array(permission),
-    sessionIdleMinutes: z.literal([...idle_timeout_options_minutes]),
+    sessionIdleMinutes: preferencesSchema.shape.sessionIdleMinutes,
     twoFactorEnabled: z.boolean(),
 });
 
@@ -761,13 +761,13 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         method: "get",
         path: "/overview",
         tag: "Overview",
-        summary: "Overview dashboard skeleton (analyst/admin variants and period filter)",
+        summary: "Overview dashboard metrics and funnels (analyst/admin variants, period filter)",
         access: need("review"),
         query: overviewQuerySchema,
         success: {
             status: 200,
             description:
-                "Viewer, selected period and explicitly pending KPI and section placeholders; no business KPI is fabricated",
+                "Viewer, selected period, counted or ledger-derived KPIs, and truthful unavailable reasons where a definition or role is missing; no KPI is fabricated",
             data: overviewResponseSchema,
         },
         errors: [400, 401, 403, 503],
@@ -1751,6 +1751,20 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         errors: [401, 403, 503],
     },
     {
+        method: "get",
+        path: "/marketplace/flags/{id}/thread",
+        tag: "Marketplace moderation",
+        summary:
+            "Read the conversation a moderation flag points at (only for that flag's project and agency; every read is audited)",
+        access: need("moderate"),
+        success: {
+            status: 200,
+            description: "The flagged conversation",
+            data: flagThreadSchema,
+        },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
         method: "post",
         path: "/marketplace/flags/{id}/resolve",
         tag: "Marketplace moderation",
@@ -1932,7 +1946,7 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
         access: need("moderate"),
         idempotency: { kind: "required", domainGuard: "Notes append." },
         audit: { kind: "events", events: ["delivery.change_note_added"] },
-        body: noteSchema,
+        body: changeRequestNoteSchema,
         success: {
             status: 200,
             description: "The change requests",

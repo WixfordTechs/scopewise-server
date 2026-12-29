@@ -56,7 +56,7 @@ export class ConsentService {
                     updatedAt: new Date(),
                 },
             },
-            { upsert: true, new: true, session },
+            { upsert: true, returnDocument: "after", session },
         ).exec();
         if (!row) throw new Error("Consent text was not saved");
         await this.audit.record(

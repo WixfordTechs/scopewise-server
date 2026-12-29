@@ -53,9 +53,10 @@ export class AppFactory {
         app.use(
             helmet({
                 // API responses are JSON: CSP is meaningless and blocks nothing,
-                // but crossOriginResourcePolicy matters for browser fetches.
+                // but crossOriginResourcePolicy and referrer policy matter for browser fetches.
                 contentSecurityPolicy: false,
                 crossOriginResourcePolicy: { policy: "same-site" },
+                referrerPolicy: { policy: "no-referrer" },
             }),
         );
 
@@ -72,7 +73,14 @@ export class AppFactory {
 
         // 5. Body parsing.
         app.use(express.json({ limit: env.BODY_LIMIT }));
-        app.use(express.urlencoded({ extended: true, limit: env.BODY_LIMIT }));
+        // The API speaks JSON; flat urlencoded bodies are bounded and never parsed into nested objects.
+        app.use(
+            express.urlencoded({
+                extended: false,
+                limit: env.BODY_LIMIT,
+                parameterLimit: 100,
+            }),
+        );
 
         // 6. Access logging.
         app.use(HttpLoggerMiddleware.handle());
@@ -112,7 +120,13 @@ export class AppFactory {
             origin: allowed.length === 0 ? false : allowed,
             credentials: true,
             methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-            allowedHeaders: ["Content-Type", "Authorization", "X-Request-Id"],
+            allowedHeaders: [
+                "Content-Type",
+                "Authorization",
+                "Idempotency-Key",
+                "X-File-Name",
+                "X-Request-Id",
+            ],
             exposedHeaders: ["X-Request-Id"],
             maxAge: 86_400,
         };

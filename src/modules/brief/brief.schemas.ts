@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cursor_pagination_schema } from "@shared/http/pagination.js";
 import {
     brief_languages,
     brief_max_chars,
@@ -65,6 +66,10 @@ export const briefSchema = z
     })
     .strict();
 
+/** Cursor paging for a customer's brief list (N-DATA-01b): newest first, 20 by default, 100 at most. */
+export const briefListQuerySchema = cursor_pagination_schema;
+
+export type BriefListQuery = z.infer<typeof briefListQuerySchema>;
 export type CreateBriefInput = z.infer<typeof createBriefSchema>;
 export type UpdateBriefInput = z.infer<typeof updateBriefSchema>;
 export type SubmitBriefInput = z.infer<typeof submitBriefSchema>;

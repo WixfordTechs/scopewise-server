@@ -24,7 +24,11 @@ import {
 } from "@modules/delivery/delivery.schemas.js";
 import { taskService } from "@modules/delivery/services/task.service.js";
 import { fileService, file_upload_body_limit } from "@modules/media/services/file.service.js";
+import { requireUploadSlot } from "@shared/media/upload-concurrency.middleware.js";
 import { documentsService } from "@modules/documents/documents.service.js";
+import { invoiceService } from "@modules/money/services/invoice.service.js";
+import { paymentService } from "@modules/money/services/payment.service.js";
+import { initiatePaymentSchema, verifyPaymentSchema } from "@modules/money/payment.schemas.js";
 import { documentQuerySchema } from "@modules/documents/documents.schemas.js";
 import express from "express";
 import {
@@ -58,6 +62,7 @@ import {
     sendMessageSchema,
 } from "@modules/messaging/services/messaging.service.js";
 import { sponsorshipService } from "@modules/marketplace/services/sponsorship.service.js";
+import { subscriptionGate } from "@modules/marketplace/subscription-gate.js";
 import {
     walletQuerySchema,
     walletService,
@@ -65,6 +70,7 @@ import {
 } from "@modules/money/services/wallet.service.js";
 import { marketFlowService } from "@modules/marketplace/services/market-flow.service.js";
 import { consultationService } from "@modules/crm/services/consultation.service.js";
+import { agencyProfileService } from "@modules/profile/services/agency-profile.service.js";
 
 const me = (req: Request): string => {
     if (!req.customer) throw new UnauthorizedError("Authentication required");
@@ -104,6 +110,16 @@ const page = (req: Request): { limit: number; cursor?: string } => pageQuerySche
  * stack, so a sub-router would hide them). Each command is idempotent; each read and write names the caller's side.
  */
 export const registerMarketRoutes = (router: Router): void => {
+    // Public marketplace profile by slug (no customer session; BFF guard still applies to /auth routes).
+    router.get(
+        "/market/agencies/:slug",
+        asyncHandler(async (req, res) => {
+            ApiResponse.ok(
+                res,
+                await agencyProfileService.publicBySlug(String(req.params.slug ?? "")),
+            );
+        }),
+    );
     const base = [requireUserBff(), authenticateUser()];
     const client = [...base, requireUserRole("client")];
     const agency = [...base, requireUserRole("agency")];
@@ -516,7 +532,77 @@ export const registerMarketRoutes = (router: Router): void => {
         ),
     );
 
+    // ---- sandbox payment testing (ShurjoPay, local only) ----
+    router.get(
+        "/market/projects/:id/payments",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await paymentService.forProject(me(req), id(req))),
+        ),
+    );
+    router.post(
+        "/market/milestones/:id/payments",
+        ...client,
+        validateBody(initiatePaymentSchema),
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(
+                res,
+                await paymentService.initiatePayment(me(req), id(req), {
+                    ip: clientIp(req),
+                    provider: (req.body as { provider?: string }).provider,
+                }),
+            ),
+        ),
+    );
+    router.post(
+        "/market/payments/:provider/verify",
+        ...client,
+        validateBody(verifyPaymentSchema),
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(
+                res,
+                await paymentService.verifyPayment(
+                    me(req),
+                    (req.body as { providerOrderId: string }).providerOrderId,
+                    String(req.params.provider ?? ""),
+                ),
+            ),
+        ),
+    );
+
+    router.post(
+        "/market/payments/verify",
+        ...client,
+        validateBody(verifyPaymentSchema),
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(
+                res,
+                await paymentService.verifyPayment(
+                    me(req),
+                    (req.body as { providerOrderId: string }).providerOrderId,
+                    (req.body as { provider?: string }).provider,
+                ),
+            ),
+        ),
+    );
+
     // ---- documents a project generates (R5-05, D9) ----
+    router.get(
+        "/market/projects/:id/invoices",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, {
+                invoices: await invoiceService.listForProject(me(req), id(req)),
+            }),
+        ),
+    );
+    router.get(
+        "/market/invoices/:id/document",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await invoiceService.renderDocument(me(req), id(req))),
+        ),
+    );
     router.get(
         "/market/projects/:id/documents",
         ...base,
@@ -538,7 +624,9 @@ export const registerMarketRoutes = (router: Router): void => {
         ...base,
         // One file per request as raw bytes, so the larger body limit belongs to this route alone (X-FILE-01: 10 MB).
         // The global JSON parser ignores this content type, and uploads are a stated exclusion from the idempotency
-        // wrapper (a retried upload makes a second file, not a corrupt project).
+        // wrapper (a retried upload makes a second file, not a corrupt project). The concurrency slot is taken
+        // before the raw parser so excess uploads are refused without buffering their bytes.
+        requireUploadSlot(),
         express.raw({ type: () => true, limit: file_upload_body_limit }),
         asyncHandler(async (req, res) =>
             ApiResponse.ok(
@@ -757,6 +845,13 @@ export const registerMarketRoutes = (router: Router): void => {
     );
 
     // ---- agency: money and sponsorship ----
+    router.get(
+        "/market/subscription",
+        ...agency,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, await subscriptionGate.status(me(req))),
+        ),
+    );
     router.get(
         "/market/wallet",
         ...agency,

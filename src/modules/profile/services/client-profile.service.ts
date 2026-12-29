@@ -80,7 +80,7 @@ export class ClientProfileService {
                 ...(Object.keys(unset).length > 0 && { $unset: unset }),
                 $inc: { version: 1 },
             },
-            { new: true },
+            { returnDocument: "after" },
         ).exec();
 
         if (!doc) {

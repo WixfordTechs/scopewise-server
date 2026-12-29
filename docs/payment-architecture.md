@@ -1,0 +1,219 @@
+# Payment architecture (provider-neutral boundary)
+
+Status: **implemented locally for sandbox verification; live payment/funds-holding is BLOCKED on the owner/legal
+provider decision** (`X-FIN-01` / `M14-T01` / `R6-01`). This document describes the provider-neutral payment
+boundary and the current ShurjoPay sandbox adapter. It does **not** change `PRODUCT_DECISIONS.md`, authorize live
+money movement, or claim that a verified sandbox payment is a real payment.
+
+Related documents:
+
+- Provider onboarding: [`payment-provider-onboarding.md`](./payment-provider-onboarding.md)
+- Coupling audit / isolation map: [`payment-coupling-list.md`](./payment-coupling-list.md)
+- Current ShurjoPay sandbox adapter and verified observations: [`shurjopay-sandbox.md`](./shurjopay-sandbox.md)
+- Ledger and sandbox boundary: [`ledger-design.md`](./ledger-design.md)
+
+## 1. Boundary and product status
+
+| Area                                        | Status                               | What exists                                                                                                                         | What is explicitly not present                                                                  |
+| ------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Provider abstraction                        | **IMPLEMENTED**                      | `PaymentProvider` interface, normalized results/errors, capabilities, configuration-driven registry                                 | Provider SDK types in core services/routes                                                      |
+| Provider selection                          | **IMPLEMENTED**                      | `PAYMENT_ENABLED_PROVIDERS`, `PAYMENT_DEFAULT_PROVIDER`, deterministic single-provider default, safe failure for ambiguous defaults | Silent fallback to an unconfigured provider                                                     |
+| ShurjoPay sandbox adapter                   | **IMPLEMENTED (LOCAL TESTING ONLY)** | Official `shurjopay@0.12.1` adapter behind `PaymentProvider`; sandbox-only env group rejected in production                         | Live credentials/endpoint, live payment capture                                                 |
+| Payment intent domain model                 | **IMPLEMENTED (SANDBOX RECORD)**     | Provider-neutral `money_payment_intents` with provider/environment/status/reference fields and unique constraints                   | Funds, ledger entries, invoices, paid entitlements, milestone funding from sandbox verification |
+| Customer API and web return                 | **IMPLEMENTED**                      | Provider-neutral API helpers/routes and generic `/payments/return/[provider]` boundary with per-provider query parser               | Browser-claimed success, provider-specific SDK in the web app                                   |
+| Webhook/callback processing                 | **PARTIAL / NOT IMPLEMENTED**        | Reusable browser-return boundary; capability flag honestly reports `webhooks: false` for ShurjoPay                                  | Invented provider webhooks, unsigned callbacks, server-to-server callback route                 |
+| Live provider adapter / live funds movement | **BLOCKED**                          | Ready seam for a future adapter                                                                                                     | Live money movement, escrow, split settlement, payouts, withdrawals, live subscription billing  |
+
+The launch currency decision remains **BDT only** (`X-FIN-04`). Amounts are integer minor units (poisha) and are
+never floats; the provider layer currently types `currency` as `"BDT"` and declares supported currencies in
+`capabilities.currencies`. Changing currency is an owner/product decision, not an adapter detail.
+
+## 2. Layers
+
+```
+Customer web (BFF, browser never calls API directly)
+  features/market/payments.ts            provider-neutral API helpers
+  features/market/PaymentReturn.tsx      generic return/status UI
+  features/market/payment-returns.ts     per-provider query parser only (locator, never success)
+        │ same-origin /api/market proxy
+        ▼
+Server customer routes / endpoint contracts (market.customer.routes.ts, market.endpoints.ts)
+  GET  /api/v1/auth/market/projects/{id}/payments
+  POST /api/v1/auth/market/milestones/{id}/payments          { provider?: string }
+  POST /api/v1/auth/market/payments/verify                   { providerOrderId, provider? }
+  POST /api/v1/auth/market/payments/{provider}/verify        { providerOrderId }
+        │
+        ▼
+PaymentService (provider-neutral orchestration; no SDK import)
+        │  resolves via registry / persisted intent
+        ▼
+PaymentProviderRegistry (configuration-driven selected provider)
+        │  adapter registration and selection
+        ▼
+PaymentProvider adapter (e.g. providers/shurjopay.provider.ts)
+        │  isolates SDK/HTTP, parsing, timeouts, error normalization
+        ▼
+Official provider SDK / API (sandbox only for the current adapter)
+```
+
+Persistence is separate from the money ledger: `money_payment_intents` records a payment attempt; `money_funds`
+and the append-only double-entry ledger remain the only real-money records. A sandbox attempt never writes to
+`money_funds`, the ledger, invoices or the milestone's `fundId`.
+
+## 3. Provider-neutral contract
+
+Defined in `src/modules/money/services/payment-provider.ts`:
+
+- **Inputs/results**: `PaymentInitiationRequest` and `PaymentVerificationRequest` use provider-neutral fields
+  (`orderId`, `amountMinor`, `currency`, customer/contact data, client IP). Results expose
+  `providerOrderId`, `checkoutUrl`, normalized status, provider reference `providerTransactionId`, payment method,
+  provider code and bounded primitive metadata.
+- **Normalized statuses**: `verified`, `failed`, `cancelled`, `pending`. Core code never branches on a provider's
+  raw `sp_code` or status string; that parsing lives in the adapter.
+- **Normalized errors**: adapters throw only the three `PaymentProviderError` subclasses:
+  - `PaymentProviderUnavailableError` (timeout/network/provider outage) → API `503`;
+  - `PaymentProviderMalformedResponseError` (unexpected shape/status) → API `503` during verification; initiation
+    provider failure is recorded as failed and returned as `503`;
+  - `PaymentProviderMismatchError` (order reference, amount, currency or transaction mismatch) → verification
+    `400`; initiation is recorded as failed.
+  - Error reasons are short bounded labels, never raw SDK/Axios/provider errors.
+- **Capabilities**: `initiation`, `verification`, `cancellation`, `webhooks`, `currencies`, `sandboxOnly`.
+  Optional `cancelPayment` is only called when `capabilities.cancellation` is true. No capability is advertised
+  for behaviour the adapter has not implemented (the ShurjoPay adapter advertises `cancellation: false`,
+  `webhooks: false`, `sandboxOnly: true`, `currencies: ["BDT"]`).
+- **Metadata**: provider-specific extra fields are optional and limited to bounded primitive key/value data. The
+  service sanitizes metadata (20 keys, key pattern, primitive values, string length cap) before persistence.
+
+## 4. Configuration, selection and startup validation
+
+Provider-neutral selection variables (see `environment-and-secrets.md` and `.env.example`):
+
+| Variable                                                                  | Meaning                                                                                                                                              |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PAYMENT_ENABLED_PROVIDERS`                                               | Comma-separated allow-list of registered provider ids. Empty means every configured provider is enabled. Unknown ids fail schema validation at boot. |
+| `PAYMENT_DEFAULT_PROVIDER`                                                | Explicit default for new payments. Must be enabled/listed and configured.                                                                            |
+| `SP_ENDPOINT`, `SP_USERNAME`, `SP_PASSWORD`, `SP_PREFIX`, `SP_RETURN_URL` | ShurjoPay-specific sandbox namespace (see §4.1).                                                                                                     |
+
+Selection rules in `PaymentProviderRegistry`:
+
+1. An adapter is enabled only when `isConfigured()` is true and it is allowed by `PAYMENT_ENABLED_PROVIDERS`.
+2. If `PAYMENT_DEFAULT_PROVIDER` is set, it must resolve to an enabled/configured provider; otherwise new
+   initiation fails closed (`503`).
+3. With no explicit default, exactly one enabled provider is selected deterministically; zero providers fail
+   `503` (`no_provider`); multiple enabled providers without a default fail safely (`ambiguous_default`), never
+   by arbitrary registration order.
+4. A client may request another enabled provider (`{ provider }` on initiation). Unknown or disabled choices fail
+   `400`; unconfigured choices fail `503`.
+5. Verification ignores client success claims and resolves only the provider and environment **persisted on the
+   intent**. `resolveForIntent(providerId, environment)` returns null for an unknown provider, wrong environment,
+   or unconfigured adapter; a request whose `provider` does not match the intent is rejected as not found.
+6. Disabling a provider only stops new initiations; an already-created intent can still be verified through its
+   stored provider/environment while that adapter remains configured.
+
+### 4.1 Provider-specific credentials and startup guards
+
+Every provider owns a namespaced environment group (currently `SP_*` for the ShurjoPay sandbox adapter). The
+schema validates the group at boot and fails closed:
+
+- Partial `SP_*` group → boot fails (all five values must be set together).
+- Any `SP_*` value under `NODE_ENV=production` → boot fails. No live ShurjoPay configuration exists through this
+  namespace.
+- `SP_ENDPOINT` must equal the public sandbox host `https://sandbox.shurjopayment.com`.
+- `SP_RETURN_URL` must use `localhost` or `127.0.0.1` (local web return route).
+- Enabling/defaulting `shurjopay` without a complete group → boot fails.
+- `PAYMENT_DEFAULT_PROVIDER` must be listed in `PAYMENT_ENABLED_PROVIDERS` when that allow-list is non-empty.
+
+Secrets stay server-side only. The web and admin apps receive no provider credentials. `pnpm env:check` validates
+the whole schema and reports only safe booleans/lists (no values).
+
+## 5. Payment intent model and lifecycle
+
+Collection: `money_payment_intents` (`src/modules/money/models/payment-intent.model.ts`).
+
+- Provider-neutral fields: `provider` (free string id, not a provider literal enum), `environment`
+  (`sandbox` | `live`), `orderId`, `providerOrderId`, `checkoutUrl`, project/milestone/client/agency ids,
+  `amountMinor`, `currency`, `status`, `providerCode`, `providerTransactionId` (legacy `bankTransactionId` remains
+  readable), `providerMetadata`, `paymentMethod`, `failureReason`, timestamps.
+- Statuses: `initializing → pending → verified | failed | cancelled`. A pending intent can remain pending when
+  the provider reports an initiated/processing state.
+- Unique constraints: `orderId` unique; partial unique `providerOrderId`; partial unique
+  `verifiedKey = milestone:<milestoneId>:<environment>` so at most one sandbox intent per milestone/environment
+  can be verified; indexes on `{provider, environment}` and project/milestone history.
+- Transaction discipline: the durable intent is committed first; the external provider call happens **outside**
+  any MongoDB transaction; the normalized answer is applied by a guarded transaction/update with audit. Provider
+  failures mark the intent failed (bounded reason) and never leave a dangling "paid" state.
+- Verification: the client must own the intent; the associated project, agency and milestone amount are
+  re-checked against the database; provider response fields (`providerOrderId`, merchant `orderId`, amount,
+  currency, status code) are validated by the adapter and the service. Terminal repeated verification returns the
+  stored state idempotently without calling the provider again.
+- Sandbox invariant: `PaymentView` always carries `sandbox: true` and `realMoneyReceived: false`. Sandbox
+  verification does **not** create `money_funds`, ledger entries, invoices, paid entitlements or milestone
+  `fundId`, and does not unlock submission/releases/payouts. Live verification integration with the money service
+  is deliberately not built while `X-FIN-01` is open.
+
+Audit events (bounded allow-listed metadata, no credentials/tokens/card data): `money.payment_requested`,
+`money.payment_initiated`, `money.payment_verified`, `money.payment_failed`, `money.payment_cancelled`,
+`money.payment_verification_failed`.
+
+## 6. Customer API contract
+
+All endpoints require the customer session (server BFF/proxy) and are under `/api/v1/auth/market`:
+
+- `GET /projects/{id}/payments` — project client or agency may read. Returns
+  `{ providers: ProviderSummary[], defaultProviderId, agreementLocked, payments: PaymentView[] }`. Provider
+  summaries expose id, display name, environment, configured, isDefault and capabilities. `checkoutUrl` is
+  included only to the client while pending; history is bounded to the latest 50 rows.
+- `POST /milestones/{id}/payments` — strict optional body `{ provider?: string }`; client only. Eligibility is
+  server-authoritative: published project with hired agency, accepted milestone plan, locked agreement,
+  milestone `in_progress`, unfunded (no `money_funds` row/`fundId`), not disputed. Wrong client/milestone is 404.
+  Repeated POST while a pending checkout exists returns the same intent/checkout URL without calling the
+  provider again; concurrent `initializing` requests conflict.
+- `POST /payments/verify` — strict body `{ providerOrderId, provider? }`; client owner only. The provider is
+  resolved from the persisted intent (the optional `provider` must match if sent). Browser query parameters
+  other than the locator are never trusted as success.
+- `POST /payments/{provider}/verify` — provider-qualified compatibility form of the same verification; a
+  mismatched provider is 404. The generic route is the primary web/API path.
+
+## 7. Return/callback boundary
+
+ShurjoPay redirects the browser back to the configured local return URL with a query reference (for this adapter
+`?order_id=<providerOrderId>`). The web boundary is split deliberately:
+
+- `src/app/payments/return/[provider]/page.tsx` is the generic route; it parses only the provider-specific
+  locator through `src/features/market/payment-returns.ts`, then renders the provider-neutral
+  `PaymentReturn.tsx`.
+- `src/app/payments/shurjopay/return/page.tsx` remains as a compatibility alias for the original sandbox URL.
+- The return UI calls the server verification endpoint and displays pending/verified/failed/cancelled with
+  explicit **sandbox test only / no real money received** wording. `?order_id=` is only a locator; it is never
+  treated as proof of payment.
+- Per-provider query parsing is isolated in `payment-returns.ts`. Adding a provider adds a parser there and a
+  return URL pointing at `/payments/return/<provider>`.
+- **No server-to-server webhook route is implemented for ShurjoPay.** Its adapter declares `webhooks: false`.
+  If a future provider requires signed callbacks, that is a separate approved design (signature verification on
+  the raw body, timestamp/replay protection, idempotent event processing, event secret namespace, audit and
+  observability) and must not be invented inside the adapter onboarding or by trusting browser query data.
+
+## 8. Security and isolation invariants
+
+- No provider SDK, credentials or tokens appear in core payment service/routes/schemas/models, web, or admin.
+- Provider credentials are server-only environment variables; no credential/token/checkout URL is logged or
+  returned in error details. Provider metadata is sanitized and bounded.
+- The server is authoritative for amount, currency, customer ownership, project/milestone state and verification;
+  client body/provider selection cannot bypass eligibility.
+- Sandbox configuration is rejected in production and the sandbox adapter cannot reach a live host. Sandbox
+  records are visibly marked and cannot create real-money state.
+- Dependency isolation is enforced by source-scanning regression tests in
+  `tests/unit/payment-provider-registry.test.ts`; see the coupling map in
+  [`payment-coupling-list.md`](./payment-coupling-list.md).
+
+## 9. Parked / blocked work (not implemented here)
+
+- Live payment provider selection, live credentials/endpoint, funds-holding/escrow/partner contract and legal
+  advice — **BLOCKED** (`X-FIN-01` / `M14-T01` / `R6-01`).
+- Live payment initiation/verification and webhook processing — **BLOCKED** behind that decision.
+- Real milestone funding, ledger/fund posting from a payment, invoices/receipts for payments, subscription
+  billing, payouts/withdrawals/split settlement — **BLOCKED/PARKED**; sandbox never touches them.
+- Cash-out/provider cancellation for ShurjoPay — **PARKED** (capability `cancellation: false`; hosted checkout
+  handles browser cancellation).
+- Provider-specific return parser for any second provider — **not added**; no second gateway is registered
+  merely for demonstration.

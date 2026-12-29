@@ -12,16 +12,23 @@ import {
     scopeViewSchema,
 } from "@modules/scope/scope.schemas.js";
 import {
+    briefListQuerySchema,
     briefSchema,
     createBriefSchema,
     submitBriefSchema,
     updateBriefSchema,
 } from "@modules/brief/brief.schemas.js";
+import { paginationMetaSchema } from "@shared/http/pagination.js";
 import {
     user_languages,
     user_roles,
     week_starts,
 } from "@modules/user-auth/constants/user-auth.constants.js";
+import {
+    notificationPreferencesSchema,
+    updateNotificationPreferencesSchema,
+} from "@modules/notifications/notifications.schemas.js";
+
 const notificationFeedSchema = z
     .object({
         items: z.array(
@@ -59,6 +66,7 @@ import {
     inviteAgencyMemberSchema,
     portfolioItemSchema,
     portfolioListSchema,
+    profileMediaViewSchema,
     updatePortfolioItemSchema,
     verificationSummarySchema,
     updateAgencyProfileSchema,
@@ -381,6 +389,33 @@ const core_user_endpoints: readonly UserEndpoint[] = [
         errors: [401, 503],
     },
     {
+        method: "get",
+        path: "/notifications/preferences",
+        summary:
+            "Your in-app notification preferences (messages, bids and delivery updates; every category defaults to on)",
+        access: session,
+        success: {
+            status: 200,
+            description: "The preferences",
+            data: notificationPreferencesSchema,
+        },
+        errors: [401, 503],
+    },
+    {
+        method: "patch",
+        path: "/notifications/preferences",
+        summary:
+            "Change your in-app notification preferences (payment, dispute, moderation and account notices are always on)",
+        access: session,
+        body: updateNotificationPreferencesSchema,
+        success: {
+            status: 200,
+            description: "The saved preferences",
+            data: notificationPreferencesSchema,
+        },
+        errors: [400, 401, 503],
+    },
+    {
         method: "patch",
         path: "/notifications/{id}/read",
         summary: "Mark one of your notifications read (repeating is harmless)",
@@ -569,6 +604,34 @@ const core_user_endpoints: readonly UserEndpoint[] = [
     },
     {
         method: "post",
+        path: "/profile/media/{purpose}",
+        role: "agency",
+        summary:
+            "Upload a portfolio image/file or private verification evidence (raw bytes; filename in x-file-name)",
+        access: session,
+        success: {
+            status: 200,
+            description: "The uploaded media reference",
+            data: profileMediaViewSchema,
+        },
+        errors: [400, 401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/profile/verification/application",
+        role: "agency",
+        summary:
+            "Your agency's current or most recent verification application, including documents and review notes",
+        access: session,
+        success: {
+            status: 200,
+            description: "The application, or null when none has been started",
+            data: verificationApplicationSchema.nullable(),
+        },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "post",
         path: "/account/deletion",
         summary: "Schedule deletion of your account (14 days; signing in cancels it)",
         access: session,
@@ -633,14 +696,15 @@ const core_user_endpoints: readonly UserEndpoint[] = [
     {
         method: "get",
         path: "/briefs",
-        summary: "Your briefs, newest first",
+        summary: "Your briefs, newest first, a cursor page at a time",
         access: session,
+        query: briefListQuerySchema,
         success: {
             status: 200,
-            description: "Your briefs",
-            data: z.object({ briefs: z.array(briefSchema) }),
+            description: "Your briefs with cursor pagination metadata",
+            data: z.object({ briefs: z.array(briefSchema), meta: paginationMetaSchema }),
         },
-        errors: [401, 403, 503],
+        errors: [400, 401, 403, 503],
     },
     {
         method: "get",
@@ -807,6 +871,7 @@ const core_user_endpoints: readonly UserEndpoint[] = [
         path: "/briefs/{briefId}/estimates",
         summary: "Issue an immutable estimate snapshot from the locked Scope Pack (idempotent)",
         access: session,
+        body: z.object({}).strict(),
         success: {
             status: 200,
             description: "The newly issued snapshot",

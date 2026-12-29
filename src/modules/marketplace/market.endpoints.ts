@@ -9,6 +9,14 @@ import {
 import { walletQuerySchema, withdrawSchema } from "@modules/money/services/wallet.service.js";
 import { fileListSchema, fileViewSchema } from "@modules/media/files.schemas.js";
 import { documentFileSchema, documentQuerySchema } from "@modules/documents/documents.schemas.js";
+import { invoiceListSchema } from "@modules/money/money.schemas.js";
+import { agencyProfilePublicSchema } from "@modules/profile/profile.schemas.js";
+import {
+    initiatePaymentSchema,
+    paymentViewSchema,
+    projectPaymentsSchema,
+    verifyPaymentSchema,
+} from "@modules/money/payment.schemas.js";
 import {
     guestQuoteSchema,
     quoteAnswerSchema,
@@ -38,6 +46,7 @@ import {
     pageQuerySchema,
     sponsorshipApplySchema,
     sponsorshipViewSchema,
+    subscriptionStatusSchema,
     threadListSchema,
     unreadSchema,
     walletViewSchema,
@@ -117,6 +126,18 @@ const done = { status: 200, description: "Done" } as const;
 const err = [400, 401, 404, 409, 503] as const;
 
 export const market_endpoints: readonly MarketEndpoint[] = [
+    {
+        method: "get",
+        path: "/market/agencies/{slug}",
+        access: "public",
+        summary: "Public agency profile by slug, including completed projects count",
+        success: {
+            status: 200,
+            description: "The public agency profile",
+            data: agencyProfilePublicSchema,
+        },
+        errors: [401, 404, 503],
+    },
     {
         method: "post",
         path: "/market/projects",
@@ -347,6 +368,20 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         summary: "The project's change requests, for its client or hired agency",
         success: { status: 200, description: "Change requests", data: changeListSchema },
         errors: [401, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/market/projects/{id}/invoices",
+        summary: "Invoices and credit notes for a project, for its client or hired agency",
+        success: { status: 200, description: "The invoices", data: invoiceListSchema },
+        errors: [401, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/market/invoices/{id}/document",
+        summary: "Render an invoice or credit note as a PDF for a project party",
+        success: { status: 200, description: "The PDF as base64", data: documentFileSchema },
+        errors: [400, 401, 404, 503],
     },
     {
         method: "get",
@@ -592,6 +627,73 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         body: answerSchema,
         success: done,
         errors: err,
+    },
+    {
+        method: "get",
+        path: "/market/subscription",
+        role: "agency",
+        summary:
+            "Your agency subscription state while billing is pending: no paid entitlement is active and the D4 gate is off",
+        success: {
+            status: 200,
+            description: "The subscription and entitlement state",
+            data: subscriptionStatusSchema,
+        },
+        errors: [401, 403, 503],
+    },
+    {
+        method: "get",
+        path: "/market/projects/{id}/payments",
+        summary:
+            "Payment attempts and enabled providers on a project (sandbox test flows move no real money)",
+        success: {
+            status: 200,
+            description: "Enabled providers, default provider and payment attempts",
+            data: projectPaymentsSchema,
+        },
+        errors: [401, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/market/milestones/{id}/payments",
+        role: "client",
+        summary:
+            "Start a payment for an eligible milestone through an enabled provider and return its checkout URL",
+        body: initiatePaymentSchema,
+        success: {
+            status: 200,
+            description: "The payment attempt with its checkout URL while pending",
+            data: paymentViewSchema,
+        },
+        errors: [400, 401, 404, 409, 412, 503],
+    },
+    {
+        method: "post",
+        path: "/market/payments/verify",
+        role: "client",
+        summary:
+            "Verify a payment server-side from its saved provider reference (never from browser success parameters)",
+        body: verifyPaymentSchema,
+        success: {
+            status: 200,
+            description: "The verified, failed, cancelled or pending payment",
+            data: paymentViewSchema,
+        },
+        errors: [400, 401, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/market/payments/{provider}/verify",
+        role: "client",
+        summary:
+            "Verify a payment through a named provider; the provider must match the saved payment intent",
+        body: verifyPaymentSchema,
+        success: {
+            status: 200,
+            description: "The verified, failed, cancelled or pending payment",
+            data: paymentViewSchema,
+        },
+        errors: [400, 401, 404, 409, 503],
     },
     {
         method: "get",

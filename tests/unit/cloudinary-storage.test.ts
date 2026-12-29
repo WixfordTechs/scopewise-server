@@ -4,19 +4,26 @@ const mocks = vi.hoisted(() => {
     const uploadStream = vi.fn();
     const destroy = vi.fn();
     const resources = vi.fn();
+    const rename = vi.fn();
+    const resource = vi.fn();
+    const ping = vi.fn();
     const config = vi.fn();
     const privateDownload = vi.fn(
         (publicId: string, format: string, options: { expires_at?: number }) =>
             `https://api.cloudinary.com/v1_1/test-cloud/raw/download?public_id=${encodeURIComponent(publicId)}&format=${format}&expires_at=${options.expires_at ?? 0}&signature=test`,
     );
-    return { uploadStream, destroy, resources, config, privateDownload };
+    return { uploadStream, destroy, resources, rename, resource, ping, config, privateDownload };
 });
 
 vi.mock("cloudinary", () => ({
     v2: {
         config: mocks.config,
-        uploader: { upload_stream: mocks.uploadStream, destroy: mocks.destroy },
-        api: { resources: mocks.resources },
+        uploader: {
+            upload_stream: mocks.uploadStream,
+            destroy: mocks.destroy,
+            rename: mocks.rename,
+        },
+        api: { resources: mocks.resources, resource: mocks.resource, ping: mocks.ping },
         utils: { private_download_url: mocks.privateDownload },
     },
 }));
@@ -55,10 +62,13 @@ beforeEach(() => {
     mocks.uploadStream.mockImplementation(
         (_options: unknown, callback: (err: Error | null, result: unknown) => void) => {
             callback(null, uploadResult);
-            return { end: vi.fn() };
+            return { end: vi.fn(), once: vi.fn(), destroy: vi.fn() };
         },
     );
     mocks.destroy.mockResolvedValue({ result: "ok" });
+    mocks.rename.mockResolvedValue({ public_id: "scopewise/market-files/legacy.pdf" });
+    mocks.resource.mockResolvedValue({ public_id: "scopewise/market-files/legacy.pdf" });
+    mocks.ping.mockResolvedValue({ status: "ok" });
 });
 
 afterEach(() => {
@@ -74,6 +84,9 @@ describe("CloudinaryStorage without credentials", () => {
         const { storage } = await loadStorage();
 
         expect(storage.isConfigured()).toBe(false);
+        await expect(storage.healthCheck()).rejects.toBeInstanceOf(
+            (await import("@shared/errors/app.error.js")).ServiceUnavailableError,
+        );
     });
 
     it("refuses uploads with a 503", async () => {
@@ -82,6 +95,29 @@ describe("CloudinaryStorage without credentials", () => {
         await expect(
             storage.upload({ bytes: Buffer.from("x"), scope: "avatars" }),
         ).rejects.toBeInstanceOf(errors.ServiceUnavailableError);
+    });
+});
+
+describe("CloudinaryStorage health check", () => {
+    it("health-checks configured storage with the lightweight ping endpoint", async () => {
+        const { storage } = await loadStorage();
+
+        await expect(storage.healthCheck()).resolves.toBeUndefined();
+        expect(mocks.ping).toHaveBeenCalledWith(expect.objectContaining({ timeout: 2000 }));
+    });
+
+    it("rejects a failed storage health check", async () => {
+        mocks.ping.mockRejectedValueOnce(new Error("cloudinary unavailable"));
+        const { storage } = await loadStorage();
+
+        await expect(storage.healthCheck()).rejects.toThrow(/cloudinary unavailable/);
+    });
+
+    it("rejects an unexpected storage ping answer", async () => {
+        mocks.ping.mockResolvedValueOnce({ status: "error" });
+        const { storage } = await loadStorage();
+
+        await expect(storage.healthCheck()).rejects.toThrow(/unexpected answer/);
     });
 });
 
@@ -167,7 +203,7 @@ describe("CloudinaryStorage upload", () => {
         mocks.uploadStream.mockImplementation(
             (_options: unknown, callback: (err: Error | null, result: unknown) => void) => {
                 callback(new Error("quota exceeded"), null);
-                return { end: vi.fn() };
+                return { end: vi.fn(), once: vi.fn(), destroy: vi.fn() };
             },
         );
         const { storage, errors } = await loadStorage();
@@ -175,6 +211,40 @@ describe("CloudinaryStorage upload", () => {
         await expect(
             storage.upload({ bytes: Buffer.from("x"), scope: "avatars" }),
         ).rejects.toBeInstanceOf(errors.ServiceUnavailableError);
+    });
+
+    it("bounds a hung upload stream with a timeout and destroys it", async () => {
+        vi.useFakeTimers();
+        const destroy = vi.fn();
+        mocks.uploadStream.mockImplementation(() => ({
+            end: vi.fn(),
+            once: vi.fn(),
+            destroy,
+        }));
+        const { storage, errors } = await loadStorage();
+
+        const pending = storage.upload({ bytes: Buffer.from("x"), scope: "avatars" });
+        const assertion = expect(pending).rejects.toBeInstanceOf(errors.ServiceUnavailableError);
+        await vi.advanceTimersByTimeAsync(60_000);
+        await assertion;
+        expect(destroy).toHaveBeenCalled();
+    });
+
+    it("rejects when the upload stream emits an error without calling the callback", async () => {
+        let emitError: ((cause: Error) => void) | undefined;
+        mocks.uploadStream.mockImplementation(() => ({
+            end: vi.fn(),
+            once: (event: string, listener: (cause: Error) => void) => {
+                if (event === "error") emitError = listener;
+                return undefined;
+            },
+            destroy: vi.fn(),
+        }));
+        const { storage, errors } = await loadStorage();
+
+        const pending = storage.upload({ bytes: Buffer.from("x"), scope: "avatars" });
+        emitError!(new Error("socket hang up"));
+        await expect(pending).rejects.toBeInstanceOf(errors.ServiceUnavailableError);
     });
 });
 
@@ -255,5 +325,69 @@ describe("CloudinaryStorage list", () => {
             scope: "documents",
         });
         expect(page.items[1]?.scope).toBe("general");
+    });
+});
+
+describe("CloudinaryStorage makePrivate (X-FILE-02 follow-up)", () => {
+    it("moves an uploaded asset to private without changing its public id", async () => {
+        const { storage } = await loadStorage();
+
+        await expect(
+            storage.makePrivate({
+                publicId: "scopewise/market-files/legacy.pdf",
+                resourceType: "raw",
+            }),
+        ).resolves.toBe("converted");
+        expect(mocks.rename).toHaveBeenCalledWith(
+            "scopewise/market-files/legacy.pdf",
+            "scopewise/market-files/legacy.pdf",
+            {
+                resource_type: "raw",
+                type: "upload",
+                to_type: "private",
+                invalidate: true,
+                overwrite: false,
+            },
+        );
+    });
+
+    it("treats an asset already private in Cloudinary as converted for a rerun", async () => {
+        mocks.rename.mockRejectedValue(new Error("already exists"));
+        mocks.resource.mockResolvedValue({ public_id: "scopewise/market-files/legacy.pdf" });
+        const { storage } = await loadStorage();
+
+        await expect(
+            storage.makePrivate({
+                publicId: "scopewise/market-files/legacy.pdf",
+                resourceType: "raw",
+            }),
+        ).resolves.toBe("already_private");
+        expect(mocks.resource).toHaveBeenCalledWith("scopewise/market-files/legacy.pdf", {
+            resource_type: "raw",
+            type: "private",
+        });
+    });
+
+    it("fails with 503 when the rename fails and the asset is not private", async () => {
+        mocks.rename.mockRejectedValue(new Error("boom"));
+        mocks.resource.mockRejectedValue(new Error("not found"));
+        const { storage, errors } = await loadStorage();
+
+        await expect(
+            storage.makePrivate({
+                publicId: "scopewise/market-files/legacy.pdf",
+                resourceType: "raw",
+            }),
+        ).rejects.toBeInstanceOf(errors.ServiceUnavailableError);
+    });
+
+    it("refuses ids outside the folder before calling the API", async () => {
+        const { storage, errors } = await loadStorage();
+
+        await expect(
+            storage.makePrivate({ publicId: "other-cloud/file.pdf", resourceType: "raw" }),
+        ).rejects.toBeInstanceOf(errors.BadRequestError);
+        expect(mocks.rename).not.toHaveBeenCalled();
+        expect(mocks.resource).not.toHaveBeenCalled();
     });
 });

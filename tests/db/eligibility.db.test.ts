@@ -18,7 +18,6 @@ import { connectIsolatedDb } from "./helpers.js";
  */
 
 let cleanup: () => Promise<void>;
-let sequence = 0;
 
 beforeAll(async () => {
     cleanup = await connectIsolatedDb("eligibility");
@@ -33,10 +32,7 @@ afterAll(async () => {
     await cleanup();
 });
 
-const agency = (): Types.ObjectId => {
-    sequence += 1;
-    return new Types.ObjectId();
-};
+const agency = (): Types.ObjectId => new Types.ObjectId();
 
 const allPassed = Object.fromEntries(verification_checks.map((key) => [key, 1])) as Record<
     string,

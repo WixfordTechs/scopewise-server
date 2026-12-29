@@ -1,5 +1,5 @@
 import type { Express } from "express";
-import { type Types } from "mongoose";
+import type { ClientSession } from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AuditEventModel } from "@shared/audit/audit.model.js";
@@ -150,8 +150,7 @@ const setup = async () => {
 
 const post = (token: string, path: string, body: object = {}) =>
     request(app).post(`${prefix}${path}`).set(as(token, true)).send(body);
-const inTx = <T>(work: (s: import("mongoose").ClientSession) => Promise<T>) =>
-    withTransaction(work);
+const inTx = <T>(work: (s: ClientSession) => Promise<T>) => withTransaction(work);
 
 describe("change requests (P7 D-01…D-03)", () => {
     it("lets staff note and nudge, never decide, and limits nudges to one a day", async () => {
@@ -176,6 +175,23 @@ describe("change requests (P7 D-01…D-03)", () => {
         expect(note.status).toBe(200);
         expect(note.body.data.requests[0].notes[0].text).toBe("Client called, urgent");
         expect((await post(admin, `/change-requests/${id}/notes`, { text: "x" })).status).toBe(400);
+        // The canonical field is `text`; the CRM-style `note` alias is not accepted.
+        expect(
+            (await post(admin, `/change-requests/${id}/notes`, { note: "Wrong field" })).status,
+        ).toBe(400);
+        expect((await post(admin, `/change-requests/${id}/notes`, { text: "   " })).status).toBe(
+            400,
+        );
+        const finance = await staffToken("finance");
+        expect(
+            (await post(finance, `/change-requests/${id}/notes`, { text: "No permission" })).status,
+        ).toBe(403);
+        const audit = await AuditEventModel.findOne({
+            event: "delivery.change_note_added",
+            "metadata.length": "Client called, urgent".length,
+        }).lean();
+        expect(audit).not.toBeNull();
+        expect(audit?.targetType).toBe("change_request");
 
         expect((await post(admin, `/change-requests/${id}/nudge`)).status).toBe(200);
         const again = await post(admin, `/change-requests/${id}/nudge`);

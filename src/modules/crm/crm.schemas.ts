@@ -122,6 +122,157 @@ export const leadSummarySchema = z
     })
     .strict();
 
+const relatedScopeSchema = z
+    .object({
+        version: z.string(),
+        confidence: z.number().int().min(0).max(100),
+        estimateLowMinor: z.number().int().nullable(),
+        estimateHighMinor: z.number().int().nullable(),
+        items: z.array(
+            z
+                .object({
+                    key: z.string(),
+                    name: z.string(),
+                    status: z.enum(["confirmed", "assumed", "review", "excluded"]),
+                })
+                .strict(),
+        ),
+        reviewId: z.string().nullable(),
+    })
+    .strict();
+
+const relatedProjectSchema = z
+    .object({
+        id: z.string(),
+        title: z.string(),
+        status: z.enum(["draft", "published", "held", "removed", "closed"]),
+        closedReason: z.enum(["completed", "cancelled"]).nullable(),
+        postedAt: iso,
+    })
+    .strict();
+
+const relatedProposalSchema = z
+    .object({
+        status: z.enum(["Accepted", "Revised", "Bids in", "Sent", "Viewed", "Declined"]),
+        from: z.string(),
+        amountMinor: z.number().int(),
+        version: z.number().int(),
+        updatedAt: iso,
+    })
+    .strict();
+
+const relatedBidSchema = z
+    .object({
+        id: z.string(),
+        projectId: z.string(),
+        project: z.string(),
+        agency: z.string(),
+        amountMinor: z.number().int(),
+        weeks: z.number().int(),
+        fit: z.number().int().nullable(),
+        leftOut: z.array(z.string()),
+        state: z.enum(["open", "shortlisted", "hidden", "won", "rejected", "withdrawn", "removed"]),
+    })
+    .strict();
+
+const relatedMessageSchema = z
+    .object({
+        id: z.string(),
+        projectId: z.string(),
+        project: z.string(),
+        agencyId: z.string(),
+        agency: z.string(),
+        side: z.enum(["client", "agency"]),
+        who: z.string(),
+        to: z.string(),
+        text: z.string(),
+        at: iso,
+    })
+    .strict();
+
+const relatedChangeRequestSchema = z
+    .object({
+        id: z.string(),
+        projectId: z.string(),
+        request: z.string(),
+        from: z.enum(["client", "agency"]),
+        costMinor: z.number().int(),
+        weeks: z.number().int(),
+        status: z.enum(["awaiting", "approved", "rejected"]),
+    })
+    .strict();
+
+const relatedConsultationSchema = z
+    .object({
+        id: z.string(),
+        startsAt: iso,
+        status: z.enum(["scheduled", "done"]),
+        channel: z.enum(consultation_channels),
+        ownerId: z.string(),
+        openQuestions: z.number().int().min(0),
+        outcome: z.string().nullable(),
+    })
+    .strict();
+
+const relatedAccountSchema = z
+    .object({
+        applicationId: z.string().nullable(),
+        verification: z.enum(["new", "review", "verified", "rejected", "more", "none"]).nullable(),
+        checksPassed: z.number().int().min(0),
+        totalChecks: z.number().int().min(1),
+        tier: z.enum(["listed", "verified", "proven"]).nullable(),
+        affiliated: z.boolean(),
+        subscription: z
+            .object({
+                plan: z.string(),
+                status: z.enum(["active", "past_due", "trial", "canceled"]),
+                method: z.string(),
+                nextBillAt: iso.nullable(),
+                failure: z.string().optional(),
+            })
+            .strict()
+            .nullable(),
+        sponsorships: z.array(
+            z
+                .object({
+                    id: z.string(),
+                    categories: z.array(z.string()),
+                    status: z.enum(["active", "pending", "stopped"]),
+                })
+                .strict(),
+        ),
+        flags: z.array(
+            z
+                .object({
+                    kind: z.string(),
+                    where: z.string(),
+                    status: z.enum(["open", "resolved"]),
+                    resolution: z.string().optional(),
+                    at: iso,
+                })
+                .strict(),
+        ),
+    })
+    .strict();
+
+const leadRelatedSchema = z
+    .object({
+        linked: z.boolean(),
+        unavailable: z.array(z.string()),
+        scope: relatedScopeSchema.nullable(),
+        projects: z.array(relatedProjectSchema),
+        proposal: relatedProposalSchema.nullable(),
+        projectRef: z.string().nullable(),
+        projectTitle: z.string().nullable(),
+        bids: z.array(relatedBidSchema),
+        conversation: z.array(relatedMessageSchema),
+        changeRequests: z.array(relatedChangeRequestSchema),
+        consultations: z.array(relatedConsultationSchema),
+        account: relatedAccountSchema.nullable(),
+        truncated: z.boolean(),
+    })
+    .strict();
+
 export const leadDetailSchema = leadSummarySchema
     .extend({
         messages: z.array(
@@ -135,6 +286,7 @@ export const leadDetailSchema = leadSummarySchema
                 })
                 .strict(),
         ),
+        related: leadRelatedSchema,
     })
     .strict();
 

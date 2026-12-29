@@ -68,4 +68,22 @@ describe("input hardening on public customer routes (R8-04)", () => {
         expect(res.body).toMatchObject({ success: false });
         expect(JSON.stringify(res.body)).not.toMatch(/SyntaxError|at JSON\.parse/);
     });
+
+    it("never turns urlencoded brackets into nested MongoDB operators", async () => {
+        const nested = await postRaw(
+            "/leads/consultation-request",
+            "email%5B%24gt%5D=lead%40example.com",
+            "application/x-www-form-urlencoded",
+        );
+        expect(nested.status).toBe(400);
+        expect(nested.body).toMatchObject({ success: false });
+
+        const extra = await postRaw(
+            "/leads/consultation-request",
+            "email=lead%40example.com&%24where=this.email",
+            "application/x-www-form-urlencoded",
+        );
+        expect(extra.status).toBe(400);
+        expect(extra.body).toMatchObject({ success: false });
+    });
 });

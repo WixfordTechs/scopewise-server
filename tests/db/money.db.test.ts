@@ -1,5 +1,5 @@
 import type { Express } from "express";
-import { Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AuditEventModel } from "@shared/audit/audit.model.js";
@@ -19,15 +19,22 @@ import { LedgerEntryModel } from "@modules/money/models/ledger-entry.model.js";
 import { PayoutModel } from "@modules/money/models/payout.model.js";
 import { RefundModel } from "@modules/money/models/refund.model.js";
 import { FeeVersionModel } from "@modules/money/models/fee-version.model.js";
+import { InvoiceModel } from "@modules/money/models/invoice.model.js";
+import { InvoiceSequenceModel } from "@modules/money/models/invoice-sequence.model.js";
 import { MoneyLockModel } from "@modules/money/models/money-lock.model.js";
 import {
     ReconciliationRunModel,
     StatementModel,
 } from "@modules/money/models/reconciliation.model.js";
-import { ledgerService, roundHalfUp } from "@modules/money/services/ledger.service.js";
-import { moneyService } from "@modules/money/services/money.service.js";
+import {
+    ledgerService,
+    roundHalfUp,
+    type LedgerService,
+} from "@modules/money/services/ledger.service.js";
+import { MoneyService, moneyService } from "@modules/money/services/money.service.js";
 import { feeService } from "@modules/money/services/fee.service.js";
 import { reconciliationService } from "@modules/money/services/reconciliation.service.js";
+import { invoiceService } from "@modules/money/services/invoice.service.js";
 import { runMoneyDaily, dailyKey } from "@modules/money/services/money.job.js";
 import { VerificationApplicationModel } from "@modules/verification/models/verification-application.model.js";
 import { verification_checks } from "@modules/profile/models/client-profile.model.js";
@@ -35,9 +42,7 @@ import { ChangeRequestModel } from "@modules/delivery/models/change-request.mode
 import { DisputeModel } from "@modules/delivery/models/dispute.model.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { ReviewModel } from "@modules/delivery/models/review.model.js";
-import { changeRequestService } from "@modules/delivery/services/change-request.service.js";
 import { disputeService } from "@modules/delivery/services/dispute.service.js";
-import { reviewModerationService } from "@modules/delivery/services/review-moderation.service.js";
 import { withTransaction } from "@shared/database/transaction.js";
 import { BidModel } from "@modules/marketplace/models/bid.model.js";
 import { FlagModel } from "@modules/marketplace/models/flag.model.js";
@@ -85,6 +90,8 @@ beforeAll(async () => {
         PayoutModel.init(),
         RefundModel.init(),
         FeeVersionModel.init(),
+        InvoiceModel.init(),
+        InvoiceSequenceModel.init(),
         MoneyLockModel.init(),
         ReconciliationRunModel.init(),
         StatementModel.init(),
@@ -150,8 +157,7 @@ const customer = async (role: "client" | "agency", name: string) => {
     return user;
 };
 
-const inTx = <T>(work: (s: import("mongoose").ClientSession) => Promise<T>) =>
-    withTransaction(work);
+const inTx = <T>(work: (s: ClientSession) => Promise<T>) => withTransaction(work);
 const post = (token: string, path: string, body: object = {}) =>
     request(app).post(`${prefix}${path}`).set(as(token, true)).send(body);
 
@@ -230,7 +236,12 @@ describe("ledger (P8 F-02)", () => {
                         memo: "x",
                         lines: [
                             { account: "partner_cash", direction: "debit", amountMinor: 5 },
-                            { account: "client_held", direction: "credit", amountMinor: 4 },
+                            {
+                                account: "client_held",
+                                direction: "credit",
+                                amountMinor: 4,
+                                partyId: ref,
+                            },
                         ],
                     },
                     s,
@@ -261,7 +272,12 @@ describe("ledger (P8 F-02)", () => {
             memo: "x",
             lines: [
                 { account: "partner_cash" as const, direction: "debit" as const, amountMinor: 7 },
-                { account: "client_held" as const, direction: "credit" as const, amountMinor: 7 },
+                {
+                    account: "client_held" as const,
+                    direction: "credit" as const,
+                    amountMinor: 7,
+                    partyId: ref,
+                },
             ],
         };
         expect(await inTx((s) => ledgerService.post(posting, s))).toBe(true);
@@ -714,5 +730,444 @@ describe("fees sweep, revenue and reconciliation (P8 F-08…F-11)", () => {
             ).status,
         ).toBe(409);
         void admin;
+    });
+});
+
+describe("financial invariants and provider-independent resilience (R6-03, R6-13)", () => {
+    it("refuses every ledger mutation path and records a reversal as a new posting", async () => {
+        const ref = new Types.ObjectId();
+        const party = new Types.ObjectId();
+        const before = await ledgerService.balances();
+        const posting = {
+            txKey: "inv:reversal:in",
+            refType: "inv",
+            refId: ref,
+            memo: "invariant posting",
+            lines: [
+                { account: "partner_cash" as const, direction: "debit" as const, amountMinor: 500 },
+                {
+                    account: "client_held" as const,
+                    direction: "credit" as const,
+                    amountMinor: 500,
+                    partyId: party,
+                },
+            ],
+        };
+        expect(await inTx((s) => ledgerService.post(posting, s))).toBe(true);
+        expect(
+            await inTx((s) =>
+                ledgerService.post(
+                    {
+                        txKey: "inv:reversal:out",
+                        refType: "inv",
+                        refId: ref,
+                        memo: "reversing posting",
+                        reversal: true,
+                        lines: [
+                            {
+                                account: "client_held",
+                                direction: "debit",
+                                amountMinor: 500,
+                                partyId: party,
+                            },
+                            { account: "partner_cash", direction: "credit", amountMinor: 500 },
+                        ],
+                    },
+                    s,
+                ),
+            ),
+        ).toBe(true);
+        expect(await ledgerService.balances()).toEqual(before);
+        const reversed = await LedgerEntryModel.find({ txKey: "inv:reversal:out" }).lean();
+        expect(reversed).toHaveLength(2);
+        expect(reversed.every((row) => row.reversal)).toBe(true);
+
+        const filter = { txKey: "inv:reversal:in" };
+        await expect(
+            LedgerEntryModel.updateMany(filter, { $set: { amountMinor: 1 } }),
+        ).rejects.toThrow(/append-only/);
+        await expect(
+            LedgerEntryModel.findOneAndUpdate(filter, { $set: { amountMinor: 1 } }),
+        ).rejects.toThrow(/append-only/);
+        await expect(
+            LedgerEntryModel.replaceOne(filter, { ...posting, memo: "changed" }),
+        ).rejects.toThrow(/append-only/);
+        await expect(LedgerEntryModel.deleteOne(filter)).rejects.toThrow(/append-only/);
+        await expect(LedgerEntryModel.findOneAndDelete(filter)).rejects.toThrow(/append-only/);
+        await expect(
+            LedgerEntryModel.bulkWrite([
+                { updateOne: { filter, update: { $set: { memo: "x" } } } },
+            ]),
+        ).rejects.toThrow(/append-only/);
+        await expect(LedgerEntryModel.bulkWrite([{ deleteOne: { filter } }])).rejects.toThrow(
+            /append-only/,
+        );
+        const row = await LedgerEntryModel.findOne(filter).exec();
+        row!.amountMinor = 1;
+        await expect(row!.save()).rejects.toThrow(/append-only/);
+
+        // Posting validation: a party account must name its party, and the key/memo are bounded.
+        await expect(
+            inTx((s) =>
+                ledgerService.post(
+                    {
+                        txKey: "inv:no-party",
+                        refType: "inv",
+                        refId: ref,
+                        memo: "x",
+                        lines: [
+                            { account: "partner_cash", direction: "debit", amountMinor: 1 },
+                            { account: "client_held", direction: "credit", amountMinor: 1 },
+                        ],
+                    },
+                    s,
+                ),
+            ),
+        ).rejects.toThrow(/must name its party/);
+        await expect(
+            inTx((s) =>
+                ledgerService.post(
+                    {
+                        txKey: " ",
+                        refType: "inv",
+                        refId: ref,
+                        memo: "x",
+                        lines: [
+                            { account: "partner_cash", direction: "debit", amountMinor: 1 },
+                            { account: "partner_cash", direction: "credit", amountMinor: 1 },
+                        ],
+                    },
+                    s,
+                ),
+            ),
+        ).rejects.toThrow(/txKey/);
+        await expect(
+            inTx((s) =>
+                ledgerService.post(
+                    {
+                        txKey: "inv:long-memo",
+                        refType: "inv",
+                        refId: ref,
+                        memo: "x".repeat(201),
+                        lines: [
+                            { account: "partner_cash", direction: "debit", amountMinor: 1 },
+                            { account: "partner_cash", direction: "credit", amountMinor: 1 },
+                        ],
+                    },
+                    s,
+                ),
+            ),
+        ).rejects.toThrow(/memo/);
+        expect((await ledgerService.integrity()).ok).toBe(true);
+    });
+
+    it("integrity catches an unbalanced posting even when global debits and credits cancel", async () => {
+        const ref = new Types.ObjectId();
+        const base = {
+            refType: "inv",
+            refId: ref,
+            currency: "BDT" as const,
+            partyId: null,
+            stream: null,
+            feeVersion: null,
+            memo: "tampered",
+            reversal: false,
+            postedAt: new Date(),
+        };
+        // A: +1 debit overall; B: -1 debit overall. Debits = credits globally, and partner_cash still equals
+        // liabilities + revenue, so only a per-posting check can see the corruption.
+        await LedgerEntryModel.insertMany([
+            {
+                ...base,
+                txKey: "inv:unbal:a",
+                line: 0,
+                account: "partner_cash",
+                direction: "debit",
+                amountMinor: 10,
+            },
+            {
+                ...base,
+                txKey: "inv:unbal:a",
+                line: 1,
+                account: "revenue_transaction",
+                direction: "credit",
+                amountMinor: 9,
+            },
+            {
+                ...base,
+                txKey: "inv:unbal:b",
+                line: 0,
+                account: "revenue_transaction",
+                direction: "debit",
+                amountMinor: 1,
+            },
+            {
+                ...base,
+                txKey: "inv:unbal:b",
+                line: 1,
+                account: "partner_cash",
+                direction: "credit",
+                amountMinor: 2,
+            },
+        ]);
+        expect((await ledgerService.integrity()).ok).toBe(false);
+        // Remove the simulated corruption through the raw collection (the model rightly refuses).
+        await LedgerEntryModel.collection.deleteMany({
+            txKey: { $in: ["inv:unbal:a", "inv:unbal:b"] },
+        });
+        expect((await ledgerService.integrity()).ok).toBe(true);
+    });
+
+    it("rolls back the fund, milestone and audit when the ledger write fails inside the transaction", async () => {
+        await fee();
+        const { client, milestone, fundId } = await funded(5_000_000, 0);
+        const broken = new MoneyService({
+            post: () => Promise.reject(new Error("ledger unavailable")),
+        } as unknown as LedgerService);
+        await expect(inTx((s) => broken.releaseByClient(client.id, fundId, s))).rejects.toThrow(
+            /ledger unavailable/,
+        );
+
+        expect((await FundModel.findById(fundId))?.status).toBe("held");
+        expect((await FundModel.findById(fundId))?.release).toBeNull();
+        expect((await MilestoneModel.findById(milestone._id))?.state).toBe("submitted");
+        expect(await LedgerEntryModel.countDocuments({ txKey: `fund:${fundId}:settle` })).toBe(0);
+        expect(
+            await AuditEventModel.countDocuments({
+                event: "money.fund_released",
+                targetId: new Types.ObjectId(fundId),
+            }),
+        ).toBe(0);
+        // The rolled-back fund is still releasable by the normal path.
+        await inTx((s) => moneyService.releaseByClient(client.id, fundId, s));
+        expect((await FundModel.findById(fundId))?.status).toBe("released");
+        expect((await ledgerService.integrity()).ok).toBe(true);
+    });
+
+    it("treats a retried funding webhook as the same fund and never writes a second incoming posting", async () => {
+        await fee();
+        const { client, milestone, fundId } = await funded(3_000_000, 0);
+        const partnerRef = (await FundModel.findById(fundId))!.partnerRef;
+        await inTx((s) => moneyService.releaseByClient(client.id, fundId, s));
+
+        // A replayed provider webhook after settlement returns the same fund and changes nothing.
+        const replayed = await inTx((s) =>
+            moneyService.recordFunding({ milestoneId: milestone.id, partnerRef, via: "bKash" }, s),
+        );
+        expect(replayed).toBe(fundId);
+        expect(await FundModel.countDocuments({ milestoneId: milestone._id })).toBe(1);
+        expect(await LedgerEntryModel.countDocuments({ txKey: `fund:${fundId}:in` })).toBe(2);
+        expect((await FundModel.findById(fundId))?.status).toBe("released");
+
+        // A second partner reference for the same milestone is refused by the unique milestone rule.
+        await expect(
+            inTx((s) =>
+                moneyService.recordFunding(
+                    {
+                        milestoneId: milestone.id,
+                        partnerRef: `${partnerRef}-other`,
+                        via: "bKash",
+                    },
+                    s,
+                ),
+            ),
+        ).rejects.toMatchObject({ httpStatus: 409 });
+        expect(await FundModel.countDocuments({ milestoneId: milestone._id })).toBe(1);
+        expect((await ledgerService.integrity()).ok).toBe(true);
+    });
+
+    it("rounds a split half-up with no money lost, and settles concurrent fee sweeps and mark-paid once", async () => {
+        await fee(100);
+        const split = await funded(10_000_001, 0);
+        await inTx((s) =>
+            moneyService.applyDispute(
+                {
+                    disputeId: new Types.ObjectId().toString(),
+                    fundId: split.fundId,
+                    kind: "split",
+                    agencyPercent: 50,
+                },
+                s,
+            ),
+        );
+        const release = (await FundModel.findById(split.fundId))!.release!;
+        expect(release).toMatchObject({
+            how: "split",
+            agencyMinor: 5_000_001,
+            feeMinor: 50_000,
+            refundMinor: 5_000_000,
+        });
+        const settlement = await LedgerEntryModel.find({
+            txKey: `fund:${split.fundId}:settle`,
+        }).lean();
+        const debit = settlement
+            .filter((row) => row.direction === "debit")
+            .reduce((sum, row) => sum + row.amountMinor, 0);
+        const credit = settlement
+            .filter((row) => row.direction === "credit")
+            .reduce((sum, row) => sum + row.amountMinor, 0);
+        expect(debit).toBe(credit);
+        expect(credit).toBe(10_000_001);
+        expect(await RefundModel.countDocuments({ fundId: split.fundId })).toBe(1);
+        expect((await ledgerService.integrity()).ok).toBe(true);
+
+        // Two concurrent fee sweeps: one wins, the second sees no unswept fees.
+        const admin = await staffToken("admin");
+        const sweeps = await Promise.all([
+            post(admin, "/funds/sweep"),
+            post(admin, "/funds/sweep"),
+        ]);
+        expect(sweeps.map((r) => r.status).sort()).toEqual([200, 409]);
+        expect(await ledgerService.balance("fees_unswept")).toBe(0);
+
+        // Two concurrent mark-paid calls on a sent payout: one succeeds and one paid posting exists.
+        const ctx = await funded(20_000_000, 0);
+        await inTx((s) => moneyService.releaseByClient(ctx.client.id, ctx.fundId, s));
+        await verified(ctx.agency._id);
+        const payoutId = await inTx((s) =>
+            moneyService.requestPayout(
+                {
+                    agencyId: ctx.agency.id,
+                    amountMinor: 1_000_000,
+                    method: "bKash",
+                    accountName: "Money Studio",
+                    methodVerified: true,
+                },
+                s,
+            ),
+        );
+        expect((await post(admin, `/funds/payouts/${payoutId}/send`)).status).toBe(200);
+        const paid = await Promise.all([
+            post(admin, `/funds/payouts/${payoutId}/paid`),
+            post(admin, `/funds/payouts/${payoutId}/paid`),
+        ]);
+        expect(paid.map((r) => r.status).sort()).toEqual([200, 409]);
+        expect(await LedgerEntryModel.countDocuments({ txKey: `payout:${payoutId}:paid` })).toBe(2);
+        expect((await PayoutModel.findById(payoutId))?.status).toBe("paid");
+        expect((await ledgerService.integrity()).ok).toBe(true);
+    });
+});
+
+describe("invoices and credit notes (M14-T13, N-FIN-05, N-FIN-07)", () => {
+    it("issues a gap-free VAT-inclusive invoice in the funding transaction, with the DEMO issuer snapshot", async () => {
+        const { client, project, fundId } = await funded(1_150_000);
+        const invoice = await InvoiceModel.findOne({ fundId }).lean().exec();
+        expect(invoice).toMatchObject({
+            number: expect.stringMatching(/^INV-[A-F0-9]{6}-01$/),
+            kind: "invoice",
+            projectId: project._id,
+            billedTo: client._id,
+            billedToName: "Client Co",
+            purpose: "M1 · Portal",
+            amountMinor: 1_150_000,
+            netMinor: 1_000_000,
+            vatMinor: 150_000,
+            vatRateBps: 1500,
+            vatLabel: "15% VAT (DEMO)",
+            issuer: "ScopeWise (DEMO)",
+            issuerBin: "DEMO-BIN-0000000000",
+            retentionYears: 6,
+            status: "paid",
+        });
+        const audit = await AuditEventModel.findOne({
+            event: "money.invoice_issued",
+            targetId: invoice?._id,
+        })
+            .lean()
+            .exec();
+        expect(audit?.metadata).toMatchObject({
+            number: invoice?.number,
+            fundId,
+            amountMinor: 1_150_000,
+        });
+
+        // A second milestone on the same project takes the next number.
+        const second = await MilestoneModel.create({
+            projectId: project._id,
+            number: 2,
+            scope: "Phase two",
+            amountMinor: 500_000,
+            state: "in_progress",
+        });
+        await inTx((s) =>
+            moneyService.recordFunding(
+                { milestoneId: second.id, partnerRef: `PR-${++refSeq}`, via: "bKash" },
+                s,
+            ),
+        );
+        const next = await InvoiceModel.findOne({ milestoneNumber: 2 }).lean().exec();
+        expect(next?.number).toBe(`${invoice?.number.slice(0, -2)}02`);
+
+        // A rolled-back transaction does not burn a number (gap-free).
+        const freshProject = new Types.ObjectId();
+        await expect(
+            inTx(async (s) => {
+                await invoiceService.issueMilestoneInvoice(
+                    {
+                        projectId: freshProject,
+                        fundId: new Types.ObjectId(),
+                        clientId: client._id,
+                        milestoneNumber: 1,
+                        title: "Aborted",
+                        amountMinor: 100_000,
+                    },
+                    s,
+                );
+                throw new Error("abort");
+            }),
+        ).rejects.toThrow("abort");
+        const retried = await inTx((s) =>
+            invoiceService.issueMilestoneInvoice(
+                {
+                    projectId: freshProject,
+                    fundId: new Types.ObjectId(),
+                    clientId: client._id,
+                    milestoneNumber: 1,
+                    title: "Retried",
+                    amountMinor: 100_000,
+                },
+                s,
+            ),
+        );
+        expect(retried.number).toMatch(/-01$/);
+    });
+
+    it("issues a credit note with its own sequence when a refund settles, and shows invoices to project parties only", async () => {
+        await FeeVersionModel.deleteMany({});
+        const { client, agency, project, fundId } = await funded(10_000_000);
+        await fee(500);
+        const original = await InvoiceModel.findOne({ fundId }).lean().exec();
+        expect(original?.number).toMatch(/-01$/);
+
+        await inTx((s) =>
+            moneyService.applyDispute(
+                {
+                    disputeId: new Types.ObjectId().toString(),
+                    fundId,
+                    kind: "split",
+                    agencyPercent: 60,
+                },
+                s,
+            ),
+        );
+        const credit = await InvoiceModel.findOne({ fundId, kind: "credit_note" }).lean().exec();
+        expect(credit).toMatchObject({
+            number: expect.stringMatching(/^CN-[A-F0-9]{6}-01$/),
+            kind: "credit_note",
+            invoiceId: original?._id,
+            amountMinor: 4_000_000,
+            netMinor: 3_478_261,
+            vatMinor: 521_739,
+            vatRateBps: 1500,
+            issuer: original?.issuer,
+            issuerBin: original?.issuerBin,
+            status: "credited",
+        });
+        expect(await invoiceService.listForProject(client.id, project.id)).toHaveLength(2);
+        expect(await invoiceService.listForProject(agency.id, project.id)).toHaveLength(2);
+        const outsider = await customer("client", "Outsider");
+        await expect(invoiceService.listForProject(outsider.id, project.id)).rejects.toThrow(
+            /does not exist/,
+        );
     });
 });

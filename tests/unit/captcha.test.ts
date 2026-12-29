@@ -33,6 +33,52 @@ describe("verifyCaptcha", () => {
         );
     });
 
+    it("checks the configured action and hostname when supplied", async () => {
+        const answer = reply({
+            success: true,
+            action: "signup",
+            hostname: "app.scopewise.example",
+        });
+        const base = {
+            enforce: true,
+            secret: "s",
+            fetcher: answer,
+            action: "signup",
+            expectedHostnames: ["app.scopewise.example"],
+        };
+        expect(await verifyCaptcha("t", undefined, base)).toBe(true);
+        expect(await verifyCaptcha("t", undefined, { ...base, action: "forgot" })).toBe(false);
+        expect(
+            await verifyCaptcha("t", undefined, {
+                ...base,
+                expectedHostnames: ["other.example"],
+            }),
+        ).toBe(false);
+        expect(
+            await verifyCaptcha("t", undefined, {
+                ...base,
+                fetcher: reply({ success: true, action: "signup" }),
+            }),
+        ).toBe(false);
+    });
+
+    it("matches hostnames case-insensitively and ignores a trailing dot", async () => {
+        const answer = reply({
+            success: true,
+            action: "resend",
+            hostname: "App.ScopeWise.Example.",
+        });
+        expect(
+            await verifyCaptcha("t", undefined, {
+                enforce: true,
+                secret: "s",
+                fetcher: answer,
+                action: "resend",
+                expectedHostnames: ["app.scopewise.example"],
+            }),
+        ).toBe(true);
+    });
+
     it("fails closed when Turnstile is unreachable", async () => {
         const fetcher = vi.fn(async () => {
             throw new Error("network down");

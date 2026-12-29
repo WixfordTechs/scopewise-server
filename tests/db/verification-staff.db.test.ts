@@ -97,6 +97,7 @@ const seedStaff = async (email: string, role: StaffRole): Promise<string> => {
 
 const seedAgencyApplication = async (
     name: string,
+    minimumProjectMinor?: number,
 ): Promise<{ user: UserDoc; applicationId: string }> => {
     sequence += 1;
     const user = await UserModel.create({
@@ -118,7 +119,10 @@ const seedAgencyApplication = async (
     await request(app)
         .patch(`${customer_prefix}/profile/agency`)
         .set({ "x-user-bff-key": user_bff_secret, authorization: `Bearer ${token}` })
-        .send({ agencyName: name })
+        .send({
+            agencyName: name,
+            ...(minimumProjectMinor !== undefined && { minimumProjectMinor }),
+        })
         .expect(200);
     await request(app)
         .post(`${customer_prefix}/profile/agency/portfolio`)
@@ -217,7 +221,7 @@ describe("staff vetting endpoints (M8-T05)", () => {
 
     it("returns the application with its evidence and note history", async () => {
         const analyst = await seedStaff("analyst.detail@example.test", "analyst");
-        const { applicationId } = await seedAgencyApplication("Detail Studio");
+        const { applicationId } = await seedAgencyApplication("Detail Studio", 1_500_000);
 
         const detail = await request(app)
             .get(`${prefix}/verification/applications/${applicationId}`)
@@ -226,6 +230,7 @@ describe("staff vetting endpoints (M8-T05)", () => {
         expect(detail.body.data).toMatchObject({
             status: "new",
             agencyName: "Detail Studio",
+            minimumProjectMinor: 1_500_000,
             notes: [],
         });
         expect(detail.body.data.documents).toHaveLength(1);
@@ -396,26 +401,70 @@ describe("staff vetting endpoints (M8-T05)", () => {
 
     it("reviews a document, requiring a reason to reject it", async () => {
         const analyst = await seedStaff("analyst.docs@example.test", "analyst");
+        const support = await seedStaff("support.docs@example.test", "support");
         const { applicationId } = await seedAgencyApplication("Documents Studio");
         const application = await VerificationApplicationModel.findById(applicationId).exec();
         const mediaId = application?.documents[0]?.mediaId.toString() as string;
+        const version = application?.version as number;
+        const reviewPath = `${prefix}/verification/applications/${applicationId}/documents/${mediaId}/review`;
+
+        const wrongSpelling = await request(app)
+            .post(reviewPath)
+            .set({ ...staffAuth(analyst), "idempotency-key": key() })
+            .send({ version, mediaId, decision: "accepted" });
+        expect(wrongSpelling.status).toBe(400);
 
         const refused = await request(app)
-            .post(
-                `${prefix}/verification/applications/${applicationId}/documents/${mediaId}/review`,
-            )
+            .post(reviewPath)
             .set({ ...staffAuth(analyst), "idempotency-key": key() })
-            .send({ version: application?.version as number, mediaId, decision: "reject" });
+            .send({ version, mediaId, decision: "reject" });
         expect(refused.status).toBe(400);
 
+        const forbidden = await request(app)
+            .post(reviewPath)
+            .set({ ...staffAuth(support), "idempotency-key": key() })
+            .send({ version, mediaId, decision: "accept" });
+        expect(forbidden.status).toBe(403);
+
         const accepted = await request(app)
-            .post(
-                `${prefix}/verification/applications/${applicationId}/documents/${mediaId}/review`,
-            )
+            .post(reviewPath)
             .set({ ...staffAuth(analyst), "idempotency-key": key() })
-            .send({ version: application?.version as number, mediaId, decision: "accept" });
+            .send({ version, mediaId, decision: "accept" });
         expect(accepted.status).toBe(200);
         expect(accepted.body.data.documents[0].status).toBe("accepted");
+
+        const audit = await AuditEventModel.findOne({
+            event: "verification.check_changed",
+            "metadata.changedFields": `documents.${mediaId}`,
+        }).lean();
+        expect(audit).not.toBeNull();
+        expect(audit?.targetType).toBe("user");
+
+        const stale = await request(app)
+            .post(reviewPath)
+            .set({ ...staffAuth(analyst), "idempotency-key": key() })
+            .send({
+                version,
+                mediaId,
+                decision: "reject",
+                note: "Second opinion on the same copy.",
+            });
+        expect(stale.status).toBe(409);
+
+        const rejected = await request(app)
+            .post(reviewPath)
+            .set({ ...staffAuth(analyst), "idempotency-key": key() })
+            .send({
+                version: accepted.body.data.version,
+                mediaId,
+                decision: "reject",
+                note: "The trade licence page is cut off.",
+            });
+        expect(rejected.status).toBe(200);
+        expect(rejected.body.data.documents[0]).toMatchObject({
+            status: "rejected",
+            reviewNote: "The trade licence page is cut off.",
+        });
     });
 
     it("answers eligibility rules with the default, then versions and audits a change", async () => {

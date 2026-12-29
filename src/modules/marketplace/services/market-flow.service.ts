@@ -335,6 +335,39 @@ export class MarketFlowService {
             { session },
         ).exec();
         if (res.matchedCount === 0) throw new ConflictError("That project was just changed.");
+        // Publishing turns the source brief into a kept record: a submitted brief is never purged as an
+        // abandoned draft, so its scope, Scope Packs and estimate history stay with the live project.
+        if (project.briefId) {
+            const submittedAt = new Date();
+            const submitted = await BriefModel.findOneAndUpdate(
+                { _id: project.briefId, userId: oid(clientId), status: "draft" },
+                {
+                    $set: {
+                        status: "submitted",
+                        submittedAt,
+                        purgeAfter: null,
+                        updatedAt: submittedAt,
+                    },
+                    $inc: { version: 1 },
+                },
+                { session, returnDocument: "after" },
+            ).exec();
+            if (submitted) {
+                await this.audit.record(
+                    {
+                        event: "brief.submitted",
+                        actorId: clientId,
+                        targetType: "user",
+                        targetId: clientId,
+                        metadata: {
+                            briefId: project.briefId.toString(),
+                            version: submitted.version,
+                        },
+                    },
+                    { session },
+                );
+            }
+        }
         await this.audit.record(
             {
                 event: "market.project_published",
@@ -727,7 +760,7 @@ export class MarketFlowService {
                 status: { $in: ["submitted", "shortlisted"] },
             },
             { $set: { status: "withdrawn" } },
-            { session, new: false },
+            { session, returnDocument: "before" },
         ).exec();
         if (bid) {
             await this.audit.record(

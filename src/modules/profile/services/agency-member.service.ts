@@ -120,7 +120,7 @@ export class AgencyMemberService {
                       },
                       $unset: { removedAt: "", joinedAt: "" },
                   },
-                  { new: true },
+                  { returnDocument: "after" },
               ).exec()
             : await AgencyMemberModel.create({
                   agencyUserId: actor.agencyUserId,
@@ -153,7 +153,7 @@ export class AgencyMemberService {
         const doc = await AgencyMemberModel.findOneAndUpdate(
             { _id: member._id, agencyUserId: actor.agencyUserId },
             { $set: { role: input.role } },
-            { new: true },
+            { returnDocument: "after" },
         ).exec();
         if (!doc) throw new NotFoundError("That team member does not exist.");
 
@@ -177,7 +177,7 @@ export class AgencyMemberService {
         const doc = await AgencyMemberModel.findOneAndUpdate(
             { _id: member._id, agencyUserId: actor.agencyUserId },
             { $set: { status: "removed", removedAt: new Date() } },
-            { new: true },
+            { returnDocument: "after" },
         ).exec();
         if (!doc) throw new NotFoundError("That team member does not exist.");
 
@@ -220,7 +220,7 @@ export class AgencyMemberService {
         const doc = await AgencyMemberModel.findOneAndUpdate(
             { _id: member._id, userId: id, status: "invited" },
             { $set: { status: "active", joinedAt: new Date() } },
-            { new: true },
+            { returnDocument: "after" },
         ).exec();
         if (!doc) throw new ConflictError("That invitation is no longer open.");
 

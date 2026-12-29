@@ -28,6 +28,7 @@ import {
 } from "@modules/money/services/money-settings.service.js";
 import { fundsQuerySchema } from "@modules/money/money.schemas.js";
 import { ledgerService } from "@modules/money/services/ledger.service.js";
+import { invoiceService } from "@modules/money/services/invoice.service.js";
 
 /**
  * P8 staff routes. Viewing is `revenue` (finance, admin); fee versions are `fees`; every action that moves state in
@@ -96,7 +97,7 @@ export const createMoneyRouter = (): Router => {
                 refundsThisMonthMinor: done[0]?.n ?? 0,
                 subscriptions: [],
                 events: [],
-                invoices: [],
+                invoices: await invoiceService.staffList(),
             });
         }),
     );

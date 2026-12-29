@@ -30,6 +30,7 @@ import { PayoutModel } from "@modules/money/models/payout.model.js";
 import { RefundModel } from "@modules/money/models/refund.model.js";
 import { reconciliationService } from "@modules/money/services/reconciliation.service.js";
 import { feeService, type FeeService } from "@modules/money/services/fee.service.js";
+import { invoiceService, type InvoiceService } from "@modules/money/services/invoice.service.js";
 import {
     ledgerService,
     roundHalfUp,
@@ -56,6 +57,7 @@ export class MoneyService {
     constructor(
         private readonly ledger: LedgerService = ledgerService,
         private readonly fees: FeeService = feeService,
+        private readonly invoices: InvoiceService = invoiceService,
         private readonly audit: AuditService = auditService,
         private readonly eligibility: EligibilityService = eligibilityService,
     ) {}
@@ -124,6 +126,17 @@ export class MoneyService {
                         partyId: project.clientId,
                     },
                 ],
+            },
+            session,
+        );
+        await this.invoices.issueMilestoneInvoice(
+            {
+                projectId: project._id,
+                fundId: fund._id,
+                clientId: project.clientId,
+                milestoneNumber: milestone.number,
+                title: project.title,
+                amountMinor: milestone.amountMinor,
             },
             session,
         );
@@ -341,7 +354,7 @@ export class MoneyService {
             session,
         );
         if (refundMinor > 0) {
-            await RefundModel.create(
+            const [refund] = await RefundModel.create(
                 [
                     {
                         fundId: fund._id,
@@ -352,6 +365,16 @@ export class MoneyService {
                 ],
                 { session },
             );
+            if (refund) {
+                await this.invoices.issueCreditNoteForRefund(
+                    {
+                        fundId: fund._id,
+                        refundId: refund._id,
+                        amountMinor: refundMinor,
+                    },
+                    session,
+                );
+            }
         }
         if (plan.how === "client" || plan.how === "auto") {
             await MilestoneModel.updateOne(

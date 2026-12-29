@@ -1,22 +1,30 @@
 import { Types, type ClientSession } from "mongoose";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
+import { withTransaction } from "@shared/database/transaction.js";
 import {
+    BadRequestError,
     ConflictError,
     InvalidIdError,
     NotFoundError,
     PreconditionFailedError,
     ValidationError,
 } from "@shared/errors/app.error.js";
+import { cursorMeta, decodeCursor, encodeCursor, seekCondition } from "@shared/http/pagination.js";
 import {
     brief_draft_retention_days,
     brief_max_open_drafts,
+    brief_purge_batch_size,
     type BriefLanguage,
 } from "@modules/brief/brief.constants.js";
 import { BriefModel, type BriefDoc } from "@modules/brief/models/brief.model.js";
 import { BriefScopeModel } from "@modules/scope/models/brief-scope.model.js";
 import { ScopePackModel } from "@modules/scope/models/scope-pack.model.js";
 import { EstimateSnapshotModel } from "@modules/estimate/models/estimate-snapshot.model.js";
-import type { CreateBriefInput, UpdateBriefInput } from "@modules/brief/brief.schemas.js";
+import type {
+    BriefListQuery,
+    CreateBriefInput,
+    UpdateBriefInput,
+} from "@modules/brief/brief.schemas.js";
 
 /**
  * Brief intake (M9-T06): the customer's own brief, from first keystroke to a submitted record.
@@ -96,11 +104,45 @@ export class BriefService {
         return toView(created);
     }
 
-    public async list(userId: string) {
-        const rows = await BriefModel.find({ userId: new Types.ObjectId(userId) })
-            .sort({ createdAt: -1 })
+    public async list(userId: string, query: BriefListQuery = { limit: 20 }) {
+        const owner = new Types.ObjectId(userId);
+        const filter: Record<string, unknown> = { userId: owner };
+        if (query.cursor) {
+            const after = decodeCursor(query.cursor, ["createdAt", "id"] as const);
+            const createdAt = new Date(String(after.createdAt));
+            if (Number.isNaN(createdAt.getTime()) || !Types.ObjectId.isValid(String(after.id))) {
+                throw new BadRequestError("Invalid cursor");
+            }
+            Object.assign(
+                filter,
+                seekCondition({
+                    field: "createdAt",
+                    direction: "desc",
+                    value: createdAt,
+                    id: new Types.ObjectId(String(after.id)),
+                }),
+            );
+        }
+        const rows = await BriefModel.find(filter)
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(query.limit + 1)
+            .lean()
             .exec();
-        return rows.map(toView);
+        const page = rows.slice(0, query.limit);
+        const last = page.at(-1);
+        return {
+            briefs: page.map(toView),
+            meta: cursorMeta(query, {
+                items: page,
+                hasNext: rows.length > query.limit,
+                cursor: last
+                    ? encodeCursor({
+                          createdAt: last.createdAt.toISOString(),
+                          id: last._id.toString(),
+                      })
+                    : null,
+            }),
+        };
     }
 
     public async get(userId: string, briefId: string) {
@@ -138,7 +180,7 @@ export class BriefService {
                 },
                 $inc: { version: 1 },
             },
-            { new: true },
+            { returnDocument: "after" },
         ).exec();
         if (!updated) {
             throw new ConflictError(
@@ -175,7 +217,7 @@ export class BriefService {
                 $set: { status: "submitted", submittedAt: now, purgeAfter: null, updatedAt: now },
                 $inc: { version: 1 },
             },
-            { new: true },
+            { returnDocument: "after" },
         ).exec();
         if (!updated) {
             throw new ConflictError(
@@ -253,24 +295,58 @@ export class BriefService {
     /**
      * DS-11's 12-month rule: delete abandoned drafts whose purge date has passed. Submitted briefs never match —
      * their `purgeAfter` is null — so this sweep cannot remove the record of agreed work.
+     *
+     * Runs in bounded batches, each inside one transaction with its scope row, Scope Packs and estimate
+     * snapshots, so a large backlog cannot load every id at once or leave orphaned dependants behind. Stops
+     * cleanly between batches when the job's abort signal fires; the next tick resumes from the remaining rows.
      */
-    public async purgeAbandoned(now = new Date()): Promise<number> {
-        const doomed = await BriefModel.find({ status: "draft", purgeAfter: { $lte: now } })
-            .select({ _id: 1 })
-            .exec();
-        if (doomed.length === 0) return 0;
+    public async purgeAbandoned(
+        now = new Date(),
+        options: { readonly signal?: AbortSignal; readonly batchSize?: number } = {},
+    ): Promise<number> {
+        const batchSize = Math.max(1, Math.floor(options.batchSize ?? brief_purge_batch_size));
+        let purged = 0;
+        while (!options.signal?.aborted) {
+            const result = await withTransaction(async (session) => {
+                const doomed = await BriefModel.find({
+                    status: "draft",
+                    purgeAfter: { $lte: now },
+                })
+                    .sort({ _id: 1 })
+                    .limit(batchSize)
+                    .select({ _id: 1 })
+                    .session(session)
+                    .lean()
+                    .exec();
+                if (doomed.length === 0) return { purged: 0, done: true };
 
-        const result = await BriefModel.deleteMany({
-            _id: { $in: doomed.map((row) => row._id) },
-        }).exec();
-        // The scope row and its pack versions are part of the draft; an orphan scope would be a scope nobody
-        // can open.
-        await BriefScopeModel.deleteMany({ briefId: { $in: doomed.map((row) => row._id) } }).exec();
-        await ScopePackModel.deleteMany({ briefId: { $in: doomed.map((row) => row._id) } }).exec();
-        await EstimateSnapshotModel.deleteMany({
-            briefId: { $in: doomed.map((row) => row._id) },
-        }).exec();
-        return result.deletedCount;
+                const ids = doomed.map((row) => row._id);
+                // The scope row and its pack versions are part of the draft; an orphan scope would be a scope
+                // nobody can open. Dependants are removed with the brief in the same transaction.
+                await BriefScopeModel.deleteMany({ briefId: { $in: ids } })
+                    .session(session)
+                    .exec();
+                await ScopePackModel.deleteMany({ briefId: { $in: ids } })
+                    .session(session)
+                    .exec();
+                await EstimateSnapshotModel.deleteMany({ briefId: { $in: ids } })
+                    .session(session)
+                    .exec();
+                const deleted = await BriefModel.deleteMany({
+                    _id: { $in: ids },
+                    status: "draft",
+                })
+                    .session(session)
+                    .exec();
+                return {
+                    purged: deleted.deletedCount ?? 0,
+                    done: doomed.length < batchSize,
+                };
+            });
+            purged += result.purged;
+            if (result.done || result.purged === 0) break;
+        }
+        return purged;
     }
 }
 

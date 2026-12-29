@@ -4,6 +4,7 @@ import {
     UserNotificationModel,
     type UserNotificationDoc,
 } from "@modules/notifications/models/user-notification.model.js";
+import { notificationPreferenceService } from "@modules/notifications/services/notification-preference.service.js";
 
 const page_size = 30;
 
@@ -64,7 +65,7 @@ export class UserNotificationService {
         return { updated: result.modifiedCount, unreadCount: 0 };
     }
 
-    /** Creates the row once per outbox event; a redelivery is a no-op. */
+    /** Creates the row once per outbox event; a redelivery is a no-op. Muted optional categories are skipped. */
     public async createOnce(input: {
         userId: string;
         kind: string;
@@ -73,6 +74,7 @@ export class UserNotificationService {
         href: string;
         sourceEventId: string;
     }): Promise<void> {
+        if (!(await notificationPreferenceService.allows(input.userId, input.kind))) return;
         try {
             await UserNotificationModel.create({ ...input, userId: toId(input.userId) });
         } catch (error) {

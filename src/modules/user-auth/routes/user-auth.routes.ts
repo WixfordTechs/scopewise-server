@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { ipKeyGenerator } from "express-rate-limit";
 import { createRateLimiter } from "@shared/rate-limit/rate-limiter.js";
 import { asyncHandler } from "@utils/async.handler.js";
@@ -28,6 +28,7 @@ import {
     type PublicConsultationRequestInput,
 } from "@modules/crm/crm.schemas.js";
 import { registerMarketRoutes } from "@modules/marketplace/routes/market.customer.routes.js";
+import { emptyBodySchema } from "@modules/marketplace/marketplace.schemas.js";
 import { legalPageParamSchema, legalService } from "@modules/settings/legal.service.js";
 import { consentService } from "@modules/crm/services/consent.service.js";
 import { crmService } from "@modules/crm/services/crm.service.js";
@@ -35,8 +36,15 @@ import { consultationService } from "@modules/crm/services/consultation.service.
 import { withTransaction } from "@shared/database/transaction.js";
 import { ApiResponse } from "@shared/http/api-response.js";
 import { userNotificationService } from "@modules/notifications/services/user-notification.service.js";
+import {
+    notificationPreferenceService,
+    type NotificationCategory,
+} from "@modules/notifications/services/notification-preference.service.js";
+import { updateNotificationPreferencesSchema } from "@modules/notifications/notifications.schemas.js";
 import { saveAgencyRateCardSchema } from "@modules/rates/rate-card.schemas.js";
 import { ClientProfileController } from "@modules/profile/controllers/client-profile.controller.js";
+import { file_upload_body_limit } from "@modules/media/services/file.service.js";
+import { requireUploadSlot } from "@shared/media/upload-concurrency.middleware.js";
 import {
     applyForVerificationSchema,
     attachVerificationDocumentSchema,
@@ -110,6 +118,27 @@ export const createUserAuthRouter = (): Router => {
         ...anyCustomer,
         asyncHandler(async (req, res) => {
             ApiResponse.ok(res, await userNotificationService.markAllRead(customerId(req)));
+        }),
+    );
+    router.get(
+        "/notifications/preferences",
+        ...anyCustomer,
+        asyncHandler(async (req, res) => {
+            ApiResponse.ok(res, await notificationPreferenceService.get(customerId(req)));
+        }),
+    );
+    router.patch(
+        "/notifications/preferences",
+        ...anyCustomer,
+        validateBody(updateNotificationPreferencesSchema),
+        asyncHandler(async (req, res) => {
+            ApiResponse.ok(
+                res,
+                await notificationPreferenceService.update(
+                    customerId(req),
+                    req.body as Partial<Record<NotificationCategory, boolean>>,
+                ),
+            );
         }),
     );
     router.patch(
@@ -223,6 +252,24 @@ export const createUserAuthRouter = (): Router => {
         authenticateUser(),
         requireUserRole("client", "agency"),
         asyncHandler(ClientProfileController.verification),
+    );
+
+    // M7/M8: agency-owned media uploads for portfolio entries and verification evidence.
+    router.post(
+        "/profile/media/:purpose",
+        requireUserBff(),
+        authenticateUser(),
+        requireUserRole("agency"),
+        requireUploadSlot(),
+        express.raw({ type: () => true, limit: file_upload_body_limit }),
+        asyncHandler(ClientProfileController.profileMedia),
+    );
+    router.get(
+        "/profile/verification/application",
+        requireUserBff(),
+        authenticateUser(),
+        requireUserRole("agency"),
+        asyncHandler(ClientProfileController.verificationApplication),
     );
 
     // M8 (N-VET-01): the agency's own side of vetting. Evidence is attached first — that attach is what
@@ -482,6 +529,8 @@ export const createUserAuthRouter = (): Router => {
     router.post(
         "/briefs/:briefId/estimates",
         ...clientProfileGuards,
+        // The server prices the locked Scope Pack; a client cannot post hours or a total.
+        validateBody(emptyBodySchema),
         idempotentCommand(
             {
                 operationId: "estimate.create",

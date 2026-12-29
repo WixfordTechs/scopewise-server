@@ -14,7 +14,7 @@ import { userRoleRepository } from "@modules/user-auth/repositories/user-role.re
 import { UserVerificationService } from "@modules/user-auth/services/user-verification.service.js";
 import { OutboxModel } from "@shared/outbox/outbox.model.js";
 import { connectIsolatedDb } from "./helpers.js";
-import { driveOutbox, waitForOutboxMail } from "./outbox-drive.js";
+import { driveOutbox } from "./outbox-drive.js";
 
 interface Sent {
     to: string;

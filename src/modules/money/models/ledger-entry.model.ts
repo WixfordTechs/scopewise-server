@@ -68,6 +68,9 @@ for (const hook of [
 ] as const) {
     schema.pre(hook, refuse);
 }
+schema.pre("bulkWrite", () => {
+    refuse();
+});
 schema.pre("save", function () {
     if (!this.isNew) refuse();
 });

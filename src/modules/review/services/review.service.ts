@@ -33,7 +33,6 @@ import {
 import {
     ReviewModel,
     type ReviewDoc,
-    type ReviewHours,
     type ReviewScopeItem,
     type ReviewStatus,
 } from "@modules/review/models/review.model.js";

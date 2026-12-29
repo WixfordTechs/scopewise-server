@@ -11,9 +11,23 @@ allowBuilds:
   mongodb-memory-server: false
 
 # GHSA-rfgr-cjwv-66j6: node-semver ReDoS below 7.8.6 (reached through firebase-admin > jsonwebtoken).
+minimumReleaseAgeExclude:
+  - glob@15.0.9
+  - minimatch@11.0.19
+
 overrides:
   "semver@>=7.0.0 <7.8.6": "7.8.6"
   # basic-ftp advisories reached through puppeteer-core > @puppeteer/browsers > proxy-agent.
   "basic-ftp@<6.2.4": "6.2.4"
   # zod memory-exhaustion advisory reached through puppeteer-core > chromium-bidi.
   "zod@<4.6.6": "4.6.6"
+  # The official shurjopay@0.12.1 SDK declares axios ^0.24.0, which has multiple SSRF/prototype-pollution
+  # advisories. The SDK only uses axios.post()/axios(config); force patched 1.x. Remove when the SDK updates.
+  "axios@>=0.24.0 <1.22.0": "1.22.0"
+  # shurjopay lists its test runner `mocha` as a production dependency; runtime code never imports it.
+  # Force a patched version and its transitive test tooling; remove when the SDK removes the dependency.
+  "mocha@<12.0.3": "12.0.3"
+  "glob@<=14.0.5": "15.0.9"
+  "minimatch@>=7.0.0 <11.0.19": "11.0.19"
+  "serialize-javascript@<7.1.5": "7.1.5"
+  "js-yaml@<5.6.1": "5.6.1"

@@ -13,15 +13,23 @@ writes `docs/openapi.json`). No hand-written schema duplicates it.
 - Adapters read responses through `DataOf<path, method>` types and are covered by
   `src/features/live-adapters.contract.test.ts`.
 
-## Web (not done)
+## Web (done)
 
-`scopewise-web` types responses by hand (`src/features/market/types.ts` and per-feature types), so a server
-change can drift without a failing test. Plan item R8-01: add the same three scripts, generate
-`src/lib/api/generated/schema.d.ts`, and replace the hand-written response types screen by screen as each
-workspace screen moves to the live API (phases R2 to R4).
+`scopewise-web` uses the same generation and drift-check model (R8-01):
+
+- `src/lib/api/openapi.json` is the committed OpenAPI mirror of this document; `pnpm api:sync`,
+  `api:generate`, `api:check` and `api:mirror-check` mirror the admin scripts.
+- `src/lib/api/generated/schema.d.ts` is generated with `openapi-typescript`; `src/lib/api/generated/index.ts`
+  exposes `DataOf`, `BodyOf`, `QueryOf` and `ApiErrorBody` over it.
+- Feature wire types are aliases over those helpers: market/quote/delivery (`9c50c38`, `src/features/market/types.ts`),
+  plan (`src/features/plan/types.ts`), quotes (`src/features/quotes/types.ts`), marketplace profile
+  (`6a73381`, `src/features/marketplace-profile/types.ts`) and customer account/auth/notifications/leads/legal
+  (`6afb05b`). Pure UI projections stay explicit (`CurrentCustomer`, `ConsentWording`, editor `Pick` subsets).
+- Compile-time drift guards live in `tests/unit/market-contract.test.ts`,
+  `tests/unit/marketplace-profile-contract.test.ts` and `tests/unit/customer-account-contract.test.ts`.
+- CI checks out this repository at the pinned ref and runs `pnpm api:mirror-check` + `pnpm api:check`.
 
 ## Rule for new endpoints
 
 Add the route to the server's endpoint registry first, regenerate the OpenAPI document, then run `api:sync`
-in the admin (and in the web once R8-01 lands). A pull request that changes a route without regenerating
-fails `api:check`.
+in the admin and the web. A pull request that changes a route without regenerating fails `api:check`.

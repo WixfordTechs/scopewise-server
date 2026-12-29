@@ -8,8 +8,20 @@
  * replaces it in admin Settings before production. Refuses to run in production, needs one admin staff account
  * (`pnpm seed:staff`), and never touches a page that already has a published version.
  */
+import {
+    demo_bdt,
+    demo_fee_percent,
+    demo_fee_versions,
+    demo_invoice,
+} from "@modules/money/demo-finance.constants.js";
+
 const mark_en = "DEMO CONTENT — replace before launch.";
 const mark_bn = "ডেমো কনটেন্ট — চালুর আগে বদলাতে হবে।";
+
+const fee_percent = demo_fee_percent(demo_fee_versions.transaction.value);
+const subscription = demo_bdt(demo_fee_versions.subscription.value);
+const sponsorship = demo_bdt(demo_fee_versions.sponsorship.value);
+const introduction = demo_bdt(demo_fee_versions.introduction.value);
 
 const pages = {
     privacy: {
@@ -25,8 +37,8 @@ const pages = {
         bn: `${mark_bn}\n\nর‍্যাঙ্কিং কীভাবে কাজ করে\nপ্রতিটি প্রজেক্টের জন্য এজেন্সি ০ থেকে ১০০ ফিট স্কোর পায়। হিসাব হয় ছয়টি বিষয়ে: দক্ষতার মিল, অনুরূপ কাজ, বাজেট মিল, সময়সীমা মিল, রিভিউয়ের মান ও সাড়ার গতি। সব এজেন্সির জন্য নিয়ম একই।\n\nপেইড প্লেসমেন্ট কখনো ফিট স্কোর বদলায় না। স্পনসরড এজেন্সিকে "Sponsored" লেবেল দেওয়া হয় এবং চিহ্নিত অবস্থানে দেখা যেতে পারে, কিন্তু স্কোর অন্যদের মতোই হিসাব হয়।\n\nকোনো প্রজেক্টে ৬০-এর নিচে স্কোর পেলে এজেন্সি সেই প্রজেক্টে তালিকাভুক্ত হয় না।`,
     },
     fees: {
-        en: `${mark_en}\n\nFee rules\n- Posting a project and receiving bids is free for clients.\n- ScopeWise takes a platform fee of 1% of each milestone when it is released to the agency.\n- Agencies pay a monthly subscription and may buy sponsorship for visibility.\n- An introduction fee applies once, when a client approves a connection with an agency.\n- All amounts are in Bangladeshi taka (BDT). Fees in force when you fund a milestone are the fees that apply to it.\n\nThe current figures are shown in the fee table in the app. These demo figures are not final.`,
-        bn: `${mark_bn}\n\nফি-র নিয়ম\n- প্রজেক্ট পোস্ট করা ও বিড পাওয়া ক্লায়েন্টদের জন্য বিনামূল্যে।\n- এজেন্সিকে মাইলস্টোনের টাকা ছাড়ার সময় ScopeWise প্রতিটি মাইলস্টোনের ১% প্ল্যাটফর্ম ফি নেয়।\n- এজেন্সি মাসিক সাবস্ক্রিপশন দেয় এবং দৃশ্যমানতার জন্য স্পনসরশিপ কিনতে পারে।\n- ক্লায়েন্ট কোনো এজেন্সির সাথে সংযোগ অনুমোদন করলে একবার পরিচয় ফি প্রযোজ্য।\n- সব অঙ্ক বাংলাদেশি টাকায় (BDT)। মাইলস্টোনে অর্থ জমা দেওয়ার সময় যে ফি চালু থাকে সেটিই তার জন্য প্রযোজ্য।\n\nবর্তমান অঙ্ক অ্যাপের ফি-টেবিলে দেখানো আছে। এই ডেমো অঙ্ক চূড়ান্ত নয়।`,
+        en: `${mark_en}\n\nFee rules (DEMO values — not approved commercial terms)\n- Posting a project and receiving bids is free for clients.\n- ScopeWise takes a platform fee of ${fee_percent} of each milestone when it is released to the agency.\n- Agencies pay ${subscription} per month for the subscription and may buy sponsorship for ${sponsorship} per campaign.\n- An introduction fee of ${introduction} applies once, when a client approves a connection with an agency.\n- No fee applies to money refunded to a client.\n- All amounts are in Bangladeshi taka (BDT). Fees in force when you fund a milestone are the fees that apply to it.\n- DEMO invoices use issuer ${demo_invoice.issuer}, BIN ${demo_invoice.bin}, ${demo_invoice.vatLabel} and are kept for ${demo_invoice.retentionYears} years until the accountant and lawyer supply the real values.\n\nThe current figures are shown in the fee table in the app. These demo figures are not final.`,
+        bn: `${mark_bn}\n\nফি-র নিয়ম (ডেমো অঙ্ক — অনুমোদিত বাণিজ্যিক শর্ত নয়)\n- প্রজেক্ট পোস্ট করা ও বিড পাওয়া ক্লায়েন্টদের জন্য বিনামূল্যে।\n- এজেন্সিকে মাইলস্টোনের টাকা ছাড়ার সময় ScopeWise প্রতিটি মাইলস্টোনের ${fee_percent} প্ল্যাটফর্ম ফি নেয়।\n- এজেন্সি মাসিক সাবস্ক্রিপশনের জন্য ${subscription} দেয় এবং দৃশ্যমানতার জন্য স্পনসরশিপ ${sponsorship} (প্রতি ক্যাম্পেইন) কিনতে পারে।\n- ক্লায়েন্ট কোনো এজেন্সির সাথে সংযোগ অনুমোদন করলে একবার ${introduction} পরিচয় ফি প্রযোজ্য।\n- ক্লায়েন্টকে ফেরত দেওয়া অর্থের উপর কোনো ফি প্রযোজ্য নয়।\n- সব অঙ্ক বাংলাদেশি টাকায় (BDT)। মাইলস্টোনে অর্থ জমা দেওয়ার সময় যে ফি চালু থাকে সেটিই তার জন্য প্রযোজ্য।\n- ডেমো ইনভয়েসে ইস্যুয়ার ${demo_invoice.issuer}, BIN ${demo_invoice.bin}, ${demo_invoice.vatLabel} এবং ${demo_invoice.retentionYears} বছর সংরক্ষণ দেখানো হয় — অ্যাকাউন্ট্যান্ট ও আইনজীবী আসল মান দেওয়ার আগ পর্যন্ত।\n\nবর্তমান অঙ্ক অ্যাপের ফি-টেবিলে দেখানো আছে। এই ডেমো অঙ্ক চূড়ান্ত নয়।`,
     },
     nda: {
         en: `${mark_en}\n\nMutual Non-Disclosure Agreement\n\nThis agreement is between the client who published the project and the agency that asks to see its full documents (together, "the parties").\n\n1. Confidential information means the project brief, scope documents, designs, data, business plans and any material marked or reasonably understood to be private.\n2. Each party will use the other's confidential information only to assess and deliver this project, and will not share it with anyone who does not need it for that purpose.\n3. These duties do not cover information that is already public, was known before, or is received lawfully from someone else.\n4. The duties last for 2 years from the date of acceptance and survive the end of any project.\n5. On request, a party will delete or return the other's confidential information.\n6. Acceptance is recorded with your name, time and the version of this text.`,

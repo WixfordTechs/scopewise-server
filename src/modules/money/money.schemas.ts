@@ -203,13 +203,38 @@ export const revenueSnapshotSchema = z
     })
     .strict();
 
+export const invoiceViewSchema = z
+    .object({
+        id: z.string(),
+        number: z.string(),
+        kind: z.enum(["invoice", "credit_note"]),
+        projectId: z.string(),
+        fundId: z.string().nullable(),
+        invoiceId: z.string().nullable(),
+        milestoneNumber: z.number().int().nullable(),
+        billedTo: z.string(),
+        purpose: z.string(),
+        amountMinor: z.number().int(),
+        netMinor: z.number().int(),
+        vatMinor: z.number().int(),
+        vatRateBps: z.number().int(),
+        vatLabel: z.string(),
+        issuer: z.string(),
+        issuerBin: z.string(),
+        status: z.enum(["paid", "credited"]),
+        issuedAt: iso,
+    })
+    .strict();
+
+export const invoiceListSchema = z.object({ invoices: z.array(invoiceViewSchema) }).strict();
+
 export const paymentsSnapshotSchema = z
     .object({
-        providerConfigured: z.literal(false),
+        providerConfigured: z.boolean(),
         refundsThisMonthMinor: z.number().int(),
         subscriptions: z.array(z.object({ id: z.string() }).strict()),
         events: z.array(z.object({ id: z.string() }).strict()),
-        invoices: z.array(z.object({ id: z.string() }).strict()),
+        invoices: z.array(invoiceViewSchema),
     })
     .strict();
 

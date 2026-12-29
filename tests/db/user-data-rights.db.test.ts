@@ -236,7 +236,7 @@ describe("erasure", () => {
     });
 
     it("anonymises the customer's briefs and keeps the text (DS-11)", async () => {
-        const { user, token } = await makeUser();
+        const { token } = await makeUser();
         const created = await request(app)
             .post(`${base}/briefs`)
             .set(bff(token))

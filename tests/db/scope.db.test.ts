@@ -77,6 +77,17 @@ describe("questions and answers (M9-T09)", () => {
         const saas = await scopeService.questionsFor(userId, briefId);
         expect(saas.questions.map((q) => q.id)).toContain("team");
         expect(saas.questions.map((q) => q.id)).not.toContain("seller");
+
+        // The next question is the first one still unanswered; an answered question does not come back.
+        const scope = await scopeService.getScope(userId, briefId);
+        expect(scope.nextQuestions.map((q) => q.id)).toEqual([
+            "team",
+            "platform",
+            "pay",
+            "integ",
+            "login",
+            "phase",
+        ]);
     });
 
     it("derives confirmed, assumed, excluded, review items and open questions", () => {

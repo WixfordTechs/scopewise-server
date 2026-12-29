@@ -1,6 +1,8 @@
 import type { ErrorRequestHandler, Request, Response } from "express";
 import { ErrorNormalizer, type NormalizedError } from "@shared/errors/error.normalizer.js";
 import type { ErrorEnvelope } from "@shared/errors/app.error.js";
+import { reportUnexpectedError } from "@shared/errors/error-reporter.js";
+import { env } from "@config/env.js";
 import { logger } from "@utils/logger.js";
 import { getRequestId } from "@middleware/request-context.middleware.js";
 
@@ -64,6 +66,16 @@ export class ErrorMiddleware {
         if (normalized.isUnexpected) {
             // Bugs and dependency failures: full stack + cause, error level.
             logger.error({ ...context, err: normalized.cause }, "Unhandled request error");
+            const matched = req.route as { path?: unknown } | undefined;
+            reportUnexpectedError({
+                code: normalized.code,
+                statusCode: normalized.statusCode,
+                requestId,
+                method: req.method,
+                route: typeof matched?.path === "string" ? matched.path : "(unmatched)",
+                environment: env.NODE_ENV,
+                occurredAt: new Date().toISOString(),
+            });
             return;
         }
 

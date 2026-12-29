@@ -1,6 +1,5 @@
 import { Schema, model, type Types } from "mongoose";
 import {
-    verification_checks,
     verification_statuses,
     type VerificationReadModel,
 } from "@modules/profile/models/client-profile.model.js";

@@ -17,7 +17,7 @@ import {
 } from "@modules/user-auth/constants/user-auth.constants.js";
 import { OutboxModel } from "@shared/outbox/outbox.model.js";
 import { connectIsolatedDb } from "./helpers.js";
-import { driveOutbox, waitForOutboxMail } from "./outbox-drive.js";
+import { driveOutbox } from "./outbox-drive.js";
 
 interface Sent {
     to: string;

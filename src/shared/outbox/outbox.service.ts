@@ -14,6 +14,13 @@ export interface EnqueueInput {
 }
 
 const one_minute_ms = 60_000;
+/** Hard ceiling on one claim batch; callers cannot request an unbounded worker batch. */
+export const outbox_claim_batch_max = 100;
+/** Most stuck processing rows one release pass may load; the next tick continues the backlog. */
+const stuck_release_batch = 200;
+
+/** Per-event delivery timeout so one slow handler cannot hold the worker indefinitely. */
+export const outbox_delivery_timeout_ms = 30_000;
 
 /**
  * Exponential backoff schedule (infrastructure default until X-NOT-01
@@ -75,24 +82,32 @@ export class OutboxService {
         return doc as OutboxDoc;
     }
 
-    /** Claims the oldest due batch for this worker (lease via claimedBy). */
+    /**
+     * Atomically claims up to `limit` due rows for this worker (lease via claimedBy).
+     *
+     * Each claim is a single conditional findOneAndUpdate on a pending due row, repeated up to the clamped batch
+     * size. Concurrent workers cannot win the same row, and the worker never pre-loads an unbounded candidate
+     * list because a competing worker may claim it first. The ceiling is code-defined, so a caller cannot make
+     * the worker load an unbounded batch.
+     */
     public async claimBatch(
         workerId: string,
         limit: number,
         now = new Date(),
     ): Promise<OutboxDoc[]> {
-        const due = await OutboxModel.find({ status: "pending", nextAttemptAt: { $lte: now } })
-            .sort({ createdAt: 1 })
-            .limit(limit)
-            .exec();
+        const max = Number.isFinite(limit)
+            ? Math.min(Math.max(Math.trunc(limit), 0), outbox_claim_batch_max)
+            : 0;
+        if (max === 0) return [];
         const claimed: OutboxDoc[] = [];
-        for (const doc of due) {
+        for (let index = 0; index < max; index += 1) {
             const won = await OutboxModel.findOneAndUpdate(
-                { _id: doc._id, status: "pending" },
+                { status: "pending", nextAttemptAt: { $lte: now } },
                 { $set: { status: "processing", claimedBy: workerId, claimedAt: now } },
-                { returnDocument: "after" },
+                { sort: { createdAt: 1 }, returnDocument: "after" },
             ).exec();
-            if (won) claimed.push(won);
+            if (!won) break;
+            claimed.push(won);
         }
         return claimed;
     }
@@ -113,14 +128,17 @@ export class OutboxService {
     /**
      * Marks a claimed row delivered.
      *
-     * Returns `false` when the row is no longer owned by this worker (claim
-     * gone or reclaimed). Callers must only count a delivery metric when this
-     * returns `true`, otherwise a lost lease would be counted as a success.
+     * The update is conditional on the row still being `processing` and still owned by the same worker
+     * (`claimedBy`), so a stale worker whose lease was recovered and reclaimed cannot acknowledge or overwrite a
+     * newer lease. Returns `false` in that case; callers must only count a delivery metric on `true`.
      */
-    public async markDelivered(id: string, now = new Date()): Promise<boolean> {
+    public async markDelivered(id: string, workerId: string, now = new Date()): Promise<boolean> {
         const result = await OutboxModel.updateOne(
-            { _id: id, status: "processing" },
-            { $set: { status: "delivered", deliveredAt: now } },
+            { _id: id, status: "processing", claimedBy: workerId },
+            {
+                $set: { status: "delivered", deliveredAt: now },
+                $unset: { claimedBy: "", claimedAt: "" },
+            },
         ).exec();
         return result.matchedCount === 1;
     }
@@ -139,7 +157,12 @@ export class OutboxService {
         const attempts = doc.attempts + 1;
         const dead = attempts >= outbox_max_attempts;
         const result = await OutboxModel.updateOne(
-            { _id: doc._id, status: "processing", claimedBy: doc.claimedBy },
+            {
+                _id: doc._id,
+                status: "processing",
+                claimedBy: doc.claimedBy,
+                ...(doc.claimedAt ? { claimedAt: doc.claimedAt } : {}),
+            },
             {
                 $set: {
                     status: dead ? "failed" : "pending",
@@ -172,12 +195,17 @@ export class OutboxService {
      * dead-lettered, so the worker can emit bounded delivery metrics for lease
      * recovery instead of leaving it observable only through a log line.
      */
-    public async releaseStuck(olderThan: Date): Promise<StuckRelease> {
+    public async releaseStuck(olderThan: Date, limit = stuck_release_batch): Promise<StuckRelease> {
+        const batch = Number.isFinite(limit)
+            ? Math.min(Math.max(Math.trunc(limit), 1), stuck_release_batch)
+            : 1;
         const stuck = await OutboxModel.find({
             status: "processing",
             claimedAt: { $lt: olderThan },
         })
-            .select({ _id: 1, attempts: 1, type: 1 })
+            .sort({ claimedAt: 1, _id: 1 })
+            .limit(batch)
+            .select({ _id: 1, eventId: 1, attempts: 1, type: 1 })
             .lean()
             .exec();
         const deadLetteredTypes: string[] = [];
@@ -203,7 +231,7 @@ export class OutboxService {
             if (dead) {
                 deadLetteredTypes.push(row.type);
                 logger.error(
-                    { eventId: row._id.toString(), type: row.type, attempts },
+                    { eventId: row.eventId, type: row.type, attempts },
                     "outbox event dead-lettered after stuck-lease release",
                 );
             }
@@ -230,7 +258,8 @@ export class OutboxService {
             status: { $in: ["pending", "processing"] },
             ...(types.length > 0 && { type: { $nin: [...types] } }),
         }).exec();
-        return { byType, unhandled };
+        const active = await OutboxModel.countDocuments({ status: "processing" }).exec();
+        return { byType, unhandled, active };
     }
 }
 
@@ -243,11 +272,18 @@ export interface StuckRelease {
 export interface PendingCounts {
     readonly byType: Readonly<Record<string, number>>;
     readonly unhandled: number;
+    /** Rows currently leased by a worker (`status=processing`), label-free. */
+    readonly active: number;
 }
 
 export const outboxService = new OutboxService();
 
-export type OutboxHandler = (doc: OutboxDoc) => Promise<void>;
+export interface OutboxHandlerContext {
+    /** Aborts when the scheduler shuts down or the per-event delivery timeout fires. */
+    readonly signal: AbortSignal;
+}
+
+export type OutboxHandler = (doc: OutboxDoc, context?: OutboxHandlerContext) => Promise<void>;
 
 /** Registry of event-type handlers. Empty until policy-approved handlers land. */
 export class OutboxHandlers {

@@ -28,23 +28,45 @@ lease scheduler ──► outbox-delivery job (30s tick, 120s lease)
   sparse `dedupeKey` (one logical delivery enqueues once);
   `attempts`/`nextAttemptAt` backoff state; `claimedBy`/`claimedAt` lease.
 - **Service** `src/shared/outbox/outbox.service.ts`: transactional
-  `enqueue(session)`, atomic conditional `claimBatch`, ownership-checked
-  `markDelivered`/`markFailed` (no-op if another worker owns the row),
-  `releaseClaim` (no attempt consumed), `releaseStuck` (crashed attempt
-  counted, dead-letters at the ceiling). Backoff 1m→5m→30m→2h→12h and
-  ceiling 5 are the pre-existing infrastructure defaults — **unchanged**
-  pending X-NOT-01.
+  `enqueue(session)`, atomic conditional `claimBatch` (one
+  conditional `findOneAndUpdate` per event, hard ceiling
+  `outbox_claim_batch_max = 100`, no unbounded candidate pre-load),
+  ownership-checked `markDelivered(id, workerId)` / `markFailed` (both
+  fence on `status: processing` + `claimedBy`, and `markFailed` also
+  checks the claimed timestamp, so a stale worker cannot acknowledge or
+  overwrite a newer lease), `releaseClaim` (no attempt consumed),
+  `releaseStuck` (crashed attempt counted, dead-letters at the ceiling,
+  batch ≤ 200). Backoff 1m→5m→30m→2h→12h and ceiling 5 are the
+  pre-existing infrastructure defaults — **unchanged** pending X-NOT-01.
+  All handler errors are retryable until the attempt ceiling; the
+  terminal `failed` row (dead-letter) is the permanent-failure state
+  (no early permanent-error classification was invented).
 - **Worker** `src/shared/outbox/outbox.worker.ts` (`outbox-delivery`, 30s,
   lease 120s) on the Mongo-lease scheduler. Runs **only** on the lease
-  holder, so exactly one process polls per deployment. Unhandled types
-  stay `pending`, are logged + counted (`no_handler`), and never consume
-  attempts or fake-deliver. Scheduler-level tick retries are scheduler
-  policy; per-event retry ownership is the worker's.
+  holder, so exactly one process polls per deployment. Each tick claims at
+  most 20 rows (strict max; clamp 100 at the service boundary). Every
+  handler invocation has a 30s per-event timeout (`outbox_delivery_timeout_ms`,
+  below the 120s scheduler lease) and receives an `AbortSignal` that fires
+  on timeout, scheduler shutdown or lease loss, so one slow event cannot
+  block the worker indefinitely. On shutdown/abort the worker releases
+  unacknowledged claims back to `pending` without consuming an attempt
+  (the next tick resumes); a completed delivery is still acknowledged if
+  the handler resolved. Unhandled types stay `pending`, are logged +
+  counted (`no_handler`), and never consume attempts or fake-deliver.
+  Scheduler-level tick retries are scheduler policy; per-event retry
+  ownership is the worker's.
 - **Observability** (audited and corrected in M2-T10):
   - `outbox_deliveries_total{type,outcome}` with the bounded outcome enum
-    `delivered|retry|dead_letter|no_handler|superseded`. `type` comes from
-    the handler registry / stored event type; no payload, recipient or
-    error text is ever a label.
+    `delivered|retry|dead_letter|no_handler|superseded|aborted` (`retry` is
+    a retryable failure, `dead_letter` is the permanent failure at the
+    ceiling, `aborted` is a shutdown release without an attempt). `type`
+    comes from the handler registry / stored event type; no payload,
+    recipient or error text is ever a label.
+  - `outbox_delivery_attempts_total{type}` counts handler invocations;
+    `outbox_delivery_duration_seconds{outcome}` records latency with the
+    bounded outcome label only; `outbox_active_leases` and
+    `outbox_lease_recoveries_total` are label-free gauges/counters for
+    in-flight claims and expired-lease recovery.
   - `outbox_pending{type}` for **registered** types only, plus
     `outbox_pending_unhandled` (no `type` label) for rows whose type has no
     handler. The unhandled backlog is therefore visible without opening a
@@ -60,9 +82,12 @@ lease scheduler ──► outbox-delivery job (30s tick, 120s lease)
     row (truncated to 500 chars) and is never a metric label.
 
 Delivery is **at-least-once**: a crash after handler success but before
-the delivered-mark redelivers. Every handler is idempotent:
-mail handlers re-verify the token/code row (a spent/expired row stops
-redelivery from re-sending), staff creation is keyed by `sourceEventId`.
+the delivered-mark redelivers (not exactly-once external delivery), so a
+duplicate external send is possible after a mid-delivery crash. Every
+handler's internal side effect is idempotent: mail handlers re-verify the
+token/code row (a spent/expired row stops redelivery from re-sending),
+staff creation is keyed by `sourceEventId`, and retries keep the same
+stable `eventId`/`dedupeKey`.
 
 ## 2. Approved handlers (registered at boot)
 
@@ -205,24 +230,40 @@ redelivery of one `sourceEventId` returns the existing row.
 nextAttemptAt=now` (no automated replay UI exists — do not invent one
   without approval).
 - **Worker crash recovery**: claimed rows older than 10 minutes are
-  released, the crashed attempt counted, and delivery resumes on a later
-  tick (verified in `outbox-delivery.db.test.ts`).
-- **Scheduler/lease ownership** is unchanged (see Operations runbook §3);
-  graceful shutdown stops the scheduler and awaits in-flight ticks, so
-  claimed rows are either finished or become stuck-release candidates.
+  released in batches of ≤ 200, the crashed attempt counted, and delivery
+  resumes on a later tick (`outbox_lease_recoveries_total` increments).
+  Verified in `outbox-delivery.db.test.ts` and
+  `outbox-reliability.db.test.ts` (crash before delivery, crash after side
+  effect before acknowledgement, expired lease recovery, stale-worker
+  fencing, concurrent claim, timeout, shutdown/abort and batch bounds).
+- **Scheduler/lease ownership**: the shared scheduler acquires atomic
+  Mongo leases, renews only live leases, aborts runs on lease loss or
+  renewal failure, enforces a 15-minute default per-job timeout and a
+  bounded shutdown (30s default), and propagates AbortSignal so a hung
+  outbox tick cannot block shutdown. Completed in-flight ticks are awaited;
+  rows whose handler was aborted are released back to `pending` without
+  consuming an attempt, while a crashed process's claimed rows become
+  stuck-release candidates (see Operations runbook §3).
 - **Health**: `dependencies.notifications` is `healthy` only when the
   scheduler is started **and** the `outbox-delivery` job is registered;
   otherwise `not_configured`. It never blocks readiness.
 - **Tests** (evidence): `tests/db/outbox.db.test.ts` (atomicity, dedupe,
-  claim exclusivity, retry ceiling) and
+  claim exclusivity, retry ceiling), `tests/db/outbox-reliability.db.test.ts`
+  (failure injection: crash after claim, crash after side effect before
+  acknowledgement with idempotent internal effect, stale-worker fencing,
+  single-event concurrent claim, oversized claim clamp, bounded backlog
+  batches, slow-handler timeout, shutdown during active delivery,
+  AbortSignal during a batch, terminal dead-letter), and
   `tests/db/outbox-delivery.db.test.ts` (stuck release + dead-letter,
   no-handler, retry-then-deliver, concurrent ticks, rollback sends
   nothing, sealed-secret mail paths, SMTP-failure honesty, staff unread
   count/idempotency/isolation); `tests/unit/mail-handlers.test.ts`
-  (sealing, fail-closed, approval boundary); and — M2-T10 metric audit —
-  `tests/db/outbox-metrics.db.test.ts` (one increment per recorded
-  outcome, retry vs dead-letter separation, `superseded` on a lost claim,
-  stuck-lease dead-letter counted, bounded pending gauges, no recipient or
+  (sealing, fail-closed, approval boundary); `tests/unit/outbox-schedule.test.ts`
+  (backoff/ceiling/batch/timeout bounds); and — M2-T10 metric audit +
+  reliability — `tests/db/outbox-metrics.db.test.ts` (one increment per
+  recorded outcome, retry vs dead-letter separation, `superseded` on a
+  lost claim, stuck-lease dead-letter counted, bounded pending gauges,
+  active leases/attempts/lease-recovery/latency, no recipient or
   credential values in any outbox metric).
 
 ## 6. M2-T07 / M2-T08 evidence summary

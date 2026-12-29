@@ -65,6 +65,30 @@ export const notificationReadAllReceiptSchema = z.object({
     unreadCount: z.literal(0),
 });
 
+export const notificationPreferencesSchema = z
+    .object({
+        preferences: z
+            .object({
+                messages: z.boolean(),
+                bids: z.boolean(),
+                delivery: z.boolean(),
+            })
+            .strict(),
+    })
+    .strict();
+
+export const updateNotificationPreferencesSchema = z
+    .object({
+        messages: z.boolean().optional(),
+        bids: z.boolean().optional(),
+        delivery: z.boolean().optional(),
+    })
+    .strict()
+    .refine(
+        (value) => Object.keys(value).length > 0,
+        "Send at least one notification preference to change.",
+    );
+
 export type NotificationFeedResponse = z.infer<typeof notificationFeedSchema>;
 export type NotificationItemResponse = z.infer<typeof notificationItemSchema>;
 export type NotificationFeedQuery = z.infer<typeof notificationFeedQuerySchema>;

@@ -5,6 +5,7 @@ import {
     ConflictError,
     ForbiddenError,
     NotFoundError,
+    ServiceUnavailableError,
     UnprocessableEntityError,
 } from "@shared/errors/app.error.js";
 import { env } from "@config/env.js";
@@ -21,6 +22,12 @@ import {
     type AttachmentResource,
 } from "@modules/media/models/attachment.model.js";
 import { MediaService } from "@modules/media/services/media.service.js";
+import {
+    malwareScanner,
+    type MalwareScanResult,
+    type MalwareScanner,
+} from "@modules/media/services/malware-scanner.js";
+import { validateFileBytes } from "@shared/media/file-sniff.js";
 import { mediaStorage } from "@shared/media/cloudinary.storage.js";
 import type { Party } from "@modules/delivery/delivery.constants.js";
 
@@ -30,6 +37,8 @@ export const file_upload_body_limit = "15mb";
 export const file_upload_max_bytes = 10 * 1024 * 1024;
 /** Files nobody claimed are swept after seven days (N-FILE-01). */
 export const orphan_file_days = 7;
+/** A file that fails the malware scan is quarantined for 30 days and then deleted (N-FILE-01, DS-11). */
+export const quarantine_days = 30;
 /** How many files one project, message or dispute may hold. */
 export const files_per_resource_max = 20;
 
@@ -49,6 +58,17 @@ export type FileView = ReturnType<typeof view>;
 
 type SignableFile = Pick<AttachmentDoc, "publicId" | "storageType" | "format" | "deliveryType">;
 
+/** A stored (non-quarantined) row always has its Cloudinary id; quarantined rows have none by design. */
+const storedPublicId = (doc: Pick<AttachmentDoc, "publicId">): string => {
+    if (!doc.publicId) throw new Error("A stored file must have a public id.");
+    return doc.publicId;
+};
+
+const cleanContentType = (value: string): string => {
+    const trimmed = value.slice(0, 120);
+    return trimmed === "" ? "application/octet-stream" : trimmed;
+};
+
 /**
  * A short-lived signed link to the stored bytes (X-FILE-02). Project files are private, so there is no open address:
  * each read mints a link that stops working after `FILE_URL_TTL_SECONDS`. A row written before private delivery has
@@ -57,7 +77,7 @@ type SignableFile = Pick<AttachmentDoc, "publicId" | "storageType" | "format" | 
  */
 const signedLink = (doc: SignableFile): { url: string; urlExpiresAt: string } => {
     const link = mediaStorage.signedDownloadUrl({
-        publicId: doc.publicId,
+        publicId: storedPublicId(doc),
         resourceType: doc.storageType ?? "raw",
         format: doc.format ?? "",
         deliveryType: doc.deliveryType ?? "upload",
@@ -66,29 +86,37 @@ const signedLink = (doc: SignableFile): { url: string; urlExpiresAt: string } =>
     return { url: link.url, urlExpiresAt: link.expiresAt };
 };
 
-const view = (doc: AttachmentDoc, userId: string) => ({
-    id: doc._id.toString(),
-    filename: doc.filename,
-    contentType: doc.contentType,
-    bytes: doc.bytes,
-    ...signedLink(doc),
-    /** Your own upload; the other side of a project sees the same file without this flag. */
-    mine: doc.ownerId.toString() === userId,
-    scan: doc.scan,
-    createdAt: doc.createdAt.toISOString(),
-});
+const view = (doc: AttachmentDoc, userId: string) => {
+    if (doc.scan === "quarantined") throw new Error("A quarantined file is never shown.");
+    return {
+        id: doc._id.toString(),
+        filename: doc.filename,
+        contentType: doc.contentType,
+        bytes: doc.bytes,
+        ...signedLink(doc),
+        /** Your own upload; the other side of a project sees the same file without this flag. */
+        mine: doc.ownerId.toString() === userId,
+        scan: doc.scan,
+        createdAt: doc.createdAt.toISOString(),
+    };
+};
 
 /**
  * Files attached to a project, a message or a dispute (R5-01, R5-02).
  *
  * Access is decided by the resource, never by the file: a project's files belong to its client and its hired agency
  * and to nobody else. The bytes are stored private (X-FILE-02) and only reachable through a short-lived signed link
- * this service mints after it has authorized the caller — the address itself is never the secret. Malware scanning
- * is a pre-launch requirement with no tool chosen yet (X-FILE-01), so a file is stored as `unscanned` and every
- * screen that shows one says so.
+ * this service mints after it has authorized the caller — the address itself is never the secret.
+ *
+ * Every upload is scanned for malware with ClamAV before storage (X-FILE-01, decided 2026-12-19): a clean file is
+ * stored private, an infected file is quarantined without its bytes ever reaching Cloudinary (kept 30 days per
+ * N-FILE-01), and a scanner that cannot answer refuses the upload with 503 rather than storing it unscanned.
  */
 export class FileService {
-    constructor(private readonly audit: AuditService = auditService) {}
+    constructor(
+        private readonly audit: AuditService = auditService,
+        private readonly scanner: MalwareScanner = malwareScanner,
+    ) {}
 
     /**
      * Stores one file for a resource the caller may write to. The resource is authorized **before** anything is
@@ -135,6 +163,35 @@ export class FileService {
                 errors: [{ field: "file", message: "Remove a file before adding another." }],
             });
         }
+        // Reject bytes that are not a supported type before spending a scan or storage on them; MediaService
+        // repeats the check as its own invariant, but the uploader gets the same message here.
+        const validation = validateFileBytes(bytes, filename);
+        if (!validation.ok) {
+            throw new BadRequestError(validation.reason, {
+                errors: [{ field: "file", message: validation.reason }],
+            });
+        }
+        // X-FILE-01: scan before storage. An unavailable scanner is a 503 (fail closed), never a pass.
+        let verdict: MalwareScanResult;
+        try {
+            verdict = await this.scanner.scan(bytes);
+        } catch (error) {
+            logger.error({ err: error, resourceType: resource.type }, "malware scan failed");
+            throw new ServiceUnavailableError(
+                "The file could not be checked for malware right now. Try again.",
+                { errors: [{ field: "file", message: "Try again in a moment." }] },
+            );
+        }
+        if (verdict.status === "infected") {
+            await this.quarantine(userId, resource, input, filename, verdict.signature);
+            logger.warn(
+                { resourceType: resource.type, bytes: bytes.byteLength },
+                "uploaded file failed the malware scan and was quarantined",
+            );
+            throw new UnprocessableEntityError("This file failed our security check.", {
+                errors: [{ field: "file", message: "That file cannot be uploaded." }],
+            });
+        }
         // MediaService validates the bytes (size, sniffed type, extension agreement) and tracks storage. Project
         // files are confidential, so they are stored private: no open address, only signed links (X-FILE-02).
         const asset = await MediaService.upload({
@@ -156,15 +213,12 @@ export class FileService {
                             format: asset.format,
                             deliveryType: asset.deliveryType,
                             filename,
-                            contentType:
-                                input.contentType.slice(0, 120) === ""
-                                    ? "application/octet-stream"
-                                    : input.contentType.slice(0, 120),
+                            contentType: cleanContentType(input.contentType),
                             bytes: asset.bytes,
                             ownerId: oid(userId, "That user"),
                             resourceType: resource.type,
                             resourceId: oid(resource.id),
-                            scan: "unscanned",
+                            scan: "clean",
                         },
                     ],
                     { session },
@@ -198,6 +252,59 @@ export class FileService {
         }
     }
 
+    /**
+     * Records a failed scan as a quarantine row (N-FILE-01) without uploading its bytes to Cloudinary. The row is
+     * internal (resourceType/resourceId null, no public id), never listed or linked, and the file sweep deletes it
+     * after 30 days.
+     */
+    private async quarantine(
+        userId: string,
+        resource: { type: AttachmentResource; id: string },
+        input: FileUploadInput,
+        filename: string,
+        signature: string,
+    ): Promise<void> {
+        const contentType = cleanContentType(input.contentType);
+        const bytes = input.bytes.byteLength;
+        await withTransaction(async (session) => {
+            const [created] = await AttachmentModel.create(
+                [
+                    {
+                        mediaId: null,
+                        publicId: null,
+                        url: null,
+                        storageType: "raw",
+                        format: "",
+                        deliveryType: "private",
+                        filename,
+                        contentType,
+                        bytes,
+                        ownerId: oid(userId, "That user"),
+                        resourceType: null,
+                        resourceId: null,
+                        scan: "quarantined",
+                    },
+                ],
+                { session },
+            );
+            await this.audit.record(
+                {
+                    event: "file.quarantined",
+                    actorId: userId,
+                    targetType: "file",
+                    targetId: created!._id,
+                    metadata: {
+                        resourceType: resource.type,
+                        bytes,
+                        contentType,
+                        signature,
+                    },
+                },
+                { session },
+            );
+        });
+    }
+
     /** The files on a resource, newest first. */
     public async list(userId: string, resource: { type: AttachmentResource; id: string }) {
         await this.assertReach(userId, resource.type, resource.id);
@@ -205,6 +312,7 @@ export class FileService {
             resourceType: resource.type,
             resourceId: oid(resource.id),
             deletedAt: null,
+            scan: { $ne: "quarantined" },
         })
             .sort({ createdAt: -1, _id: -1 })
             .limit(files_per_resource_max)
@@ -237,6 +345,8 @@ export class FileService {
         const rows = await AttachmentModel.find({
             _id: { $in: valid.map((id) => new Types.ObjectId(id)) },
             deletedAt: null,
+            scan: { $ne: "quarantined" },
+            publicId: { $ne: null },
         })
             .select({ publicId: 1, storageType: 1, format: 1, deliveryType: 1 })
             .lean()
@@ -260,7 +370,11 @@ export class FileService {
         },
         session: ClientSession,
     ) {
-        const doc = await AttachmentModel.findOne({ _id: oid(input.fileId), deletedAt: null })
+        const doc = await AttachmentModel.findOne({
+            _id: oid(input.fileId),
+            deletedAt: null,
+            scan: { $ne: "quarantined" },
+        })
             .session(session)
             .exec();
         if (!doc) throw new NotFoundError("That file does not exist.");
@@ -303,7 +417,7 @@ export class FileService {
             { session },
         ).exec();
         // The media lifecycle owns the bytes: tombstone, then destroy, and a failure is retried by the sweep.
-        await MediaService.remove(doc.publicId);
+        await MediaService.remove(storedPublicId(doc));
         await this.audit.record(
             {
                 event: "file.removed",
@@ -324,6 +438,8 @@ export class FileService {
         const staleBefore = new Date(now.getTime() - orphan_file_days * 24 * 60 * 60 * 1000);
         const rows = await AttachmentModel.find({
             deletedAt: null,
+            // Quarantined rows follow the 30-day quarantine rule below, not the seven-day orphan rule.
+            scan: { $ne: "quarantined" },
             createdAt: { $lt: staleBefore },
         })
             .sort({ createdAt: 1 })
@@ -334,7 +450,7 @@ export class FileService {
         for (const row of rows) {
             if (await this.reachable(row)) continue;
             try {
-                await MediaService.remove(row.publicId);
+                await MediaService.remove(storedPublicId(row));
                 // An orphan was never attached to anything, so there is no record to keep: the row goes with the
                 // bytes. (A user's own removal keeps a tombstone, because that is a thing the user did.)
                 await AttachmentModel.deleteOne({ _id: row._id }).exec();
@@ -351,6 +467,31 @@ export class FileService {
             }
         }
         if (removed > 0) logger.info({ removed }, "orphan file sweep removed files");
+        return removed;
+    }
+
+    /**
+     * Deletes quarantine rows after the 30-day window (N-FILE-01, DS-11). They hold no stored bytes — only the record
+     * that a file failed the scan — so nothing is destroyed in Cloudinary.
+     */
+    public async sweepQuarantine(now = new Date(), limit = 100): Promise<number> {
+        const expiredBefore = new Date(now.getTime() - quarantine_days * 24 * 60 * 60 * 1000);
+        const rows = await AttachmentModel.find({
+            scan: "quarantined",
+            createdAt: { $lt: expiredBefore },
+        })
+            .sort({ createdAt: 1 })
+            .limit(limit)
+            .select({ _id: 1 })
+            .lean()
+            .exec();
+        if (rows.length === 0) return 0;
+        const result = await AttachmentModel.deleteMany({
+            _id: { $in: rows.map((row) => row._id) },
+            scan: "quarantined",
+        }).exec();
+        const removed = result.deletedCount ?? 0;
+        if (removed > 0) logger.info({ removed }, "expired quarantined files deleted");
         return removed;
     }
 
@@ -398,7 +539,11 @@ export class FileService {
     }
 
     private async load(id: string): Promise<AttachmentDoc> {
-        const doc = await AttachmentModel.findOne({ _id: oid(id), deletedAt: null })
+        const doc = await AttachmentModel.findOne({
+            _id: oid(id),
+            deletedAt: null,
+            scan: { $ne: "quarantined" },
+        })
             .lean()
             .exec();
         if (!doc) throw new NotFoundError("That file does not exist.");
@@ -408,13 +553,14 @@ export class FileService {
 
 export const fileService = new FileService();
 
-/** The daily-ish pass that removes files nobody attached (N-FILE-01). */
+/** The daily-ish pass that removes orphaned files and expired quarantine rows (N-FILE-01). */
 export const fileSweepJob: JobDefinition = {
     name: "file-sweep",
     intervalMs: env.FILE_SWEEP_INTERVAL_MS,
-    isEnabled: () => env.FILE_SWEEP_INTERVAL_MS > 0 && mediaStorage.isConfigured(),
+    isEnabled: () => env.FILE_SWEEP_INTERVAL_MS > 0,
     run: async ({ signal }) => {
         if (signal.aborted) return;
-        await fileService.sweepOrphans();
+        if (mediaStorage.isConfigured()) await fileService.sweepOrphans();
+        await fileService.sweepQuarantine();
     },
 };

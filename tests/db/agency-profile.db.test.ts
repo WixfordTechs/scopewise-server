@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import { Types } from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AuditEventModel } from "@shared/audit/audit.model.js";
@@ -6,6 +7,8 @@ import { UserModel, type UserDoc } from "@modules/user-auth/models/user.model.js
 import { UserRoleModel } from "@modules/user-auth/models/user-role.model.js";
 import { UserSessionModel } from "@modules/user-auth/models/user-session.model.js";
 import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
+import { ProjectModel } from "@modules/marketplace/models/project.model.js";
+import { DisputeModel } from "@modules/delivery/models/dispute.model.js";
 import { slugify } from "@modules/profile/services/agency-profile.service.js";
 import { hashPassword } from "@shared/security/password.service.js";
 import { connectIsolatedDb } from "./helpers.js";
@@ -34,6 +37,8 @@ beforeAll(async () => {
         UserRoleModel.init(),
         UserSessionModel.init(),
         AgencyProfileModel.init(),
+        ProjectModel.init(),
+        DisputeModel.init(),
     ]);
     const { AppFactory } = await import("@app");
     app = AppFactory.create({ rateLimit: false });
@@ -252,5 +257,87 @@ describe("agency profile (M7-T03, N-PROF-01)", () => {
         expect(slugify("Northstar Labs")).toBe("northstar-labs");
         expect(slugify("  Dhaka   Digital  ")).toBe("dhaka-digital");
         expect(slugify("Studio—Éclair & Co.")).toBe("studio-eclair-co");
+    });
+
+    it("counts only closed completed projects for the owner and the public profile", async () => {
+        const agency = await seedUser("agency");
+        const token = await signIn(agency.email);
+        const created = await request(app)
+            .patch(`${prefix}/profile/agency`)
+            .set(auth(token))
+            .send({
+                agencyName: "Completed Projects Studio",
+                rateRange: { minMinor: 100_000, maxMinor: 200_000 },
+            })
+            .expect(200);
+        const slug = created.body.data.slug as string;
+
+        const project = (over: Record<string, unknown> = {}) =>
+            ProjectModel.create({
+                clientId: new Types.ObjectId(),
+                agencyId: agency._id,
+                title: `Project ${++sequence}`,
+                budgetMinor: 100_000,
+                scope: ["base"],
+                postedAt: new Date(),
+                ...over,
+            });
+
+        // Zero completed projects.
+        const zero = await request(app)
+            .get(`${prefix}/profile/agency`)
+            .set(auth(token))
+            .expect(200);
+        expect(zero.body.data.completedProjects).toBe(0);
+
+        // One completed project; cancelled, published/incomplete, disputed and other-agency projects are excluded.
+        await project({ status: "closed", closedReason: "completed" });
+        await project({ status: "closed", closedReason: "cancelled" });
+        await project({ status: "published" });
+        const disputed = await project({ status: "published" });
+        await DisputeModel.create({
+            milestoneId: new Types.ObjectId(),
+            projectId: disputed._id,
+            openedBy: "client",
+            openedById: new Types.ObjectId(),
+            status: "open",
+            title: "Disputed milestone",
+            clientStatement: "Work is incomplete.",
+            agencyStatement: "Everything was delivered.",
+            lockedScope: "base",
+            openedAt: new Date(),
+        });
+        await project({
+            status: "closed",
+            closedReason: "completed",
+            agencyId: new Types.ObjectId(),
+        });
+        const one = await request(app).get(`${prefix}/profile/agency`).set(auth(token)).expect(200);
+        expect(one.body.data.completedProjects).toBe(1);
+
+        // Multiple completed projects.
+        await project({ status: "closed", closedReason: "completed" });
+        await project({ status: "closed", closedReason: "completed" });
+        const three = await request(app)
+            .get(`${prefix}/profile/agency`)
+            .set(auth(token))
+            .expect(200);
+        expect(three.body.data.completedProjects).toBe(3);
+
+        // Public profile by slug exposes the count and no staff-only fields.
+        const pub = await request(app)
+            .get(`${prefix}/market/agencies/${slug}`)
+            .set(bff())
+            .expect(200);
+        expect(pub.body.data).toMatchObject({
+            slug,
+            agencyName: "Completed Projects Studio",
+            completedProjects: 3,
+            tier: "listed",
+        });
+        expect(pub.body.data.rateRange).toBeUndefined();
+        expect(pub.body.data.verification).toBeUndefined();
+        await request(app).get(`${prefix}/market/agencies/not-a-real-slug`).set(bff()).expect(404);
+        await request(app).get(`${prefix}/market/agencies/${slug}`).expect(401);
     });
 });

@@ -20,6 +20,17 @@ import { consultationService } from "@modules/crm/services/consultation.service.
 import { StaffNotificationModel } from "@modules/notifications/models/staff-notification.model.js";
 import { OutboxModel } from "@shared/outbox/outbox.model.js";
 import { UserModel } from "@modules/user-auth/models/user.model.js";
+import { UserRoleModel } from "@modules/user-auth/models/user-role.model.js";
+import { ProjectModel } from "@modules/marketplace/models/project.model.js";
+import { BidModel } from "@modules/marketplace/models/bid.model.js";
+import { FlagModel } from "@modules/marketplace/models/flag.model.js";
+import { CampaignModel } from "@modules/marketplace/models/sponsorship-campaign.model.js";
+import { ScopePackModel } from "@modules/scope/models/scope-pack.model.js";
+import { EstimateSnapshotModel } from "@modules/estimate/models/estimate-snapshot.model.js";
+import { ChangeRequestModel } from "@modules/delivery/models/change-request.model.js";
+import { MessageModel } from "@modules/messaging/models/message.model.js";
+import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
+import { VerificationApplicationModel } from "@modules/verification/models/verification-application.model.js";
 import { connectIsolatedDb } from "./helpers.js";
 
 /**
@@ -602,5 +613,376 @@ describe("customer consultation requests and visibility (R7-04)", () => {
             kind: "consultation.booked",
             href: "/consultations",
         });
+    });
+});
+
+describe("CRM drawer related-record aggregation", () => {
+    const clientUser = async (tag: string) => {
+        sequence += 1;
+        return UserModel.create({
+            email: `${tag}.${sequence}@example.com`,
+            name: `Client ${sequence}`,
+            status: "active",
+            termsVersion: "draft-1",
+            termsAcceptedAt: new Date(),
+            emailVerifiedAt: new Date(),
+        });
+    };
+
+    const seedProject = async (over: Record<string, unknown> = {}) => {
+        const clientId = (over.clientId as Types.ObjectId) ?? new Types.ObjectId();
+        const agencyId = (over.agencyId as Types.ObjectId) ?? new Types.ObjectId();
+        return ProjectModel.create({
+            clientId,
+            agencyId,
+            title: `Project ${++sequence}`,
+            budgetMinor: 100_000,
+            status: "published",
+            scope: ["base"],
+            postedAt: new Date(),
+            ...over,
+        });
+    };
+
+    it("returns populated scopes, projects, bids, conversation summaries and change requests", async () => {
+        const { token } = await staffAs("support");
+        const client = await clientUser("related");
+        const agencyUser = await clientUser("agency");
+        await AgencyProfileModel.create({
+            userId: agencyUser._id,
+            slug: `agency-related-${agencyUser._id.toString()}`,
+            agencyName: "Related Agency",
+            verification: {
+                status: "not_started",
+                tier: "listed",
+                checks: {},
+            },
+        });
+        const briefId = new Types.ObjectId();
+        const project = await seedProject({
+            clientId: client._id,
+            agencyId: agencyUser._id,
+            briefId,
+            title: "Client portal",
+            status: "published",
+        });
+        await ScopePackModel.create({
+            briefId,
+            number: 1,
+            status: "locked",
+            answers: { type: "saas" },
+            items: [
+                {
+                    itemId: "base",
+                    featureKey: "base",
+                    name: "Base platform",
+                    status: "confirmed",
+                    questionId: "type",
+                    note: null,
+                    mvp: true,
+                },
+            ],
+            features: [{ key: "base", mvp: true }],
+            openQuestions: [],
+            checksum: "checksum-1",
+            lockedAt: new Date(),
+            createdAt: new Date(),
+        });
+        await EstimateSnapshotModel.create({
+            briefId,
+            number: 1,
+            status: "current",
+            scopePackNumber: 1,
+            scopePackChecksum: "checksum-1",
+            libraryVersion: 1,
+            libraryChecksum: "lib-1",
+            rateCardVersion: null,
+            inputs: {
+                featureKeys: ["base"],
+                mvpKeys: ["base"],
+                openQuestions: 0,
+                integ: null,
+                answers: { type: "saas" },
+            },
+            risk: 1,
+            full: { expectedHours: 40, lowHours: 30, highHours: 60 },
+            mvp: { expectedHours: 30, lowHours: 20, highHours: 40 },
+            roles: [],
+            drivers: [],
+            timelineWeeks: [4, 6],
+            confidence: { score: 82, level: "high", gate: "range", reason: "" },
+            price: null,
+            priceBlocked: null,
+            coefficients: {},
+            validityDays: 30,
+            issuedAt: new Date(),
+            expiresAt: new Date(Date.now() + 86_400_000),
+            checksum: "estimate-1",
+            createdAt: new Date(),
+        });
+        const bid = await BidModel.create({
+            projectId: project._id,
+            agencyId: agencyUser._id,
+            amountMinor: 500_000,
+            weeks: 4,
+            fit: 88,
+            status: "shortlisted",
+            leftOut: ["Mobile app"],
+            milestones: [{ scope: "Base", sharePercent: 100 }],
+            version: 1,
+        });
+        await MessageModel.create({
+            projectId: project._id,
+            agencyId: agencyUser._id,
+            senderId: client._id,
+            text: "Can we start Monday?",
+            files: [],
+        });
+        await ChangeRequestModel.create({
+            projectId: project._id,
+            raisedBy: "client",
+            raisedById: client._id,
+            scopeVersion: 1,
+            request: "Add export",
+            costMinor: 50_000,
+            weeks: 1,
+            status: "awaiting",
+            notes: [],
+        });
+        const lead = await CrmLeadModel.create({
+            kind: "client",
+            name: client.name,
+            email: client.email,
+            project: "Client portal",
+            stage: "Bids Received",
+            briefRef: { userId: client._id, briefId },
+            lastActivityAt: new Date(),
+            createdAt: new Date(),
+        });
+
+        const res = await request(app)
+            .get(`${prefix}/crm/leads/${lead._id.toString()}`)
+            .set(auth(token))
+            .expect(200);
+        const related = res.body.data.related;
+        expect(related.linked).toBe(true);
+        expect(related.unavailable).toEqual([]);
+        expect(related.scope).toMatchObject({
+            version: "v01",
+            confidence: 82,
+            items: [{ key: "base", name: "Base platform", status: "confirmed" }],
+        });
+        expect(related.projects).toHaveLength(1);
+        expect(related.projects[0]).toMatchObject({
+            id: project._id.toString(),
+            title: "Client portal",
+        });
+        expect(related.projectTitle).toBe("Client portal");
+        expect(related.proposal).toMatchObject({ status: "Bids in", amountMinor: 500_000 });
+        expect(related.bids).toEqual([
+            expect.objectContaining({
+                id: bid._id.toString(),
+                agency: "Related Agency",
+                amountMinor: 500_000,
+                state: "shortlisted",
+                leftOut: ["Mobile app"],
+            }),
+        ]);
+        expect(related.conversation[0]).toMatchObject({
+            projectId: project._id.toString(),
+            side: "client",
+            text: "Can we start Monday?",
+            who: client.name,
+        });
+        expect(related.changeRequests[0]).toMatchObject({
+            request: "Add export",
+            costMinor: 50_000,
+            from: "client",
+            status: "awaiting",
+        });
+        expect(related.truncated).toBe(false);
+        expect(JSON.stringify(related)).not.toContain("files");
+    });
+
+    it("distinguishes unavailable related data from genuinely empty data", async () => {
+        const { token } = await staffAs("support");
+        const noLink = await CrmLeadModel.create({
+            kind: "client",
+            name: "Unlinked Lead",
+            stage: "Visitor",
+            lastActivityAt: new Date(),
+            createdAt: new Date(),
+        });
+        const unlinked = await request(app)
+            .get(`${prefix}/crm/leads/${noLink._id.toString()}`)
+            .set(auth(token))
+            .expect(200);
+        expect(unlinked.body.data.related.linked).toBe(false);
+        expect(unlinked.body.data.related.unavailable).toHaveLength(1);
+        expect(unlinked.body.data.related.projects).toEqual([]);
+        expect(unlinked.body.data.related.scope).toBeNull();
+
+        const client = await clientUser("empty");
+        const empty = await CrmLeadModel.create({
+            kind: "client",
+            name: client.name,
+            email: client.email,
+            stage: "Visitor",
+            lastActivityAt: new Date(),
+            createdAt: new Date(),
+        });
+        const emptyRes = await request(app)
+            .get(`${prefix}/crm/leads/${empty._id.toString()}`)
+            .set(auth(token))
+            .expect(200);
+        expect(emptyRes.body.data.related).toMatchObject({
+            linked: true,
+            projects: [],
+            bids: [],
+            conversation: [],
+            changeRequests: [],
+            scope: null,
+            truncated: false,
+        });
+        // Linked by account but without a brief: scope is explicitly unavailable, not silently empty.
+        expect(emptyRes.body.data.related.unavailable).toEqual([
+            "This lead is not linked to a brief, so no Scope Pack or estimate can be matched.",
+        ]);
+    });
+
+    it("aggregates agency account records and enforces the crm permission", async () => {
+        const support = await staffAs("support");
+        const finance = await staffAs("finance");
+        const agency = await clientUser("agency-account");
+        await UserRoleModel.create({ userId: agency._id, role: "agency" });
+        await AgencyProfileModel.create({
+            userId: agency._id,
+            slug: `agency-${agency._id.toString()}`,
+            agencyName: "Studio One",
+            tier: "verified",
+            verification: {
+                status: "verified",
+                tier: "verified",
+                checks: {
+                    identity: 1,
+                    team: 1,
+                    portfolio: 1,
+                    stack: 1,
+                    refs: 1,
+                    rates: 1,
+                    review: 1,
+                },
+            },
+        });
+        const application = await VerificationApplicationModel.create({
+            agencyUserId: agency._id,
+            status: "verified",
+            tier: "verified",
+            checks: {
+                identity: 1,
+                team: 1,
+                portfolio: 1,
+                stack: 1,
+                refs: 1,
+                rates: 1,
+                review: 1,
+            },
+            checkMeta: {},
+            documents: [],
+            references: [],
+            affiliated: false,
+            version: 1,
+        });
+        await CampaignModel.create({
+            agencyId: agency._id,
+            categories: ["marketplace"],
+            status: "active",
+        });
+        await FlagModel.create({
+            kind: "contact",
+            severity: "amber",
+            agencyId: agency._id,
+            location: "Bid",
+            text: "Contact detail attempt",
+            status: "open",
+        });
+        const lead = await CrmLeadModel.create({
+            kind: "agency",
+            name: "Studio One",
+            email: agency.email,
+            stage: "Verified",
+            lastActivityAt: new Date(),
+            createdAt: new Date(),
+        });
+
+        const res = await request(app)
+            .get(`${prefix}/crm/leads/${lead._id.toString()}`)
+            .set(auth(support.token))
+            .expect(200);
+        expect(res.body.data.related.account).toMatchObject({
+            applicationId: application._id.toString(),
+            verification: "verified",
+            checksPassed: 7,
+            totalChecks: 7,
+            tier: "verified",
+            affiliated: false,
+            subscription: null,
+            sponsorships: [{ categories: ["marketplace"], status: "active" }],
+            flags: [{ kind: "contact", status: "open" }],
+        });
+        await request(app)
+            .get(`${prefix}/crm/leads/${lead._id.toString()}`)
+            .set(auth(finance.token))
+            .expect(403);
+    });
+
+    it("bounds large related histories and reports truncation", async () => {
+        const { token } = await staffAs("support");
+        const client = await clientUser("large");
+        const projects = await Promise.all(
+            Array.from({ length: 21 }, (_, index) =>
+                seedProject({
+                    clientId: client._id,
+                    title: `Large project ${index}`,
+                    postedAt: new Date(Date.now() + (21 - index) * 1000),
+                }),
+            ),
+        );
+        const agency = new Types.ObjectId();
+        await BidModel.insertMany(
+            Array.from({ length: 51 }, (_, index) => ({
+                projectId: projects[0]!._id,
+                agencyId: index === 0 ? agency : new Types.ObjectId(),
+                amountMinor: 100_000 + index,
+                weeks: 2,
+                status: "submitted",
+                milestones: [{ scope: "Work", sharePercent: 100 }],
+            })),
+        );
+        await MessageModel.create(
+            Array.from({ length: 21 }, (_, index) => ({
+                projectId: projects[0]!._id,
+                agencyId: agency,
+                senderId: client._id,
+                text: `Message ${index}`,
+                files: [],
+            })),
+        );
+        const lead = await CrmLeadModel.create({
+            kind: "client",
+            name: client.name,
+            email: client.email,
+            stage: "Project Published",
+            lastActivityAt: new Date(),
+            createdAt: new Date(),
+        });
+        const res = await request(app)
+            .get(`${prefix}/crm/leads/${lead._id.toString()}`)
+            .set(auth(token))
+            .expect(200);
+        expect(res.body.data.related.projects).toHaveLength(20);
+        expect(res.body.data.related.bids).toHaveLength(50);
+        expect(res.body.data.related.conversation).toHaveLength(20);
+        expect(res.body.data.related.truncated).toBe(true);
     });
 });

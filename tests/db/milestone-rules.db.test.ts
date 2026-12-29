@@ -18,6 +18,8 @@ import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { BidModel } from "@modules/marketplace/models/bid.model.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { FundModel } from "@modules/money/models/fund.model.js";
+import { InvoiceModel } from "@modules/money/models/invoice.model.js";
+import { InvoiceSequenceModel } from "@modules/money/models/invoice-sequence.model.js";
 import { moneyService } from "@modules/money/services/money.service.js";
 import { feeService } from "@modules/money/services/fee.service.js";
 import { hashPassword } from "@shared/security/password.service.js";
@@ -39,6 +41,8 @@ beforeAll(async () => {
     cleanup = await connectIsolatedDb("milestone-rules");
     await Promise.all([
         AuditEventModel.init(),
+        InvoiceModel.init(),
+        InvoiceSequenceModel.init(),
         OutboxModel.init(),
         IdempotencyModel.init(),
         UserModel.init(),

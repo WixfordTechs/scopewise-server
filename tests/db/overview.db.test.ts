@@ -4,6 +4,9 @@ import { Types } from "mongoose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ReviewModel } from "@modules/review/models/review.model.js";
 import { VerificationApplicationModel } from "@modules/verification/models/verification-application.model.js";
+import { LedgerEntryModel } from "@modules/money/models/ledger-entry.model.js";
+import { FundModel } from "@modules/money/models/fund.model.js";
+import { PayoutModel } from "@modules/money/models/payout.model.js";
 import { StaffLoginAttemptModel } from "@modules/staff-auth/models/staff-login-attempt.model.js";
 import { StaffSessionModel } from "@modules/staff-auth/models/staff-session.model.js";
 import { StaffTokenModel } from "@modules/staff-auth/models/staff-token.model.js";
@@ -83,15 +86,23 @@ describe("GET /api/v1/staff/overview", () => {
         expect(res.body.data.period).toBe(30);
         expect(res.body.data.variant).toBe("admin");
         expect(typeof res.body.data.generatedAt).toBe("string");
-        expect(res.body.data.metrics.revenue).toMatchObject({
-            status: "pending",
-            milestone: "M14",
+        // Money KPIs are real sums over the ledger/funds collections; an empty database is a real zero.
+        expect(res.body.data.metrics.revenue).toEqual({ status: "available", value: 0 });
+        expect(res.body.data.metrics.releasedToAgencies).toEqual({
+            status: "available",
+            value: 0,
         });
+        expect(res.body.data.metrics.clientMoneyHeld).toEqual({ status: "available", value: 0 });
+        expect(res.body.data.metrics.payoutsWaiting).toEqual({ status: "available", value: 0 });
         // M5, M8, M9 and M10 exist, so these are counted, not placeholders; an empty table is a real zero.
         expect(res.body.data.metrics.activeProjects).toEqual({ status: "available", value: 0 });
         expect(res.body.data.metrics.consultationsToday).toEqual({ status: "available", value: 0 });
         expect(res.body.data.metrics.openReviews).toEqual({ status: "available", value: 0 });
         expect(res.body.data.metrics.assignedToMe).toEqual({ status: "available", value: 0 });
+        expect(res.body.data.metrics.medianTurnaround).toMatchObject({
+            status: "pending",
+            milestone: "RQ-13",
+        });
         expect(res.body.data.metrics.agenciesToVet).toEqual({ status: "available", value: 0 });
         expect(res.body.data.sections.oldestReviews).toEqual({ status: "available", items: [] });
         // R7-01: both funnels are real aggregates now (empty counts on a fresh database).
@@ -112,7 +123,7 @@ describe("GET /api/v1/staff/overview", () => {
         // RQ-13: nothing assigns due dates yet, so "at risk" must not be invented.
         expect(res.body.data.metrics.slaAtRisk).toMatchObject({
             status: "pending",
-            milestone: "M9",
+            milestone: "RQ-13",
         });
     });
 
@@ -125,9 +136,13 @@ describe("GET /api/v1/staff/overview", () => {
         expect(res.status).toBe(200);
         expect(res.body.data.variant).toBe("analyst");
         expect(res.body.data.viewer.role).toBe("analyst");
-        // An analyst cannot open the moderation, CRM or money screens, so those stay pending for them.
+        // An analyst cannot open the moderation, CRM or money screens, so those stay unavailable.
         expect(res.body.data.metrics.activeProjects).toMatchObject({ status: "pending" });
         expect(res.body.data.metrics.consultationsToday).toMatchObject({ status: "pending" });
+        expect(res.body.data.metrics.revenue).toMatchObject({
+            status: "pending",
+            reason: "Your role cannot open the money screens.",
+        });
         expect(res.body.data.sections.clientFunnel).toMatchObject({ status: "pending" });
     });
 
@@ -167,6 +182,193 @@ describe("GET /api/v1/staff/overview", () => {
             expect([role, res.status]).toEqual([role, 403]);
             expect(res.body.error.code).toBe("FORBIDDEN");
         }
+    });
+});
+
+describe("overview money metrics come from authoritative records", () => {
+    const entry = (over: {
+        txKey: string;
+        line: number;
+        account: "partner_cash" | "revenue_transaction" | "revenue_subscription" | "client_held";
+        direction: "credit" | "debit";
+        amountMinor: number;
+        postedAt: Date;
+        stream?: "transaction" | "subscription" | null;
+        partyId?: Types.ObjectId | null;
+    }) => ({
+        txKey: over.txKey,
+        line: over.line,
+        account: over.account,
+        direction: over.direction,
+        amountMinor: over.amountMinor,
+        currency: "BDT" as const,
+        refType: "overview-test",
+        refId: new Types.ObjectId(),
+        partyId: over.partyId ?? null,
+        stream: over.stream ?? null,
+        feeVersion: null,
+        memo: "overview metric test",
+        reversal: false,
+        postedAt: over.postedAt,
+    });
+
+    it("sums revenue and releases for the period, held balances and payouts waiting", async () => {
+        const member = await seed("overview.money@example.com", "admin");
+        const token = await signIn(member.email);
+        const now = new Date();
+        const old = new Date(now.getTime() - 45 * 86_400_000);
+        const party = new Types.ObjectId();
+
+        await LedgerEntryModel.create([
+            entry({
+                txKey: "overview-rev-1",
+                line: 0,
+                account: "revenue_transaction",
+                direction: "credit",
+                amountMinor: 12_500,
+                stream: "transaction",
+                postedAt: now,
+            }),
+            entry({
+                txKey: "overview-rev-1",
+                line: 1,
+                account: "partner_cash",
+                direction: "debit",
+                amountMinor: 12_500,
+                postedAt: now,
+            }),
+            entry({
+                txKey: "overview-rev-2",
+                line: 0,
+                account: "revenue_transaction",
+                direction: "debit",
+                amountMinor: 2_500,
+                stream: "transaction",
+                postedAt: now,
+            }),
+            entry({
+                txKey: "overview-rev-2",
+                line: 1,
+                account: "partner_cash",
+                direction: "credit",
+                amountMinor: 2_500,
+                postedAt: now,
+            }),
+            entry({
+                txKey: "overview-sub-1",
+                line: 0,
+                account: "revenue_subscription",
+                direction: "credit",
+                amountMinor: 5_000,
+                stream: "subscription",
+                postedAt: now,
+            }),
+            entry({
+                txKey: "overview-sub-1",
+                line: 1,
+                account: "partner_cash",
+                direction: "debit",
+                amountMinor: 5_000,
+                postedAt: now,
+            }),
+            entry({
+                txKey: "overview-old-rev",
+                line: 0,
+                account: "revenue_transaction",
+                direction: "credit",
+                amountMinor: 90_000,
+                stream: "transaction",
+                postedAt: old,
+            }),
+            entry({
+                txKey: "overview-held",
+                line: 0,
+                account: "client_held",
+                direction: "credit",
+                amountMinor: 800_000,
+                partyId: party,
+                postedAt: now,
+            }),
+            entry({
+                txKey: "overview-held",
+                line: 1,
+                account: "partner_cash",
+                direction: "debit",
+                amountMinor: 800_000,
+                postedAt: now,
+            }),
+        ]);
+
+        const fund = (at: Date, agencyMinor: number) => ({
+            milestoneId: new Types.ObjectId(),
+            projectId: new Types.ObjectId(),
+            clientId: party,
+            agencyId: new Types.ObjectId(),
+            amountMinor: 1_000_000,
+            via: "partner",
+            partnerRef: `overview-ref-${at.getTime()}-${agencyMinor}`,
+            fundedAt: at,
+            status: "released" as const,
+            release: {
+                how: "client" as const,
+                agencyMinor,
+                feeMinor: 0,
+                refundMinor: 0,
+                feeVersion: 1,
+                disputeId: null,
+                at,
+            },
+        });
+        await FundModel.create([fund(now, 500_000), fund(old, 999_000)]);
+        await PayoutModel.create([
+            {
+                agencyId: new Types.ObjectId(),
+                amountMinor: 100_000,
+                method: "bKash",
+                accountName: "Agency",
+                methodVerified: true,
+                status: "review",
+            },
+            {
+                agencyId: new Types.ObjectId(),
+                amountMinor: 200_000,
+                method: "Bank transfer",
+                accountName: "Agency",
+                methodVerified: true,
+                status: "review",
+            },
+            {
+                agencyId: new Types.ObjectId(),
+                amountMinor: 300_000,
+                method: "Nagad",
+                accountName: "Agency",
+                methodVerified: true,
+                status: "paid",
+            },
+        ]);
+
+        const res = await overview(token, "?period=30");
+        expect(res.status).toBe(200);
+        expect(res.body.data.metrics.revenue).toEqual({ status: "available", value: 15_000 });
+        expect(res.body.data.metrics.releasedToAgencies).toEqual({
+            status: "available",
+            value: 500_000,
+        });
+        expect(res.body.data.metrics.clientMoneyHeld).toEqual({
+            status: "available",
+            value: 800_000,
+        });
+        expect(res.body.data.metrics.payoutsWaiting).toEqual({ status: "available", value: 2 });
+
+        const wider = await overview(token, "?period=90");
+        expect(wider.body.data.metrics.revenue).toEqual({
+            status: "available",
+            value: 105_000,
+        });
+        expect(wider.body.data.metrics.releasedToAgencies).toEqual({
+            status: "available",
+            value: 1_499_000,
+        });
     });
 });
 

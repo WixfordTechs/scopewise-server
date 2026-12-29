@@ -21,3 +21,6 @@ export const brief_draft_retention_days = 365;
 
 /** Hard stop for a customer's open drafts, so one account cannot fill the collection. */
 export const brief_max_open_drafts = 20;
+
+/** Expired drafts deleted per transaction/pass by the retention sweep, so a backlog cannot spike memory. */
+export const brief_purge_batch_size = 100;

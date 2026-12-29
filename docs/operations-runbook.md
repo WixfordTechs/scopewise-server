@@ -9,6 +9,8 @@ Companion documents: [`mongodb-production-setup.md`](./mongodb-production-setup.
 (deploy users, index sync), [`observability-alerts.md`](./observability-alerts.md)
 (alert conditions, severity, calibration),
 [`logging-and-redaction.md`](./logging-and-redaction.md) (what may be logged),
+[`memory-management-audit.md`](./memory-management-audit.md) (memory limits, measurements, remaining risks),
+[`memory-hardening-follow-up.md`](./memory-hardening-follow-up.md) (upload concurrency gate, real Chromium stress test, DB growth review),
 [`local-development.md`](./local-development.md) (local boot/smoke),
 [`hosting-and-proxies.md`](./hosting-and-proxies.md) (proxy facts).
 
@@ -38,6 +40,17 @@ Dependency statuses: `healthy` · `degraded` · `unavailable` ·
   else `not_configured`. It never blocks readiness (optional subsystem).
   Channel/retention policy beyond approved lifecycle mail stays
   X-NOT-01 OPEN — see [`notifications-outbox.md`](./notifications-outbox.md).
+- `storage` — object storage (Cloudinary): `not_configured` when credentials
+  are absent; otherwise a bounded read-only `ping` returns `healthy` or
+  `unavailable`. Never blocks readiness; uploads still fail closed with 503
+  when storage is unavailable.
+- `malwareScanner` — ClamAV (`clamd`): `healthy` when `zPING` answers `PONG`,
+  `not_configured` in production without `CLAMD_*`, `unavailable` when the
+  daemon cannot answer. Never blocks readiness; uploads fail closed (503)
+  when the scanner is unavailable, and an unscanned file is never marked clean.
+- Staging/production deployment and backup guidance:
+  [`staging-deployment.md`](./staging-deployment.md) and
+  [`backup-and-recovery.md`](./backup-and-recovery.md).
 
 Distinguish the two probes: liveness failing means _restart the process_;
 readiness failing means _stop routing new work here, investigate the named
@@ -65,17 +78,28 @@ procedure is documented or approved here.
 
 ## 3. Scheduler operations
 
-Lifecycle: jobs register before `start()` (registration after start throws);
-each tick acquires a Mongo lease (`job_leases`), heartbeats at
-`leaseMs/3`, retries with exponential backoff + jitter up to `maxAttempts`
-(default 3), records the outcome, then releases with
-`nextRunAt = finishedAt + intervalMs`. `stop()` aborts in-flight runs and
-waits for them to settle.
+Lifecycle: jobs register before `start()` (registration after start and
+duplicate names throw); each tick acquires a Mongo lease (`job_leases`),
+heartbeats at `leaseMs/3`, retries with exponential backoff + jitter up to
+`maxAttempts` (default 3), records the outcome, then releases with
+`nextRunAt = finishedAt + intervalMs`. Renewal only succeeds while the
+owner still holds a **live** lease (`nextRunAt > now`), so an expired lease
+cannot be revived. A job tick is bounded by `job.timeoutMs` (scheduler
+default 15 min), and `stop()` aborts in-flight runs, waits for them to
+settle, and has a deterministic upper bound (`shutdownTimeoutMs`, default
+30s); even a handler that ignores its AbortSignal ends its tick at the
+scheduler timeout/abort race so it cannot block shutdown or unrelated jobs.
+Handlers receive the scheduler `AbortSignal`; unacknowledged work is
+released by the job's own cleanup (e.g. outbox/brief retention) or left to
+lease expiry.
 
 Signals (see §5 for names): `job_runs_total{status}`, `job_retries_total`,
 `job_lease_lost_total`, `job_lease_failures_total{operation}`,
-`job_lease_recovered_total`, `job_last_success_timestamp_seconds`,
-`job_duration_seconds`.
+`job_lease_acquisitions_total{outcome}`,
+`job_lease_renewals_total{outcome}`, `job_lease_recovered_total`,
+`job_aborts_total{reason}`, `job_timeouts_total`, `job_active`,
+`job_scheduler_shutdowns_total{outcome}`,
+`job_last_success_timestamp_seconds`, `job_duration_seconds`.
 
 Lifecycle logs (M2-T10): `job scheduler started` (`registered`, `scheduled`,
 `disabled`, `pollMs`), `job scheduler stopping`/`stopped` (`inFlight`,
@@ -93,9 +117,20 @@ Recovery behavior (verified in `job-scheduler.db.test.ts`,
   increments, the run records the bounded reason `aborted: lease lost` and
   logs `job run aborted after lease loss`; readiness is **not** gated on
   lease loss (no approved semantics) — it stays observable, not fatal.
-- Renewal **error** (DB/driver throw) → `job_lease_failures_total{operation="renew"}`
-  and a `job lease renewal failed` warning; it is deliberately _not_ also
-  counted as a lease loss, so one incident cannot appear as two signals.
+- Renewal **error** (DB/driver throw) → `job_lease_failures_total{operation="renew"}`,
+  `job_lease_renewals_total{outcome="failure"}`, `job_aborts_total{reason="lease_renewal_failed"}`,
+  and a `job lease renewal failed; aborting run` warning; the run aborts because
+  ownership can no longer be proven. It is deliberately _not_ also counted as
+  a lease loss, so one incident cannot appear as two signals.
+- Renewal lost (lease taken over or already expired) → `job_lease_lost_total`,
+  `job_lease_renewals_total{outcome="lost"}`, `job_aborts_total{reason="lease_lost"}`.
+- Job execution timeout → the run aborts with `timed out after <ms>ms`,
+  `job_timeouts_total` and `job_aborts_total{reason="timeout"}` increment, the
+  heartbeat/listener timers are cleared, and the lease is released (status failure).
+- Shutdown → `job_aborts_total{reason="shutdown"}`; `stop()` waits up to
+  `shutdownTimeoutMs` and records `job_scheduler_shutdowns_total{outcome="clean|timed_out"}`.
+- Job active gauge (`job_active`) increments only after lease acquisition and
+  decrements in cleanup on success, failure, timeout and abort.
 - Contended acquisition (another instance is the leader) →
   `job_lease_failures_total{operation="acquire"}` at `debug` level. This is
   normal on non-leader instances; alert only together with a stale
@@ -103,8 +138,10 @@ Recovery behavior (verified in `job-scheduler.db.test.ts`,
 - Recovered stale lease (previous owner died, lease expiry passed) →
   `job_lease_recovered_total` and a `recovered expired job lease` warning.
 - Shutdown abort → the run records `aborted: scheduler shutdown`; shutdown
-  waits for in-flight runs, then logs `job scheduler stopped` with
-  `inFlight`/`waitedMs`.
+  stops admitting new ticks (including a tick whose lease acquisition was in
+  flight, releasing that lease without running the job), waits up to
+  `shutdownTimeoutMs` for in-flight runs, then logs `job scheduler stopped`
+  with `inFlight`/`waitedMs`.
 - Process restart → old instance releases (or its lease lapses); a fresh
   scheduler re-acquires and runs the job. Verified end-to-end (instance A
   stops, instance B takes over).
@@ -127,6 +164,46 @@ Limitation: there is no "reject new work with 503 at the edge" beyond the
 readiness probe — in-flight requests follow the existing drain/timeout
 behavior. Deployment-level connection draining belongs to X-OPS-01.
 
+## 4a. Memory, buffers and resource limits
+
+Measured limits and the repeatable local measurement procedure live in
+[`memory-management-audit.md`](./memory-management-audit.md). Operational summary:
+
+- Node's heap limit is the runtime default unless the deployment sets
+  `NODE_OPTIONS=--max-old-space-size=…`; set it only from a measured staging
+  steady state with headroom, never to mask a leak.
+- Request bodies are bounded globally by `BODY_LIMIT` (`1mb`) and on the
+  authenticated upload routes by a route-local raw limit (`15mb`, service check
+  `10mb`). Upload bytes are held in memory until the ClamAV scan and Cloudinary
+  upload complete; `UPLOAD_CONCURRENCY` (default 4, 1-16) admits at most that many
+  upload requests at once and answers excess with `503 SERVICE_UNAVAILABLE` plus
+  `Retry-After: 1` before the body is buffered.
+- PDF rendering launches one Chromium per request; concurrent browsers are
+  capped by `PDF_RENDER_CONCURRENCY` (default 2, 1-8) and a bounded queue answers
+  503 when full instead of spawning without bound.
+- `process_memory_usage_bytes{kind=...}` on `/metrics` (when enabled) reports
+  `heap_used`, `heap_total`, `external`, `array_buffers` and `rss` on each scrape;
+  `scripts/memory-benchmark.mjs` samples them under a reproducible workload.
+- Upload/PDF concurrency gauges and rejections are bounded-cardinality and
+  label-free (plus the registry-wide `service` label): `upload_active_operations`,
+  `upload_concurrency_rejections_total`, `pdf_active_renders`,
+  `pdf_render_queue_depth`, `pdf_render_queue_rejections_total`.
+- Real Chromium PDF rendering stress: `pnpm pdf:stress` (requires
+  `CHROMIUM_EXECUTABLE_PATH`; it builds `dist` and runs repeated concurrent real
+  renders, queue overflow and forced render failures).
+- Background retention: the `brief-retention` job runs every six hours and deletes abandoned draft briefs
+  whose DS-11 12-month `purgeAfter` has passed, in bounded transactional batches (scope row, Scope Packs and
+  estimate snapshots go with the draft). Submitted briefs are never purged.
+- Bengali PDF rendering: the Noto Sans Bengali 3.011 font (SIL OFL 1.1) is
+  bundled in the repository and embedded as data-URL `@font-face` rules; the
+  renderer waits for it and fails with 503 rather than printing missing glyphs.
+  Verify all four templates with `pnpm pdf:bangla -- --clean-fontconfig`; see
+  [`pdf-rendering.md`](./pdf-rendering.md). No host Bengali font is required.
+- Known product-shape risks (not silently paginated here) are recorded in the
+  audit: the CRM board returns every lead, brief list returns every brief for an
+  account, and PDF/document responses are base64 JSON. Each needs a product
+  decision before changing the contract.
+
 ## 5. Observability (actual signals only)
 
 Registry: the single `MetricsRegistry` (`src/middleware/metrics.middleware.ts`);
@@ -134,23 +211,39 @@ Registry: the single `MetricsRegistry` (`src/middleware/metrics.middleware.ts`);
 production — scrape over a private network). Alert conditions, severity and
 calibration live in [`observability-alerts.md`](./observability-alerts.md).
 
-| Metric                               | Labels                                                                                                                                   | Meaning                                                     |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `http_requests_total`                | `method, route, status_code`                                                                                                             | every request (route is the matched pattern, never raw ids) |
-| `http_request_duration_seconds`      | `method, route, status_code`                                                                                                             | latency histogram                                           |
-| `http_requests_in_flight`            | `method`                                                                                                                                 | currently processing                                        |
-| `auth_failures_total`                | `audience` (`staff`\|`user`), `reason` (`missing_token`, `invalid_token`, `forbidden`, `bff_auth`, `invalid_credentials`, `unavailable`) | auth failures; closed enums — never email/user id/IP/token  |
-| `job_runs_total`                     | `job, status` (`success`\|`failure`)                                                                                                     | completed job runs                                          |
-| `job_duration_seconds`               | `job`                                                                                                                                    | run duration histogram                                      |
-| `job_last_success_timestamp_seconds` | `job`                                                                                                                                    | last success (lag alert input)                              |
-| `job_retries_total`                  | `job`                                                                                                                                    | retry attempts beyond the first                             |
-| `job_lease_lost_total`               | `job`                                                                                                                                    | heartbeat/release lease losses                              |
-| `job_lease_failures_total`           | `job`, `operation` (`acquire`\|`renew`\|`release`)                                                                                       | lease operation failures (renew errors, not renew-false)    |
-| `job_lease_recovered_total`          | `job`                                                                                                                                    | stale leases taken over after the previous owner expired    |
-| `outbox_deliveries_total`            | `type`, `outcome` (`delivered`, `retry`, `dead_letter`, `no_handler`, `superseded`)                                                      | recorded outbox transitions only                            |
-| `outbox_pending`                     | `type` (registered types only)                                                                                                           | pending+processing outbox backlog                           |
-| `outbox_pending_unhandled`           | none                                                                                                                                     | outbox backlog with no registered handler                   |
-| `process_uptime_seconds`, `nodejs_*` | `service`                                                                                                                                | process/runtime (prom-client defaults)                      |
+| Metric                                | Labels                                                                                                                                   | Meaning                                                     |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `http_requests_total`                 | `method, route, status_code`                                                                                                             | every request (route is the matched pattern, never raw ids) |
+| `http_request_duration_seconds`       | `method, route, status_code`                                                                                                             | latency histogram                                           |
+| `http_requests_in_flight`             | `method`                                                                                                                                 | currently processing                                        |
+| `process_memory_usage_bytes`          | `kind` (`heap_used`, `heap_total`, `external`, `array_buffers`, `rss`)                                                                   | process memory by kind, refreshed on scrape                 |
+| `upload_active_operations`            | none (global `service`)                                                                                                                  | uploads holding an admission slot                           |
+| `upload_concurrency_rejections_total` | none (global `service`)                                                                                                                  | uploads rejected at `UPLOAD_CONCURRENCY`                    |
+| `pdf_active_renders`                  | none (global `service`)                                                                                                                  | PDF renders holding a Chromium slot                         |
+| `pdf_render_queue_depth`              | none (global `service`)                                                                                                                  | PDF renders waiting for a free slot                         |
+| `pdf_render_queue_rejections_total`   | none (global `service`)                                                                                                                  | PDF renders rejected by the bounded queue                   |
+| `auth_failures_total`                 | `audience` (`staff`\|`user`), `reason` (`missing_token`, `invalid_token`, `forbidden`, `bff_auth`, `invalid_credentials`, `unavailable`) | auth failures; closed enums — never email/user id/IP/token  |
+| `job_runs_total`                      | `job, status` (`success`\|`failure`)                                                                                                     | completed job runs                                          |
+| `job_duration_seconds`                | `job`                                                                                                                                    | run duration histogram                                      |
+| `job_last_success_timestamp_seconds`  | `job`                                                                                                                                    | last success (lag alert input)                              |
+| `job_retries_total`                   | `job`                                                                                                                                    | retry attempts beyond the first                             |
+| `job_lease_lost_total`                | `job`                                                                                                                                    | heartbeat/release lease losses                              |
+| `job_lease_failures_total`            | `job`, `operation` (`acquire`\|`renew`\|`release`)                                                                                       | lease operation failures (renew errors, not renew-false)    |
+| `job_lease_recovered_total`           | `job`                                                                                                                                    | stale leases taken over after the previous owner expired    |
+| `job_active`                          | none                                                                                                                                     | active job executions in this process                       |
+| `job_lease_acquisitions_total`        | `job`, `outcome` (`acquired`\|`recovered`\|`contended`\|`error`)                                                                         | lease acquisition outcomes                                  |
+| `job_lease_renewals_total`            | `job`, `outcome` (`success`\|`lost`\|`failure`)                                                                                          | heartbeat lease renewal outcomes                            |
+| `job_aborts_total`                    | `job`, `reason` (`shutdown`\|`lease_lost`\|`lease_renewal_failed`\|`timeout`)                                                            | runs aborted by bounded reason                              |
+| `job_timeouts_total`                  | `job`                                                                                                                                    | runs terminated by their configured timeout                 |
+| `job_scheduler_shutdowns_total`       | `outcome` (`clean`\|`timed_out`)                                                                                                         | scheduler stop outcome                                      |
+| `outbox_deliveries_total`             | `type`, `outcome` (`delivered`, `retry`, `dead_letter`, `no_handler`, `superseded`, `aborted`)                                           | recorded outbox transitions only                            |
+| `outbox_delivery_attempts_total`      | `type` (registered types only)                                                                                                           | outbox handler invocations (delivery attempts)              |
+| `outbox_delivery_duration_seconds`    | `outcome` (bounded closed enum)                                                                                                          | outbox handler latency histogram                            |
+| `outbox_pending`                      | `type` (registered types only)                                                                                                           | pending+processing outbox backlog                           |
+| `outbox_pending_unhandled`            | none                                                                                                                                     | outbox backlog with no registered handler                   |
+| `outbox_active_leases`                | none                                                                                                                                     | rows currently leased by a worker (`status=processing`)     |
+| `outbox_lease_recoveries_total`       | none                                                                                                                                     | expired/stuck outbox leases recovered by the worker         |
+| `process_uptime_seconds`, `nodejs_*`  | `service`                                                                                                                                | process/runtime (prom-client defaults)                      |
 
 Logs: structured Pino JSON in production (pretty in development). Every
 record carries `env`/`pid`; HTTP access logs carry `requestId` and never
@@ -424,6 +517,32 @@ requires an approved procedure (`notifications-outbox.md` §5), and is
   improvise provider webhooks — the provider decision is still OPEN
   (`notifications-outbox.md` §4).
 
+### R12. Malware scanner (ClamAV `clamd`) unavailable (X-FILE-01)
+
+- **Signals:** every file upload answers `503 SERVICE_UNAVAILABLE` ("The file could not be checked for malware right now."),
+  or the boot log says `CLAMD_SOCKET/CLAMD_HOST is not set: file uploads will answer 503 …`. The server fails closed:
+  it never stores a file it could not scan, and nothing is marked `clean`.
+- **Checks:** `clamd` service state (`systemctl status clamav-daemon`), socket permissions for the app user
+  (`/var/run/clamav/clamd.ctl`) or the private TCP listener (`127.0.0.1:3310`), signature freshness
+  (`freshclam --version`, `/var/log/clamav/freshclam.log`), and that `StreamMaxLength` in `clamd.conf` is at least the
+  10 MB upload ceiling. `CLAMD_SOCKET` and `CLAMD_HOST` must never both be set (boot fails on that pair).
+- **Setup (host or private sidecar, Singapore):** install `clamav-daemon` and `clamav-freshclam`, enable both services,
+  expose either the local socket or `TCPAddr 127.0.0.1` / `TCPSocket 3310` (never a public port), then set the matching
+  `CLAMD_*` variables in the deployment environment and restart the API. Provision about 1–2 GB RAM for `clamd`.
+- **Rules:** do not bypass the scanner, do not set a dev/test mode in production, and do not upload infected files to
+  Cloudinary by hand. Infected uploads are already quarantined (row with `scan: "quarantined"`, no stored bytes) and
+  the `file-sweep` job deletes them after 30 days; the uploader sees only the generic 422 message.
+
+### R13. Legacy public files (X-FILE-02 follow-up)
+
+Old project files uploaded before private delivery sit in Cloudinary as `upload` (public). The migration is
+`pnpm media:privatize` (dry run, changes nothing) and `pnpm media:privatize --apply` (renames each asset to
+`private` with the same public id and updates both the attachment and media rows). It requires Cloudinary
+credentials, skips quarantined and deleted rows, reports failures per public id without touching a failed row's
+rest of the batch, and is safe to rerun. Use `--limit=N` for a capped batch; the Admin API check used only for an
+already-private rerun is rate-limited on Cloudinary's free plan. After the pass, a second dry run should report
+0 legacy files.
+
 ## 8. Backup and disaster recovery — pending approval
 
 **Not implemented.** Backup configuration, restore drills, RPO/RTO and DR
@@ -505,21 +624,22 @@ Status reflects only what code and tests in this repository demonstrate.
 
 ### M2-T13 — Operations runbook and recovery verification: **IN PROGRESS**
 
-| Criterion                                                                | Status      | Evidence                                                                     |
-| ------------------------------------------------------------------------ | ----------- | ---------------------------------------------------------------------------- |
-| MongoDB disconnect detection + readiness 503                             | Verified    | `health-readiness.db.test.ts`, `recovery-health.db.test.ts`                  |
-| Recovery after reconnect, no restart, no stale state                     | Verified    | `recovery-health.db.test.ts`                                                 |
-| DB-dependent operations fail safely during the outage                    | Verified    | `recovery-health.db.test.ts` (standard envelope, no driver internals)        |
-| Scheduler start / lease ownership / no duplicate execution               | Verified    | `job-scheduler.db.test.ts`, `recovery-lease-safety.db.test.ts`               |
-| Expired lease recovered; a crash never blocks a job                      | Verified    | `observability-lease.db.test.ts`, `recovery-lease-safety.db.test.ts`         |
-| Stale worker cannot overwrite newer lease state                          | Verified    | `recovery-lease-safety.db.test.ts`                                           |
-| Shutdown stops new work and completes the active run                     | Verified    | `recovery-lease-safety.db.test.ts`, `recovery-scheduler-shutdown.db.test.ts` |
-| Restart resumes jobs without overlapping execution                       | Verified    | `recovery-lease-safety.db.test.ts`, `recovery-scheduler-shutdown.db.test.ts` |
-| Outbox backlog/unhandled/dead letters stay inspectable during failures   | Verified    | `recovery-outbox.db.test.ts`, `outbox-status.db.test.ts`                     |
-| Recovery never resets delivery state; inspection never delivers          | Verified    | `recovery-outbox.db.test.ts`                                                 |
-| Runbook procedures use real commands, read-only vs mutating is explicit  | Documented  | §6, §7 (R6–R10)                                                              |
-| Backup/DR provider, frequency, retention, RPO/RTO, restore authorization | **BLOCKED** | X-OPS-01 + owner decision (M16-T10); §8                                      |
-| Production alert delivery and threshold calibration                      | **BLOCKED** | X-OPS-01 → M16-T12; `observability-alerts.md`                                |
+| Criterion                                                                | Status      | Evidence                                                                                           |
+| ------------------------------------------------------------------------ | ----------- | -------------------------------------------------------------------------------------------------- |
+| MongoDB disconnect detection + readiness 503                             | Verified    | `health-readiness.db.test.ts`, `recovery-health.db.test.ts`                                        |
+| Recovery after reconnect, no restart, no stale state                     | Verified    | `recovery-health.db.test.ts`                                                                       |
+| DB-dependent operations fail safely during the outage                    | Verified    | `recovery-health.db.test.ts` (standard envelope, no driver internals)                              |
+| Scheduler start / lease ownership / no duplicate execution               | Verified    | `job-scheduler.db.test.ts`, `recovery-lease-safety.db.test.ts`, `scheduler-reliability.db.test.ts` |
+| Job timeout / renewal-failure abort / shutdown upper bound / cleanup     | Verified    | `scheduler-reliability.db.test.ts`                                                                 |
+| Expired lease recovered; a crash never blocks a job                      | Verified    | `observability-lease.db.test.ts`, `recovery-lease-safety.db.test.ts`                               |
+| Stale worker cannot overwrite newer lease state                          | Verified    | `recovery-lease-safety.db.test.ts`                                                                 |
+| Shutdown stops new work and completes the active run                     | Verified    | `recovery-lease-safety.db.test.ts`, `recovery-scheduler-shutdown.db.test.ts`                       |
+| Restart resumes jobs without overlapping execution                       | Verified    | `recovery-lease-safety.db.test.ts`, `recovery-scheduler-shutdown.db.test.ts`                       |
+| Outbox backlog/unhandled/dead letters stay inspectable during failures   | Verified    | `recovery-outbox.db.test.ts`, `outbox-status.db.test.ts`                                           |
+| Recovery never resets delivery state; inspection never delivers          | Verified    | `recovery-outbox.db.test.ts`                                                                       |
+| Runbook procedures use real commands, read-only vs mutating is explicit  | Documented  | §6, §7 (R6–R10)                                                                                    |
+| Backup/DR provider, frequency, retention, RPO/RTO, restore authorization | **BLOCKED** | X-OPS-01 + owner decision (M16-T10); §8                                                            |
+| Production alert delivery and threshold calibration                      | **BLOCKED** | X-OPS-01 → M16-T12; `observability-alerts.md`                                                      |
 
 T13 therefore stays **IN PROGRESS**: every independently testable recovery
 behaviour is implemented, documented and covered by tests, but the

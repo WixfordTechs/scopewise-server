@@ -45,10 +45,13 @@ Rows carry no customer personal data and no free text.
 
 ## 3. Overview (M4-T03)
 
-`openReviews`, `assignedToMe` and `agenciesToVet` are now `available` with real counts, each only
-for a caller who holds the permission of the queue it counts; `sections.oldestReviews` returns the
-five oldest open reviews as the same summary rows `GET /staff/reviews` returns. Everything without
-a data source (revenue, funnels, SLA, consultations, accuracy) remains `pending` with its milestone.
+`openReviews`, `assignedToMe` and `agenciesToVet` are counted, each only for a caller who holds the
+permission of the queue it counts; `sections.oldestReviews` returns the five oldest open reviews as
+the same summary rows `GET /staff/reviews` returns. The admin dashboard also reports ledger-derived
+money metrics (`revenue`, `releasedToAgencies`, `clientMoneyHeld` in BDT minor units, and
+`payoutsWaiting` count), plus `activeProjects`, `consultationsToday` and both funnels. Metrics still
+without an approved definition or role access return `pending` with a truthful `reason` (never a
+fabricated zero) and the admin UI renders that reason instead of a milestone placeholder.
 
 ## 4. Search (M4-T05)
 
@@ -122,7 +125,7 @@ BDT only, integer minor units. No payment partner is chosen (X-FIN-01), so nothi
 - **Release**: agency amount = `amount × percent` half-up; fee = half-up(agency × bps / 10 000) from the fee version in force, held in `fees_unswept`. No transaction fee scheduled → 412, nothing moves. Paths: client approval (service only, customer route not built), auto-release 14 days after submission (daily job, after 06:00 Asia/Dhaka, in-app reminders day 7 and 13, never for a disputed milestone), dispute decision (outbox `dispute.decided` → release / refund / split; refund carries no fee).
 - **Payouts**: request ≥ minimum (placeholder ৳2,000) and ≤ available; `send` needs all four server-computed checks (agency eligible, method verified, account name matches the agency, no open red flag). The payout-method store is not built, so `methodVerified` is false unless set by the (future) request path.
 - **Staff routes**: view `revenue` (`GET /staff/funds|revenue|payments`), fee versions `fees` (`GET /staff/fees`, `POST /staff/fees/schedule`), money actions `payouts` (admin): remind, release-run, sweep, refund confirm, payout send/reject/ask/paid. Statement entry and discrepancy resolve are `revenue` (finance). All idempotent and audited.
-- **Payments** view is read-only with `providerConfigured: false`; subscriptions, events and invoices are empty until a provider is chosen.
+- **Payments** view is read-only with `providerConfigured: false`; invoices/credit notes come from `money_invoices` (M14-T13, DEMO issuer/VAT placeholders until accountant values), while subscriptions and gateway events stay empty until a provider is chosen.
 - **Dev only**: `pnpm seed:fees-demo` schedules placeholder fee versions; refuses in production.
 
 ## 12. Settings content and cutover (P9, N-OPS-01)
@@ -173,3 +176,23 @@ Differences from the proposal wording: "hired" is recorded by the project's `age
 **Sponsorship (agency).** `GET /market/sponsorship`, `POST /market/sponsorship {categories, affiliated, affiliationDisclosed}`. Needs an agency that may bid (412 otherwise), known library categories, and a disclosed affiliation. One open campaign per agency (409).
 
 **Messages.** One conversation per project and agency (`message_threads` with an unread counter per side). A client names the `agencyId`; an agency sees only its own. Strangers get 404. Contact details are refused (400 with a field error) until the agency is hired. One bell notice per unread run. `GET /market/messages/unread` is the badge count; `GET /market/inbox` lists every conversation the caller is in (an agency sees "The client" until it is hired, N-PROF-01).
+
+## 16. CRM drawer related records and agency completed-project stats (2026-12-21)
+
+- `GET /staff/crm/leads/{id}` (`crm` permission) now includes a bounded `related` object alongside the CRM message log:
+  - `scope` (latest locked Scope Pack + current estimate confidence/price if any), `projects` (newest up to 20),
+    `proposal` (won bid → Accepted, otherwise latest visible bid → Bids in), `bids` (up to 50 across the related
+    projects), `conversation` (newest 20 message summaries without file payloads), `changeRequests` (up to 50),
+    `consultations` (up to 20), and for agency leads `account` (latest verification application, profile-derived
+    verification/tier, sponsorship campaigns up to 10, flags up to 20).
+  - `unavailable` names why a section could not be matched (no linked customer account/brief, or lead without a
+    brief for scope); genuinely empty collections are empty arrays. `truncated` is true when any cap was hit.
+  - Queries are batched by project id/user id (no N+1, no unbounded reads, no message file hydration) and reuse
+    the existing `crm` permission; analyst/finance/support without `crm` cannot reach the route (`403`).
+- Agency completed projects are counted from authoritative project lifecycle records:
+  `status: "closed"` **and** `closedReason: "completed"` for the agency user id (cancelled projects and
+  active/disputed/incomplete projects are excluded). The same helper feeds vetting Proven decisions, the owner
+  profile view (`GET/PATCH /auth/profile/agency`), staff agency profile view, and the new public
+  `GET /auth/market/agencies/{slug}` (`agencyProfilePublicSchema`, includes `completedProjects`, no staff-only
+  rate/verification internals). No duplicate counter is stored; the query uses the existing
+  `{ status, agencyId }` index prefix.

@@ -72,6 +72,53 @@ describe("auth failure metrics (M2-T10)", () => {
     });
 });
 
+describe("resource concurrency metrics", () => {
+    const metricLine = async (name: string): Promise<string | undefined> => {
+        const matcher = new RegExp(`^${name}(?:\\{[^}]*\\})?\\s+([-+eE0-9.]+)$`);
+        return (await MetricsRegistry.get().render())
+            .split("\n")
+            .find((line) => matcher.test(line.trim()));
+    };
+
+    it("exposes bounded, label-free upload and PDF resource gauges/counters", async () => {
+        for (const name of [
+            "upload_active_operations",
+            "upload_concurrency_rejections_total",
+            "pdf_active_renders",
+            "pdf_render_queue_depth",
+            "pdf_render_queue_rejections_total",
+        ]) {
+            const line = await metricLine(name);
+            expect(line, name).toBeDefined();
+            expect(Number(line!.trim().split(/\s+/).pop()), name).toBeGreaterThanOrEqual(0);
+        }
+        const metrics = MetricsRegistry.get();
+        const before = await metricLine("upload_concurrency_rejections_total");
+        metrics.uploadConcurrencyRejectionsTotal.inc();
+        const after = await metricLine("upload_concurrency_rejections_total");
+        expect(Number(after!.trim().split(/\s+/).pop())).toBe(
+            Number(before!.trim().split(/\s+/).pop()) + 1,
+        );
+    });
+});
+
+describe("process memory metrics", () => {
+    it("exposes the bounded memory kinds with numeric values on scrape", async () => {
+        const text = await MetricsRegistry.get().render();
+        for (const kind of ["heap_used", "heap_total", "external", "array_buffers", "rss"]) {
+            const line = text
+                .split("\n")
+                .find(
+                    (entry) =>
+                        entry.startsWith("process_memory_usage_bytes{") &&
+                        entry.includes(`kind="${kind}"`),
+                );
+            expect(line, kind).toBeDefined();
+            expect(Number(line!.trim().split(/\s+/).pop()), kind).toBeGreaterThan(0);
+        }
+    });
+});
+
 describe("scheduler metrics (M2-T10)", () => {
     it("counts retries and lease losses per job", async () => {
         const retriesBefore = await metricValue("job_retries_total", { job: "unit-probe" });

@@ -195,7 +195,7 @@ export class OpenApiDocument {
                 {
                     name: "Overview",
                     description:
-                        "Admin overview dashboard skeleton: viewer, period and explicitly pending KPIs",
+                        "Admin overview dashboard: viewer, period, counted or ledger-derived KPIs, and truthful unavailable reasons",
                 },
                 {
                     name: "Platform settings",
@@ -250,7 +250,7 @@ export const registerHealthPaths = (doc: OpenApiDocument): void => {
         tags: ["Health"],
         summary: "Readiness probe",
         description:
-            "Ready only when startup completed, shutdown has not begun, the scheduler is started and MongoDB answers a ping on the existing connection. Returns 503 otherwise so load balancers stop routing traffic here. Optional subsystems are reported in `dependencies` (notifications stays `not_configured` until M2-T07) but do not block readiness.",
+            "Ready only when startup completed, shutdown has not begun, the scheduler is started and MongoDB answers a ping on the existing connection. Returns 503 otherwise so load balancers stop routing traffic here. Optional subsystems (notifications, storage and malware scanner) are reported in `dependencies` and do not block readiness.",
         responses: {
             200: {
                 description: "Ready to serve traffic",
@@ -272,6 +272,18 @@ export const registerHealthPaths = (doc: OpenApiDocument): void => {
                                         "not_configured",
                                     ]),
                                     notifications: z.enum([
+                                        "healthy",
+                                        "degraded",
+                                        "unavailable",
+                                        "not_configured",
+                                    ]),
+                                    storage: z.enum([
+                                        "healthy",
+                                        "degraded",
+                                        "unavailable",
+                                        "not_configured",
+                                    ]),
+                                    malwareScanner: z.enum([
                                         "healthy",
                                         "degraded",
                                         "unavailable",

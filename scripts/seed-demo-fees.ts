@@ -1,18 +1,22 @@
 #!/usr/bin/env tsx
 /**
- * Schedules DEMO fee versions so a release can be priced in development (P8 F-03, N-FIN-06).
+ * Schedules DEMO fee versions so a release can be priced in development (P8 F-03, N-FIN-06, N-DEF-02).
  *
  *   pnpm seed:fees-demo
  *
- * The values are the prototype's placeholders converted to BDT minor units, NOT the owner's fees (X-FIN-02).
- * Refuses to run in production and never touches a category that already has a version.
+ * The values are the canonical DEMO placeholders (`demo_fee_versions`, N-DEF-02): transaction 5%,
+ * subscription ৳1,000/month, sponsorship ৳5,000/campaign and introduction ৳2,000. They are NOT the
+ * owner's or accountant's approved fees (X-FIN-02). Refuses to run in production and never touches a
+ * category that already has a version.
  */
-const demo = [
-    { category: "transaction", kind: "percent", value: 100, unit: "of each released milestone" },
-    { category: "subscription", kind: "fixed", value: 120_000, unit: "per month" },
-    { category: "sponsorship", kind: "fixed", value: 240_000, unit: "per month" },
-    { category: "introduction", kind: "fixed", value: 60_000, unit: "per introduction" },
-] as const;
+import { fee_units, revenue_streams } from "@modules/money/money.constants.js";
+import { demo_fee_versions } from "@modules/money/demo-finance.constants.js";
+
+const demo = revenue_streams.map((category) => ({
+    category,
+    ...demo_fee_versions[category],
+    unit: fee_units[category],
+}));
 
 const main = async (): Promise<number> => {
     const { connectDb, disconnectDb } = await import("@config/db.js");

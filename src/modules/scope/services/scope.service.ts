@@ -123,7 +123,7 @@ export class ScopeService {
                 },
                 $inc: { version: 1 },
             },
-            { new: true },
+            { returnDocument: "after" },
         ).exec();
         if (!updated) {
             throw new ConflictError(
@@ -216,11 +216,14 @@ export class ScopeService {
             answers,
             scope,
             derivedAt: (row?.derivedAt ?? new Date(0)).toISOString(),
-            nextQuestions: visibleQuestions(answers).map((question) => ({
-                id: question.id,
-                title: question.title,
-                options: [...question.options],
-            })),
+            // Only what is still unanswered: an answered question is visible in the scope, not pending again.
+            nextQuestions: visibleQuestions(answers)
+                .filter((question) => answers[question.id] === undefined)
+                .map((question) => ({
+                    id: question.id,
+                    title: question.title,
+                    options: [...question.options],
+                })),
         };
     }
 }

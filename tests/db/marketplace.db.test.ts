@@ -1,5 +1,5 @@
 import type { Express } from "express";
-import { type Types } from "mongoose";
+import { Types } from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AuditEventModel } from "@shared/audit/audit.model.js";
@@ -21,6 +21,7 @@ import { CampaignModel } from "@modules/marketplace/models/sponsorship-campaign.
 import { FlagModel } from "@modules/marketplace/models/flag.model.js";
 import { NdaAcceptanceModel } from "@modules/marketplace/models/nda-acceptance.model.js";
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
+import { MessageModel } from "@modules/messaging/models/message.model.js";
 import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
 import { hashPassword } from "@shared/security/password.service.js";
 import { sponsorshipService } from "@modules/marketplace/services/sponsorship.service.js";
@@ -57,6 +58,7 @@ beforeAll(async () => {
         ProjectModel.init(),
         BidModel.init(),
         FlagModel.init(),
+        MessageModel.init(),
         NdaAcceptanceModel.init(),
         CampaignModel.init(),
         VerificationApplicationModel.init(),
@@ -440,5 +442,111 @@ describe("sponsorship (P6)", () => {
                 affiliationDisclosed: false,
             }),
         ).resolves.toBeTypeOf("string");
+    });
+});
+
+describe("moderation thread access (X-MSG-01 / M12-T12)", () => {
+    it("reads only the flagged project's conversation with that agency, audits every read and refuses other roles", async () => {
+        const admin = await staffToken("admin");
+        const analyst = await staffToken("analyst");
+        const { client, agency, project } = await setup();
+        const otherAgency = await customer("agency", "Other Studio");
+        await MessageModel.create([
+            {
+                projectId: project._id,
+                agencyId: agency._id,
+                senderId: client._id,
+                text: "Hello there",
+                files: [],
+            },
+            {
+                projectId: project._id,
+                agencyId: agency._id,
+                senderId: agency._id,
+                text: "We can help",
+                files: [
+                    {
+                        attachmentId: new Types.ObjectId(),
+                        filename: "brief.pdf",
+                        url: "https://private.example/should-not-leak",
+                        contentType: "application/pdf",
+                        bytes: 120,
+                    },
+                ],
+            },
+            {
+                projectId: project._id,
+                agencyId: otherAgency._id,
+                senderId: otherAgency._id,
+                text: "Unrelated conversation",
+                files: [],
+            },
+        ]);
+        const flag = await FlagModel.create({
+            kind: "contact",
+            severity: "red",
+            agencyId: agency._id,
+            projectId: project._id,
+            location: "Message",
+            text: "Tried to share contact details 3 times (latest in: message).",
+        });
+        const noProject = await FlagModel.create({
+            kind: "contact",
+            severity: "amber",
+            agencyId: agency._id,
+            projectId: null,
+            location: "Profile",
+            text: "Tried to share contact details 3 times (latest in: profile).",
+        });
+        const path = `${prefix}/marketplace/flags/${flag._id.toString()}/thread`;
+
+        const read = await request(app).get(path).set(as(admin));
+        expect(read.status).toBe(200);
+        expect(read.body.data).toMatchObject({
+            flagId: flag.id,
+            projectId: project.id,
+            project: "Distributor portal",
+            client: "Client Co",
+            agencyId: agency.id,
+            agency: "Bid Studio",
+        });
+        expect(
+            read.body.data.messages.map((m: { from: string; text: string }) => [m.from, m.text]),
+        ).toEqual([
+            ["client", "Hello there"],
+            ["agency", "We can help"],
+        ]);
+        expect(read.body.data.messages[1].files).toEqual([{ filename: "brief.pdf", bytes: 120 }]);
+        expect(JSON.stringify(read.body)).not.toContain("should-not-leak");
+        expect(JSON.stringify(read.body)).not.toContain("Unrelated conversation");
+
+        // Every read is audited with ids/counts only — never the message text.
+        const audits = () =>
+            AuditEventModel.find({ event: "marketplace.thread_viewed", targetId: flag._id }).lean();
+        const first = await audits();
+        expect(first).toHaveLength(1);
+        expect(first[0]?.metadata).toMatchObject({
+            flagId: flag.id,
+            projectId: project.id,
+            messageCount: 2,
+        });
+        expect(JSON.stringify(first[0]?.metadata)).not.toContain("Hello there");
+        expect((await request(app).get(path).set(as(admin))).status).toBe(200);
+        expect(await audits()).toHaveLength(2);
+
+        // Other roles are refused, a malformed id is a 400 and a flag without a project has no thread.
+        expect((await request(app).get(path).set(as(analyst))).status).toBe(403);
+        expect(
+            (await request(app).get(`${prefix}/marketplace/flags/not-an-id/thread`).set(as(admin)))
+                .status,
+        ).toBe(400);
+        expect(
+            (
+                await request(app)
+                    .get(`${prefix}/marketplace/flags/${noProject._id.toString()}/thread`)
+                    .set(as(admin))
+            ).status,
+        ).toBe(404);
+        expect(await audits()).toHaveLength(2);
     });
 });

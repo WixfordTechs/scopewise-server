@@ -227,13 +227,19 @@ is not served by `/docs`.
 
 `/metrics` exposes Prometheus text format:
 
-| Metric                          | Type      | Labels                     | Purpose                       |
-| ------------------------------- | --------- | -------------------------- | ----------------------------- |
-| `http_requests_total`           | counter   | method, route, status_code | Traffic + error rate          |
-| `http_request_duration_seconds` | histogram | method, route, status_code | Latency (p50/p95/p99)         |
-| `http_requests_in_flight`       | gauge     | method                     | Concurrency / saturation      |
-| `process_uptime_seconds`        | gauge     | service                    | Uptime                        |
-| `nodejs_*`                      | mixed     | —                          | CPU, heap, GC, event-loop lag |
+| Metric                                | Type      | Labels                     | Purpose                                    |
+| ------------------------------------- | --------- | -------------------------- | ------------------------------------------ |
+| `http_requests_total`                 | counter   | method, route, status_code | Traffic + error rate                       |
+| `http_request_duration_seconds`       | histogram | method, route, status_code | Latency (p50/p95/p99)                      |
+| `http_requests_in_flight`             | gauge     | method                     | Concurrency / saturation                   |
+| `process_uptime_seconds`              | gauge     | service                    | Uptime                                     |
+| `process_memory_usage_bytes`          | gauge     | kind (heap/external/rss…)  | Heap, external, array buffers, RSS         |
+| `upload_active_operations`            | gauge     | —                          | Active upload requests holding a slot      |
+| `upload_concurrency_rejections_total` | counter   | —                          | Uploads rejected at the concurrency bound  |
+| `pdf_active_renders`                  | gauge     | —                          | Active PDF renders holding a Chromium slot |
+| `pdf_render_queue_depth`              | gauge     | —                          | PDF renders waiting for a slot             |
+| `pdf_render_queue_rejections_total`   | counter   | —                          | PDF renders rejected by the bounded queue  |
+| `nodejs_*`                            | mixed     | —                          | CPU, heap, GC, event-loop lag              |
 
 The `route` label uses the **matched route pattern** (`/api/v1/users/:id`), not the
 raw URL. Labeling by raw URL is the classic Prometheus cardinality outage —
@@ -434,6 +440,8 @@ and the error envelope.
 | `BODY_LIMIT`                | `1mb`                         |                                         |
 | `TRUST_PROXY`               | `0`                           | number of proxies in front of the app   |
 | `METRICS_ENABLED`           | `true` (non-prod) / `false`   | mounts `/metrics` and `/docs`           |
+| `UPLOAD_CONCURRENCY`        | `4`                           | concurrent upload requests (1-16)       |
+| `PDF_RENDER_CONCURRENCY`    | `2`                           | concurrent Chromium renders (1-8)       |
 | `SMTP_HOST`                 | —                             | optional; enables email when set        |
 | `SMTP_PORT`                 | `587`                         | 587 STARTTLS / 465 implicit TLS         |
 | `SMTP_SECURE`               | `false`                       | `true` for port 465                     |

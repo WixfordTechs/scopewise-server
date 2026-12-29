@@ -6,16 +6,17 @@ provider the owner has not chosen. `TBC` means the owner fills it from the vendo
 
 ## Topology (X-OPS-01)
 
-| Item              | Decision                                                                                                                                                                    |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Database          | Managed MongoDB (Atlas), replica set (needed for transactions, idempotency and audit)                                                                                       |
-| Application       | One app VPS running the server, web and admin behind a reverse proxy                                                                                                        |
-| Region            | Singapore for the database and the app server                                                                                                                               |
-| Environments      | `production` and `staging`, separate databases and separate secrets                                                                                                         |
-| Secrets           | Hosting provider's secret manager or encrypted CI variables; never a `.env` on the server                                                                                   |
-| Backups           | Kept 30 days, encrypted with a separately held key; RPO 24 h, RTO 4 h                                                                                                       |
-| Production access | Owner only (later named operators), behind SSO and 2FA, audited                                                                                                             |
-| Proxy trust       | Set `TRUST_PROXY` to the real hop count; see `hosting-and-proxies.md`. Web and admin read the visitor address from the platform's header, so the platform must overwrite it |
+| Item              | Decision                                                                                                                                                                                       |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database          | Managed MongoDB (Atlas), replica set (needed for transactions, idempotency and audit)                                                                                                          |
+| Application       | One app VPS running the server, web and admin behind a reverse proxy                                                                                                                           |
+| Region            | Singapore for the database and the app server                                                                                                                                                  |
+| Environments      | `production` and `staging`, separate databases and separate secrets                                                                                                                            |
+| Secrets           | Hosting provider's secret manager or encrypted CI variables; never a `.env` on the server                                                                                                      |
+| Backups           | Kept 30 days, encrypted with a separately held key; RPO 24 h, RTO 4 h                                                                                                                          |
+| Production access | Owner only (later named operators), behind SSO and 2FA, audited                                                                                                                                |
+| Proxy trust       | Set `TRUST_PROXY` to the real hop count; see `hosting-and-proxies.md`. Web and admin read the visitor address from the platform's header, so the platform must overwrite it                    |
+| Malware scanning  | ClamAV (`clamd`) on the app VPS or a private sidecar in Singapore, reached over a local socket or private TCP; own infrastructure, not a third-party processor (X-FILE-01, decided 2026-12-19) |
 
 Local development stays on the ports in `local-development.md` with a throwaway or in-memory database.
 
@@ -38,5 +39,6 @@ vendor dashboard; the demo privacy text (`pnpm seed:legal-demo`) does not name r
 
 - Fill every `TBC` region and update the privacy text.
 - Set the production secrets listed in `environment-and-secrets.md`.
+- Configure `CLAMD_SOCKET` or `CLAMD_HOST`/`CLAMD_PORT` on the app server, and keep `clamd` + `freshclam` running; without a scanner every upload answers 503 (X-FILE-01).
 - Confirm the proxy replaces the client-address headers.
 - Run a backup restore drill before launch (plan R8-09).

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isIP } from "node:net";
 import { EnvPrimitives } from "@config/env/primitives.js";
+import { payment_provider_ids } from "@modules/money/payment.constants.js";
 
 /** True when some, but not all, of a required-together group is present. */
 const isPartiallySet = (values: readonly unknown[]): boolean => {
@@ -83,6 +84,12 @@ export const envSchema = z
         BODY_LIMIT: z.string().trim().min(1).default("1mb"),
 
         /**
+         * How many upload requests may be parsed, scanned and stored concurrently. Each upload can hold up to
+         * the 10 MB file limit in memory, so excess requests are rejected with 503 before their body is buffered.
+         */
+        UPLOAD_CONCURRENCY: EnvPrimitives.integer(4, { min: 1, max: 16 }),
+
+        /**
          * Refuse to start when a declared index is missing (default on in production, where
          * indexes are a deploy step). Unique indexes carry data rules, so a gap is not safe.
          */
@@ -160,10 +167,27 @@ export const envSchema = z
         FILE_URL_TTL_SECONDS: EnvPrimitives.integer(300, { min: 30, max: 3_600 }),
 
         /**
+         * Malware scanning (X-FILE-01, decided 2026-12-19): self-hosted ClamAV (`clamd`). Set either a Unix socket
+         * (`CLAMD_SOCKET`) or a TCP host (`CLAMD_HOST`, with `CLAMD_PORT`), never both. When neither is set,
+         * production uploads fail closed with 503; development and tests use a deterministic EICAR-only scanner.
+         */
+        CLAMD_SOCKET: z.string().trim().min(1).optional(),
+        CLAMD_HOST: z.string().trim().min(1).optional(),
+        CLAMD_PORT: EnvPrimitives.port(3310),
+        /** Per-file scan budget; keep it under `REQUEST_TIMEOUT_MS` so a slow scanner cannot outlive the request. */
+        CLAMD_TIMEOUT_MS: EnvPrimitives.duration(10_000),
+
+        /**
          * D9: the Chromium binary the deployment provides for rendering PDFs (`puppeteer-core` ships no browser).
          * Unset turns PDF rendering off and the route answers 503; the rest of the product is unaffected.
          */
         CHROMIUM_EXECUTABLE_PATH: z.string().trim().min(1).optional(),
+
+        /**
+         * How many PDF renders may run one Chromium process at a time. Each browser is launched per render and
+         * costs a few hundred MB of RSS, so this is bounded explicitly instead of by request concurrency.
+         */
+        PDF_RENDER_CONCURRENCY: EnvPrimitives.integer(2, { min: 1, max: 8 }),
 
         /**
          * Firebase Cloud Messaging. Optional as a group: without credentials
@@ -243,10 +267,109 @@ export const envSchema = z
          */
         TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
 
+        /**
+         * Explicit Turnstile enforcement override for development/test. Defaults to
+         * off outside production and always on in production (cannot be disabled).
+         */
+        CAPTCHA_ENFORCE: z.preprocess(
+            (value) => (value === "" ? undefined : value),
+            z.stringbool().optional(),
+        ),
+
+        /**
+         * Hostnames Turnstile siteverify responses must name (comma-separated).
+         * Optional; when non-empty, a response from any other hostname is refused.
+         */
+        TURNSTILE_EXPECTED_HOSTNAMES: EnvPrimitives.stringList([]),
+
         /** Password for the dev/test staff seed. Never read outside the seed command. */
         SEED_STAFF_PASSWORD: z.string().min(1).optional(),
+
+        /**
+         * ShurjoPay sandbox (local testing only). Optional as a complete group; never allowed in
+         * production. SP_ENDPOINT must be the public sandbox host and SP_RETURN_URL must point at the
+         * local web app return route. Real live credentials are not supported by this configuration.
+         */
+        SP_ENDPOINT: z.string().trim().url().optional(),
+        SP_USERNAME: z.string().trim().min(1).optional(),
+        SP_PASSWORD: z.string().trim().min(1).optional(),
+        SP_PREFIX: z
+            .string()
+            .trim()
+            .regex(/^[A-Za-z0-9]{1,5}$/, "SP_PREFIX must be 1-5 letters or digits")
+            .optional(),
+        SP_RETURN_URL: z.string().trim().url().optional(),
+
+        /**
+         * Payment provider configuration (provider-neutral). Empty enabled list means every configured
+         * provider is enabled. PAYMENT_DEFAULT_PROVIDER is explicit when more than one provider is
+         * enabled; without it, one enabled provider is used deterministically and multiple enabled
+         * providers fail safely until a default is chosen.
+         */
+        PAYMENT_ENABLED_PROVIDERS: z.preprocess(
+            (raw) =>
+                raw === undefined || raw === ""
+                    ? []
+                    : typeof raw === "string"
+                      ? raw
+                            .split(",")
+                            .map((entry) => entry.trim())
+                            .filter(Boolean)
+                      : raw,
+            z.array(z.enum(payment_provider_ids)),
+        ),
+        PAYMENT_DEFAULT_PROVIDER: z.preprocess(
+            (value) => (value === "" ? undefined : value),
+            z.enum(payment_provider_ids).optional(),
+        ),
     })
     .superRefine((data, ctx) => {
+        for (const origin of data.CORS_ORIGINS) {
+            const parsed = (() => {
+                try {
+                    return new URL(origin);
+                } catch {
+                    return null;
+                }
+            })();
+            if (
+                origin === "*" ||
+                parsed === null ||
+                !["http:", "https:"].includes(parsed.protocol)
+            ) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["CORS_ORIGINS"],
+                    message: "CORS_ORIGINS entries must be explicit http(s) origins, never *",
+                });
+                break;
+            }
+            if (data.NODE_ENV === "production" && parsed.protocol !== "https:") {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["CORS_ORIGINS"],
+                    message: "CORS_ORIGINS must use https in production",
+                });
+                break;
+            }
+        }
+
+        if (data.NODE_ENV === "production" && !data.WEB_APP_URL.startsWith("https://")) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["WEB_APP_URL"],
+                message: "WEB_APP_URL must be https in production",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && !data.ADMIN_APP_URL.startsWith("https://")) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["ADMIN_APP_URL"],
+                message: "ADMIN_APP_URL must be https in production",
+            });
+        }
+
         if (data.NODE_ENV === "production" && data.STAFF_ALLOWED_EMAIL_DOMAINS.length === 0) {
             ctx.addIssue({
                 code: "custom",
@@ -303,6 +426,22 @@ export const envSchema = z
             });
         }
 
+        if (data.NODE_ENV === "production" && data.CAPTCHA_ENFORCE === false) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["CAPTCHA_ENFORCE"],
+                message: "CAPTCHA_ENFORCE cannot be false in production",
+            });
+        }
+
+        if (data.CAPTCHA_ENFORCE === true && !data.TURNSTILE_SECRET_KEY) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["TURNSTILE_SECRET_KEY"],
+                message: "TURNSTILE_SECRET_KEY is required when CAPTCHA_ENFORCE is true",
+            });
+        }
+
         if (isPartiallySet([data.SMTP_HOST, data.SMTP_USERNAME, data.SMTP_PASSWORD])) {
             ctx.addIssue({
                 code: "custom",
@@ -337,6 +476,14 @@ export const envSchema = z
             });
         }
 
+        if (data.CLAMD_SOCKET && data.CLAMD_HOST) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["CLAMD_SOCKET"],
+                message: "Set either CLAMD_SOCKET or CLAMD_HOST/CLAMD_PORT, not both",
+            });
+        }
+
         if (isPartiallySet([data.AI_BASE_URL, data.AI_API_KEY, data.AI_MODEL])) {
             ctx.addIssue({
                 code: "custom",
@@ -357,6 +504,86 @@ export const envSchema = z
                 path: ["FIREBASE_PROJECT_ID"],
                 message:
                     "FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY must be set together",
+            });
+        }
+
+        const spGroup = [
+            data.SP_ENDPOINT,
+            data.SP_USERNAME,
+            data.SP_PASSWORD,
+            data.SP_PREFIX,
+            data.SP_RETURN_URL,
+        ];
+        if (isPartiallySet(spGroup)) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["SP_ENDPOINT"],
+                message:
+                    "SP_ENDPOINT, SP_USERNAME, SP_PASSWORD, SP_PREFIX and SP_RETURN_URL must be set together",
+            });
+        }
+        if (spGroup.some(Boolean) && data.NODE_ENV === "production") {
+            ctx.addIssue({
+                code: "custom",
+                path: ["SP_ENDPOINT"],
+                message: "ShurjoPay sandbox configuration is not allowed in production",
+            });
+        }
+        if (
+            data.SP_ENDPOINT &&
+            data.SP_ENDPOINT.replace(/\/+$/, "") !== "https://sandbox.shurjopayment.com"
+        ) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["SP_ENDPOINT"],
+                message:
+                    "SP_ENDPOINT must be the ShurjoPay sandbox endpoint (https://sandbox.shurjopayment.com)",
+            });
+        }
+        if (data.SP_RETURN_URL) {
+            const returnUrl = (() => {
+                try {
+                    return new URL(data.SP_RETURN_URL);
+                } catch {
+                    return null;
+                }
+            })();
+            if (returnUrl === null || !["localhost", "127.0.0.1"].includes(returnUrl.hostname)) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["SP_RETURN_URL"],
+                    message:
+                        "SP_RETURN_URL must point to the local web app (localhost or 127.0.0.1)",
+                });
+            }
+        }
+
+        const spConfigured = spGroup.every(Boolean);
+        if (data.PAYMENT_ENABLED_PROVIDERS.includes("shurjopay") && !spConfigured) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["PAYMENT_ENABLED_PROVIDERS"],
+                message:
+                    "ShurjoPay is enabled but SP_ENDPOINT, SP_USERNAME, SP_PASSWORD, SP_PREFIX and SP_RETURN_URL are not configured",
+            });
+        }
+        if (data.PAYMENT_DEFAULT_PROVIDER === "shurjopay" && !spConfigured) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["PAYMENT_DEFAULT_PROVIDER"],
+                message:
+                    "PAYMENT_DEFAULT_PROVIDER shurjopay requires the SP_* sandbox configuration",
+            });
+        }
+        if (
+            data.PAYMENT_DEFAULT_PROVIDER &&
+            data.PAYMENT_ENABLED_PROVIDERS.length > 0 &&
+            !data.PAYMENT_ENABLED_PROVIDERS.includes(data.PAYMENT_DEFAULT_PROVIDER)
+        ) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["PAYMENT_DEFAULT_PROVIDER"],
+                message: "PAYMENT_DEFAULT_PROVIDER must be listed in PAYMENT_ENABLED_PROVIDERS",
             });
         }
     });

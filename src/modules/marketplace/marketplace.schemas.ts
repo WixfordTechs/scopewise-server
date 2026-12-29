@@ -107,6 +107,36 @@ export const moderationSnapshotSchema = z
     })
     .strict();
 
+/** X-MSG-01: the conversation a flag points at, read-only and only for the flagged project + agency. */
+export const flagThreadSchema = z
+    .object({
+        flagId: z.string(),
+        projectId: z.string(),
+        project: z.string(),
+        client: z.string(),
+        agencyId: z.string(),
+        agency: z.string(),
+        messages: z.array(
+            z
+                .object({
+                    id: z.string(),
+                    from: z.enum(["client", "agency", "other"]),
+                    text: z.string(),
+                    at: iso,
+                    files: z.array(
+                        z
+                            .object({
+                                filename: z.string(),
+                                bytes: z.number().int(),
+                            })
+                            .strict(),
+                    ),
+                })
+                .strict(),
+        ),
+    })
+    .strict();
+
 export const sponsorshipSnapshotSchema = z
     .object({
         campaigns: z.array(

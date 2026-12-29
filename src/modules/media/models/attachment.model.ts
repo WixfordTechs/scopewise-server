@@ -6,9 +6,9 @@ export const attachment_resources = ["project", "message", "dispute"] as const;
 export type AttachmentResource = (typeof attachment_resources)[number];
 
 /**
- * Whether the bytes were checked for malware. Nothing scans today (the owner's decision is that a scanner is
- * required before launch, X-FILE-01), so a fresh file is `unscanned` and the screen says so rather than claiming a
- * check that never ran. The quarantine path exists for the day a scanner answers (N-FILE-01).
+ * Whether the bytes were checked for malware (X-FILE-01, decided 2026-12-19). A new upload is scanned before storage:
+ * `clean` files are stored and served; an `infected` file becomes a `quarantined` row with no stored bytes (kept 30
+ * days, N-FILE-01) and is never listed or linked. `unscanned` remains for rows written before scanning existed.
  */
 export const attachment_scan_states = ["unscanned", "clean", "quarantined"] as const;
 export type AttachmentScanState = (typeof attachment_scan_states)[number];
@@ -24,11 +24,12 @@ export type AttachmentScanState = (typeof attachment_scan_states)[number];
  */
 export interface AttachmentDoc {
     readonly _id: Types.ObjectId;
-    /** The storage row that owns the bytes, so deleting a file goes through the media lifecycle. */
-    mediaId: Types.ObjectId;
-    publicId: string;
-    /** The storage address as returned at upload; not a deliverable link. */
-    url: string;
+    /** The storage row that owns the bytes, so deleting a file goes through the media lifecycle. Null when quarantined. */
+    mediaId: Types.ObjectId | null;
+    /** Storage id; null for a quarantined row because the bytes are never uploaded to Cloudinary. */
+    publicId: string | null;
+    /** The storage address as returned at upload; not a deliverable link. Null when quarantined. */
+    url: string | null;
     /** Cloudinary's `resource_type` (image, video, raw), needed to sign a link. */
     storageType: string;
     /** The file's format (pdf, png, …), needed to sign a link. */
@@ -51,9 +52,9 @@ export interface AttachmentDoc {
 
 const schema = new Schema<AttachmentDoc>(
     {
-        mediaId: { type: Schema.Types.ObjectId, required: true },
-        publicId: { type: String, required: true, trim: true },
-        url: { type: String, required: true, trim: true },
+        mediaId: { type: Schema.Types.ObjectId, default: null },
+        publicId: { type: String, trim: true, default: null },
+        url: { type: String, trim: true, default: null },
         storageType: { type: String, default: "raw", required: true },
         format: { type: String, default: "", trim: true },
         deliveryType: {

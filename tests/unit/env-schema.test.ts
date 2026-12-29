@@ -9,6 +9,20 @@ const cloudinary = {
     CLOUDINARY_API_SECRET: "test-secret",
 };
 
+describe("envSchema upload concurrency", () => {
+    it("defaults upload concurrency to four and rejects values that would disable or weaken the bound", () => {
+        expect(envSchema.parse(base).UPLOAD_CONCURRENCY).toBe(4);
+        expect(envSchema.parse({ ...base, UPLOAD_CONCURRENCY: "1" }).UPLOAD_CONCURRENCY).toBe(1);
+        expect(envSchema.parse({ ...base, UPLOAD_CONCURRENCY: "16" }).UPLOAD_CONCURRENCY).toBe(16);
+        for (const invalid of ["0", "-1", "17", "2.5", "abc", "4x"]) {
+            expect(
+                envSchema.safeParse({ ...base, UPLOAD_CONCURRENCY: invalid }).success,
+                invalid,
+            ).toBe(false);
+        }
+    });
+});
+
 describe("envSchema media", () => {
     it("leaves Cloudinary disabled when the trio is unset", () => {
         const parsed = envSchema.parse(base);
@@ -51,6 +65,55 @@ describe("envSchema media", () => {
 
         expect(parsed.CLOUDINARY_FOLDER).toBe("scopewise/uploads");
         expect(parsed.MEDIA_CLEANUP_INTERVAL_MS).toBe(1_800_000);
+    });
+});
+
+describe("envSchema malware scanning (X-FILE-01)", () => {
+    it("defaults the clamd port and timeout when nothing is configured", () => {
+        const parsed = envSchema.parse(base);
+        expect(parsed.CLAMD_SOCKET).toBeUndefined();
+        expect(parsed.CLAMD_HOST).toBeUndefined();
+        expect(parsed.CLAMD_PORT).toBe(3310);
+        expect(parsed.CLAMD_TIMEOUT_MS).toBe(10_000);
+    });
+
+    it("accepts a Unix socket or a TCP host with a port, and rejects both together", () => {
+        const socket = envSchema.parse({ ...base, CLAMD_SOCKET: "/var/run/clamav/clamd.ctl" });
+        expect(socket.CLAMD_SOCKET).toBe("/var/run/clamav/clamd.ctl");
+
+        const tcp = envSchema.parse({
+            ...base,
+            CLAMD_HOST: "127.0.0.1",
+            CLAMD_PORT: "3311",
+            CLAMD_TIMEOUT_MS: "5s",
+        });
+        expect(tcp.CLAMD_HOST).toBe("127.0.0.1");
+        expect(tcp.CLAMD_PORT).toBe(3311);
+        expect(tcp.CLAMD_TIMEOUT_MS).toBe(5_000);
+
+        const both = envSchema.safeParse({
+            ...base,
+            CLAMD_SOCKET: "/var/run/clamav/clamd.ctl",
+            CLAMD_HOST: "127.0.0.1",
+        });
+        expect(both.success).toBe(false);
+        if (!both.success) {
+            expect(both.error.issues.map((issue) => issue.message)).toContain(
+                "Set either CLAMD_SOCKET or CLAMD_HOST/CLAMD_PORT, not both",
+            );
+        }
+    });
+});
+
+describe("envSchema PDF rendering", () => {
+    it("defaults Chromium concurrency to two and enforces a safe range", () => {
+        const parsed = envSchema.parse(base);
+        expect(parsed.PDF_RENDER_CONCURRENCY).toBe(2);
+        expect(
+            envSchema.parse({ ...base, PDF_RENDER_CONCURRENCY: "4" }).PDF_RENDER_CONCURRENCY,
+        ).toBe(4);
+        expect(envSchema.safeParse({ ...base, PDF_RENDER_CONCURRENCY: "0" }).success).toBe(false);
+        expect(envSchema.safeParse({ ...base, PDF_RENDER_CONCURRENCY: "9" }).success).toBe(false);
     });
 });
 
@@ -159,6 +222,8 @@ describe("envSchema customer auth", () => {
     const production = {
         ...base,
         NODE_ENV: "production",
+        WEB_APP_URL: "https://app.example.com",
+        ADMIN_APP_URL: "https://admin.example.com",
         STAFF_ALLOWED_EMAIL_DOMAINS: "scopewise.app",
         STAFF_BFF_SECRET: "x".repeat(32),
         USER_BFF_SECRET: "y".repeat(32),
@@ -182,12 +247,45 @@ describe("envSchema customer auth", () => {
             true,
         );
     });
+    it("allows an explicit CAPTCHA_ENFORCE override without disabling production", () => {
+        const messages = (input: object) => {
+            const result = envSchema.safeParse(input);
+            return result.success ? [] : result.error.issues.map((issue) => issue.message);
+        };
+        expect(envSchema.safeParse({ ...base, CAPTCHA_ENFORCE: "true" }).success).toBe(false);
+        expect(
+            envSchema.safeParse({
+                ...base,
+                CAPTCHA_ENFORCE: "true",
+                TURNSTILE_SECRET_KEY: "test-secret",
+            }).success,
+        ).toBe(true);
+        expect(
+            messages({
+                ...production,
+                TURNSTILE_SECRET_KEY: "test-secret",
+                CAPTCHA_ENFORCE: "false",
+            }),
+        ).toContain("CAPTCHA_ENFORCE cannot be false in production");
+        expect(
+            messages({
+                ...production,
+                TURNSTILE_SECRET_KEY: "test-secret",
+                CAPTCHA_ENFORCE: "true",
+            }),
+        ).toEqual([]);
+        expect(
+            envSchema.parse({ ...base, TURNSTILE_EXPECTED_HOSTNAMES: "a.example,b.example" }),
+        ).toMatchObject({ TURNSTILE_EXPECTED_HOSTNAMES: ["a.example", "b.example"] });
+    });
 });
 
 describe("envSchema staff two-factor", () => {
     const production = {
         ...base,
         NODE_ENV: "production",
+        WEB_APP_URL: "https://app.example.com",
+        ADMIN_APP_URL: "https://admin.example.com",
         STAFF_BFF_SECRET: "x".repeat(32),
         USER_BFF_SECRET: "y".repeat(32),
         TURNSTILE_SECRET_KEY: "secret",
@@ -235,5 +333,157 @@ describe("envSchema staff two-factor", () => {
         );
         expect(messages({ ...withKey, STAFF_2FA_REQUIRED: "true" })).toEqual([]);
         expect(envSchema.safeParse({ ...base, STAFF_2FA_REQUIRED: "" }).success).toBe(true);
+    });
+});
+
+describe("envSchema production hardening (PR1)", () => {
+    const production = {
+        ...base,
+        NODE_ENV: "production",
+        WEB_APP_URL: "https://app.example.com",
+        ADMIN_APP_URL: "https://admin.example.com",
+        STAFF_ALLOWED_EMAIL_DOMAINS: "example.com",
+        STAFF_BFF_SECRET: "x".repeat(32),
+        USER_BFF_SECRET: "y".repeat(32),
+        TURNSTILE_SECRET_KEY: "secret",
+        STAFF_2FA_ENCRYPTION_KEY: "k".repeat(32),
+        AUDIT_EMAIL_HASH_KEY: "h".repeat(32),
+    };
+    const messages = (input: object) => {
+        const result = envSchema.safeParse(input);
+        return result.success ? [] : result.error.issues.map((issue) => issue.message);
+    };
+
+    it("requires https application URLs in production", () => {
+        expect(messages({ ...production, WEB_APP_URL: "http://localhost:5014" })).toContain(
+            "WEB_APP_URL must be https in production",
+        );
+        expect(messages({ ...production, ADMIN_APP_URL: "http://localhost:5015" })).toContain(
+            "ADMIN_APP_URL must be https in production",
+        );
+        expect(messages(production)).toEqual([]);
+    });
+
+    it("rejects wildcard or plain-http CORS origins", () => {
+        expect(messages({ ...base, CORS_ORIGINS: "*" })).toContain(
+            "CORS_ORIGINS entries must be explicit http(s) origins, never *",
+        );
+        expect(messages({ ...production, CORS_ORIGINS: "http://app.example.com" })).toContain(
+            "CORS_ORIGINS must use https in production",
+        );
+        expect(messages({ ...production, CORS_ORIGINS: "https://app.example.com" })).toEqual([]);
+    });
+});
+
+describe("envSchema ShurjoPay sandbox (local only)", () => {
+    const sandbox = {
+        ...base,
+        SP_ENDPOINT: "https://sandbox.shurjopayment.com",
+        SP_USERNAME: "sp_sandbox",
+        SP_PASSWORD: "public-sandbox-test-value",
+        SP_PREFIX: "NOK",
+        SP_RETURN_URL: "http://localhost:5014/payments/shurjopay/return",
+    };
+    const messages = (input: object) => {
+        const result = envSchema.safeParse(input);
+        return result.success ? [] : result.error.issues.map((issue) => issue.message);
+    };
+
+    it("leaves the sandbox payment group unset by default", () => {
+        const parsed = envSchema.parse(base);
+        expect(parsed.SP_ENDPOINT).toBeUndefined();
+        expect(parsed.SP_USERNAME).toBeUndefined();
+        expect(parsed.SP_PASSWORD).toBeUndefined();
+        expect(parsed.SP_PREFIX).toBeUndefined();
+        expect(parsed.SP_RETURN_URL).toBeUndefined();
+    });
+
+    it("accepts a complete local sandbox group with the official sandbox endpoint", () => {
+        const parsed = envSchema.parse(sandbox);
+        expect(parsed.SP_ENDPOINT).toBe("https://sandbox.shurjopayment.com");
+        expect(parsed.SP_PREFIX).toBe("NOK");
+        expect(parsed.SP_RETURN_URL).toBe("http://localhost:5014/payments/shurjopay/return");
+    });
+
+    it("rejects partial groups, live endpoints, non-local return URLs and short/long prefixes", () => {
+        expect(messages({ ...base, SP_ENDPOINT: "https://sandbox.shurjopayment.com" })).toContain(
+            "SP_ENDPOINT, SP_USERNAME, SP_PASSWORD, SP_PREFIX and SP_RETURN_URL must be set together",
+        );
+        expect(messages({ ...sandbox, SP_ENDPOINT: "https://engine.shurjopayment.com" })).toContain(
+            "SP_ENDPOINT must be the ShurjoPay sandbox endpoint (https://sandbox.shurjopayment.com)",
+        );
+        expect(messages({ ...sandbox, SP_RETURN_URL: "https://app.example.com/return" })).toContain(
+            "SP_RETURN_URL must point to the local web app (localhost or 127.0.0.1)",
+        );
+        expect(messages({ ...sandbox, SP_PREFIX: "TOOLONG" })).not.toEqual([]);
+    });
+
+    it("never allows the sandbox group in production", () => {
+        const production = {
+            ...base,
+            NODE_ENV: "production",
+            WEB_APP_URL: "https://app.example.com",
+            ADMIN_APP_URL: "https://admin.example.com",
+            STAFF_ALLOWED_EMAIL_DOMAINS: "example.com",
+            STAFF_BFF_SECRET: "x".repeat(32),
+            USER_BFF_SECRET: "y".repeat(32),
+            TURNSTILE_SECRET_KEY: "turnstile-test-value",
+            STAFF_2FA_ENCRYPTION_KEY: "k".repeat(32),
+            AUDIT_EMAIL_HASH_KEY: "h".repeat(32),
+            ...sandbox,
+        };
+        expect(messages(production)).toContain(
+            "ShurjoPay sandbox configuration is not allowed in production",
+        );
+    });
+
+    it("defaults provider selection to empty enabled list and no default", () => {
+        const parsed = envSchema.parse(base);
+        expect(parsed.PAYMENT_ENABLED_PROVIDERS).toEqual([]);
+        expect(parsed.PAYMENT_DEFAULT_PROVIDER).toBeUndefined();
+    });
+
+    it("accepts an enabled/default provider that has a complete sandbox group", () => {
+        const parsed = envSchema.parse({
+            ...sandbox,
+            PAYMENT_ENABLED_PROVIDERS: "shurjopay",
+            PAYMENT_DEFAULT_PROVIDER: "shurjopay",
+        });
+        expect(parsed.PAYMENT_ENABLED_PROVIDERS).toEqual(["shurjopay"]);
+        expect(parsed.PAYMENT_DEFAULT_PROVIDER).toBe("shurjopay");
+    });
+
+    it("rejects unknown provider ids and selection without the provider's group", () => {
+        expect(messages({ ...base, PAYMENT_ENABLED_PROVIDERS: "unknownpay" })).not.toEqual([]);
+        expect(messages({ ...base, PAYMENT_ENABLED_PROVIDERS: "shurjopay" })).toContain(
+            "ShurjoPay is enabled but SP_ENDPOINT, SP_USERNAME, SP_PASSWORD, SP_PREFIX and SP_RETURN_URL are not configured",
+        );
+        expect(messages({ ...base, PAYMENT_DEFAULT_PROVIDER: "shurjopay" })).toContain(
+            "PAYMENT_DEFAULT_PROVIDER shurjopay requires the SP_* sandbox configuration",
+        );
+    });
+
+    it("rejects a default provider that is not in the explicit enabled list", () => {
+        expect(
+            messages({
+                ...sandbox,
+                PAYMENT_ENABLED_PROVIDERS: "",
+                PAYMENT_DEFAULT_PROVIDER: "shurjopay",
+            }),
+        ).toEqual([]);
+        expect(
+            messages({
+                ...sandbox,
+                PAYMENT_ENABLED_PROVIDERS: "shurjopay",
+                PAYMENT_DEFAULT_PROVIDER: "shurjopay",
+            }),
+        ).toEqual([]);
+        expect(
+            messages({
+                ...base,
+                PAYMENT_ENABLED_PROVIDERS: "shurjopay",
+                PAYMENT_DEFAULT_PROVIDER: "shurjopay",
+            }),
+        ).not.toEqual([]);
     });
 });

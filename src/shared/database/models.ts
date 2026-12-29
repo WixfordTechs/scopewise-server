@@ -1,6 +1,7 @@
 /** Every Mongoose model, so tools can see the whole schema. A test fails if one is missing. */
 import "@modules/media/models/media.model.js";
 import "@modules/notifications/models/device-token.model.js";
+import "@modules/notifications/models/notification-preference.model.js";
 import "@modules/notifications/models/staff-notification.model.js";
 import "@modules/review/models/review.model.js";
 import "@modules/staff-auth/models/staff-login-attempt.model.js";
@@ -51,10 +52,13 @@ import "@modules/delivery/models/dispute.model.js";
 import "@modules/delivery/models/review.model.js";
 import "@modules/money/models/ledger-entry.model.js";
 import "@modules/money/models/fund.model.js";
+import "@modules/money/models/payment-intent.model.js";
 import "@modules/settings/models/legal-page.model.js";
 import "@modules/money/models/payout.model.js";
 import "@modules/money/models/refund.model.js";
 import "@modules/money/models/fee-version.model.js";
+import "@modules/money/models/invoice-sequence.model.js";
+import "@modules/money/models/invoice.model.js";
 import "@modules/money/models/money-settings.model.js";
 import "@modules/messaging/models/message.model.js";
 import "@modules/messaging/models/message-thread.model.js";
