@@ -200,6 +200,25 @@ describe("subscription payment trigger (R6-09)", () => {
         expect(await PaymentIntentModel.countDocuments({})).toBe(0);
     });
 
+    it("quotes the period price before the period row exists, so a payment can be started at all", async () => {
+        await fee("subscription", 100_000);
+        const me = await agency("Quoted Agency");
+
+        // No subscription row yet: the screen must still know the price, or its start button stays disabled
+        // and the first payment can never begin (found by the subscription browser journey).
+        expect(await SubscriptionModel.countDocuments({})).toBe(0);
+        const quoted = await get(me.bearer, "/market/subscription");
+        expect(quoted.status).toBe(200);
+        expect(quoted.body.data).toMatchObject({ amountMinor: 100_000, subscription: null });
+
+        const started = await post(me.bearer, "/market/subscription/payments", {});
+        expect(started.status).toBe(200);
+        expect(started.body.data.amountMinor).toBe(100_000);
+        // The row snapshots the same price the quote showed.
+        const row = await SubscriptionModel.findOne({ agencyId: new Types.ObjectId(me.id) });
+        expect(row?.amountMinor).toBe(100_000);
+    });
+
     it("starts one sandbox checkout per period, verifies it, and grants no paid entitlement", async () => {
         await fee("subscription", 100_000);
         const me = await agency("Subscribed Agency");

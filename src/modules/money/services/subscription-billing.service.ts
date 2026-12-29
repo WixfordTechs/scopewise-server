@@ -48,6 +48,12 @@ export class SubscriptionBillingService {
         return version.value;
     }
 
+    /** The price this period would be charged at today, or null when no subscription fee is scheduled yet. */
+    private async quotedPrice(at: Date): Promise<number | null> {
+        const version = await this.fees.activeFor("subscription", at);
+        return version && version.value >= 1 ? version.value : null;
+    }
+
     /** The honest state a screen may show, plus the period and its payment state. */
     public async status(agencyId: string) {
         const gate = await subscriptionGate.status(agencyId);
@@ -67,10 +73,16 @@ export class SubscriptionBillingService {
                   .lean()
                   .exec()
             : [];
+        // A period's price is quoted before its row exists: the checkout creates the row, so a screen that
+        // only showed `row.amountMinor` left the start button disabled for every agency that had not paid yet
+        // (found by the subscription browser journey). The row still snapshots the price when it is created, so
+        // a later fee version never re-prices a period that was already quoted or paid.
+        // Quoted at the price in force now, which is what the checkout will charge when it starts.
+        const quotedMinor = row ? null : await this.quotedPrice(new Date());
         return {
             ...gate,
             period: { start: start.toISOString(), end: end.toISOString() },
-            amountMinor: row?.amountMinor ?? null,
+            amountMinor: row?.amountMinor ?? quotedMinor,
             /** The provider boundary: no recurring charge exists, so collection is manual each period. */
             capability: {
                 recurring: false,

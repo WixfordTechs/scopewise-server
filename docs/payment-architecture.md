@@ -307,6 +307,30 @@ with 400 — so every one of those buttons failed in the console while the serve
 staff caller now always sends a JSON body on a write (`src/lib/staff-api-call.ts`), with a contract test in
 `src/features/live-adapters.contract.test.ts`.
 
+### 8.3 Subscription and sponsorship collection (Sprint 7)
+
+| Suite                                                         | Command                                                                        | What it proves                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scopewise-web` `e2e/fullstack/payments-subscription.spec.ts` | `E2E_FULLSTACK=1 E2E_PAYMENT_PROVIDER=deterministic pnpm exec playwright test` | The agency's period: the server quotes the price before a row exists, the checkout redirect is real, an unpaid order stays `pending` and the period stays `unpaid`, re-verification is idempotent (one intent), and **only a server-verified order** marks the period `sandbox_paid` while the subscription stays `pending_payment` and no paid entitlement is granted. A failed verification grants nothing and a fresh attempt is allowed. |
+| `scopewise-web` `e2e/fullstack/payments-sponsorship.spec.ts`  | `E2E_FULLSTACK=1 E2E_PAYMENT_PROVIDER=deterministic pnpm exec playwright test` | The agency applies through the real form, the campaign appears with its placement fee, the checkout is priced by the server at start time (`500_000`), the campaign stays `unpaid` while the order is pending, a duplicate verification is idempotent, a verified order marks it `paid` with `paymentSandbox: true`, and a paid campaign refuses a second checkout (409).                                                                    |
+
+**How a browser reaches a verified payment.** The Sandbox checkout needs a person, so the harness opts into a
+deterministic provider double (`scripts/e2e-server.ts`, `E2E_PAYMENT_PROVIDER=deterministic`; it refuses
+production). Its verification outcome comes from a test-only `e2e_payment_directives` collection that only the
+fixture script writes — **no application route can set it** — and it names itself in the Admin provider list, so a
+staff member can tell it from a real sandbox order. Both flows still assert the real redirect, the real return
+route and the real intent rows.
+
+**Entitlement rules these runs pin.** A sandbox verification never activates a paid subscription
+(`paymentStatus` goes to `sandbox_paid`, `status` stays `pending_payment`, `paidEntitlement` stays false) and
+never recognises revenue; a sponsorship campaign is marked `paid` with `paymentSandbox: true` only after a
+verified order, and only once.
+
+**Defect this found.** `GET /market/subscription` reported `amountMinor: null` until a period row existed, and the
+row is created by the checkout itself — so the agency screen's start button was disabled for every agency that had
+not paid yet and the first payment could never begin. `subscriptionBillingService.status()` now quotes the price
+in force when no row exists (`quotedPrice`), and a regression test covers both the quote and the row snapshot.
+
 ---
 
 ## 9. Parked / blocked work (not implemented here)

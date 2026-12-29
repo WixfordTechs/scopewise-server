@@ -88,6 +88,79 @@ const fakeStorage = {
 
 Object.assign(mediaStorage, fakeStorage);
 
+/**
+ * Deterministic payment provider for the browser harness (E2E_PAYMENT_PROVIDER=deterministic).
+ *
+ * The public Sandbox checkout needs a person, so a browser spec can never reach a *verified* payment through
+ * the real gateway. This test double keeps that path exercisable without a network: the order and the
+ * redirect URL look like the sandbox, and the verification outcome comes from a test-only collection the
+ * fixtures write (`e2e_payment_directives`, keyed by provider order id). No application route can write that
+ * collection and this entrypoint refuses production, so ordinary development and production traffic can only
+ * ever use the real ShurjoPay adapter.
+ */
+if (process.env.E2E_PAYMENT_PROVIDER === "deterministic") {
+    const { setPaymentProviderForTests } =
+        await import("../src/modules/money/services/payment-provider-registry.js");
+    const mongoose = (await import("mongoose")).default;
+    const directive = async (
+        providerOrderId: string,
+    ): Promise<"verified" | "failed" | "cancelled" | null> => {
+        try {
+            const row = await mongoose.connection
+                .collection<{ providerOrderId: string; status: string }>("e2e_payment_directives")
+                .findOne({ providerOrderId });
+            if (!row) return null;
+            return row.status === "verified" ||
+                row.status === "failed" ||
+                row.status === "cancelled"
+                ? row.status
+                : null;
+        } catch {
+            return null;
+        }
+    };
+    let sequence = 0;
+    setPaymentProviderForTests({
+        id: "shurjopay",
+        displayName: "ShurjoPay (deterministic test double)",
+        environment: "sandbox",
+        capabilities: {
+            initiation: true,
+            verification: true,
+            cancellation: false,
+            webhooks: false,
+            currencies: ["BDT"],
+            sandboxOnly: true,
+        },
+        isConfigured: () => true,
+        initiatePayment: (input) => {
+            sequence += 1;
+            const providerOrderId = `NOKTEST${Date.now().toString(36)}${sequence}`;
+            return Promise.resolve({
+                providerOrderId,
+                checkoutUrl: `https://sandbox.securepay.shurjopayment.com/spaycheckout/?token=${providerOrderId}`,
+                metadata: { e2e: true, orderId: input.orderId },
+            });
+        },
+        verifyPayment: async (input) => {
+            const status = (await directive(input.providerOrderId)) ?? "pending";
+            return {
+                status,
+                providerOrderId: input.providerOrderId,
+                orderId: input.orderId,
+                amountMinor: input.amountMinor,
+                currency: input.currency,
+                providerCode:
+                    status === "pending" ? "1068" : status === "verified" ? "1000" : "1001",
+                providerTransactionId:
+                    status === "verified" ? `E2E-TXN-${input.providerOrderId}` : null,
+                paymentMethod: status === "verified" ? "Sandbox test instrument" : null,
+                metadata: { e2e: true },
+            };
+        },
+    });
+}
+
 // Browser lifecycle specs drive the domain paths directly; background schedulers are not part of the journey and
 // their startup burst competes for the small development MongoDB pool. Keep the real server otherwise.
 const { jobScheduler } = await import("../src/shared/jobs/job.scheduler.js");

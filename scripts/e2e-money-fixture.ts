@@ -27,6 +27,8 @@ const main = async (): Promise<number> => {
         await connectDb();
         if (action === "seed") return await seed();
         if (action === "state") return await state();
+        if (action === "directive") return await directive();
+        if (action === "subject") return await subject();
         console.error(`Unknown E2E_ACTION: ${action}`);
         return 1;
     } finally {
@@ -247,6 +249,94 @@ const state = async (): Promise<number> => {
             balances,
             integrity,
             funds: funds.map((fund) => ({ status: fund.status, amountMinor: fund.amountMinor })),
+        }),
+    );
+    return 0;
+};
+
+/**
+ * Writes the test-only payment directive the deterministic provider reads (see `scripts/e2e-server.ts`):
+ * the verification outcome for one provider order id. Nothing in the application can write this collection.
+ */
+const directive = async (): Promise<number> => {
+    const mongoose = (await import("mongoose")).default;
+    const providerOrderId = process.env.E2E_PROVIDER_ORDER_ID?.trim() ?? "";
+    const status = process.env.E2E_DIRECTIVE_STATUS?.trim() ?? "";
+    if (providerOrderId === "" || !["verified", "failed", "cancelled"].includes(status)) {
+        console.error(
+            "E2E_PROVIDER_ORDER_ID and E2E_DIRECTIVE_STATUS (verified|failed|cancelled) are required.",
+        );
+        return 1;
+    }
+    await mongoose.connection
+        .collection("e2e_payment_directives")
+        .updateOne(
+            { providerOrderId },
+            { $set: { providerOrderId, status, at: new Date() } },
+            { upsert: true },
+        );
+    console.log(JSON.stringify({ providerOrderId, status }));
+    return 0;
+};
+
+/** Read-only snapshot of an agency's subscription period, sponsorship campaign and their payment intents. */
+const subject = async (): Promise<number> => {
+    const { Types } = await import("mongoose");
+    const { PaymentIntentModel } = await import("@modules/money/models/payment-intent.model.js");
+    const { SubscriptionModel } = await import("@modules/money/models/subscription.model.js");
+    const { CampaignModel } =
+        await import("@modules/marketplace/models/sponsorship-campaign.model.js");
+    const { subscriptionGate } = await import("@modules/marketplace/subscription-gate.js");
+    const agencyId = process.env.E2E_AGENCY_ID?.trim() ?? "";
+    if (!Types.ObjectId.isValid(agencyId)) {
+        console.error("E2E_AGENCY_ID must be a valid id.");
+        return 1;
+    }
+    const id = new Types.ObjectId(agencyId);
+    const [subscription, campaign, intents, gate] = await Promise.all([
+        SubscriptionModel.findOne({ agencyId: id }).sort({ periodStart: -1 }).lean().exec(),
+        CampaignModel.findOne({ agencyId: id }).sort({ createdAt: -1 }).lean().exec(),
+        PaymentIntentModel.find({ agencyId: id }).sort({ createdAt: -1 }).lean().exec(),
+        subscriptionGate.status(agencyId),
+    ]);
+    console.log(
+        JSON.stringify({
+            subscription: subscription
+                ? {
+                      status: subscription.status,
+                      paymentStatus: subscription.paymentStatus,
+                      amountMinor: subscription.amountMinor,
+                      sandbox: subscription.sandbox,
+                      paidAt: subscription.paidAt ?? null,
+                      periodStart: subscription.periodStart,
+                  }
+                : null,
+            campaign: campaign
+                ? {
+                      status: campaign.status,
+                      paymentStatus: campaign.paymentStatus,
+                      amountMinor: campaign.amountMinor,
+                      paymentSandbox: campaign.paymentSandbox,
+                      paidAt: campaign.paidAt ?? null,
+                  }
+                : null,
+            gate: {
+                paidEntitlement: gate.paidEntitlement,
+                allowed: gate.allowed,
+                gate: gate.gate,
+            },
+            intents: intents.map((intent) => ({
+                id: intent._id.toString(),
+                kind: intent.kind,
+                status: intent.status,
+                provider: intent.provider,
+                environment: intent.environment,
+                orderId: intent.orderId,
+                providerOrderId: intent.providerOrderId,
+                amountMinor: intent.amountMinor,
+                verifiedAt: intent.verifiedAt ?? null,
+                failureReason: intent.failureReason ?? null,
+            })),
         }),
     );
     return 0;
