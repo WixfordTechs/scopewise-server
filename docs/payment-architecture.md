@@ -285,6 +285,30 @@ intents: `matched | unmatched | mismatch | duplicate | invalid`, with a bounded 
 file marks the rows `duplicate` and matches nothing twice. Finance reviews flagged rows by hand; the review
 adds a note and never rewrites the state.
 
+## 8.2 Browser-level verification (Sprint 6)
+
+Two real-browser suites cover the money journeys against a real API on a throwaway replica set. Neither touches
+a developer database, a development port or real money.
+
+| Suite                                                    | Command                                                           | What it proves                                                                                                                                                                                                                                                                                                                                                                           |
+| -------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scopewise-web` `e2e/fullstack/payments-sandbox.spec.ts` | `E2E_FULLSTACK=1 E2E_PAYMENT_SANDBOX=1 pnpm exec playwright test` | The customer journey: sign in, **Pay sandbox (test only)** → the server creates a real ShurjoPay Sandbox intent and the browser is redirected to the sandbox checkout → the app's own return route verifies the order → an unpaid order stays `pending` (never verified) → re-verification is idempotent → the attempt is visible in the project → no fund, no ledger entry, no invoice. |
+| `scopewise-admin` `tests/e2e-money/money.spec.ts`        | `pnpm e2e:money`                                                  | Staff approve + execute a client refund (`DEMO_SIMULATED`), and a payout runs send → fail → retry → send → paid, asserting the ledger keys (`…:sent`, `…:failed`, `…:sent:1`, `…:paid:1`), `agency_owed`/`payout_in_transit`, ledger integrity and that the same balance cannot be paid twice.                                                                                           |
+
+**Sandbox boundary.** The public Sandbox checkout page needs a person to complete a payment, so the browser suite
+stops at that boundary: the redirect is asserted (the checkout URL is real and carries the sandbox token) and the
+external page is never loaded. The paid path stays covered by the deterministic provider suites
+(`tests/db/shurjopay-payment.db.test.ts`, `tests/db/subscription-sponsorship-payment.db.test.ts`). No provider
+answer is fabricated and no frontend state is written to look paid.
+
+**Defect this found.** The Admin console sent bodyless `POST`s for the empty-body money commands
+(`/funds/payouts/{id}/send`, `…/paid`, `…/ask`, refund confirm), which the API's strict `emptyBodySchema` refuses
+with 400 — so every one of those buttons failed in the console while the server suite stayed green. The shared
+staff caller now always sends a JSON body on a write (`src/lib/staff-api-call.ts`), with a contract test in
+`src/features/live-adapters.contract.test.ts`.
+
+---
+
 ## 9. Parked / blocked work (not implemented here)
 
 - Live payment provider selection, live credentials/endpoint, partner contract and written legal advice —
