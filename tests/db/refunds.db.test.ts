@@ -27,6 +27,7 @@ import { RefundModel } from "@modules/money/models/refund.model.js";
 import { feeService } from "@modules/money/services/fee.service.js";
 import { ledgerService } from "@modules/money/services/ledger.service.js";
 import { moneyService } from "@modules/money/services/money.service.js";
+import { refundService } from "@modules/money/services/refund.service.js";
 import { hashPassword } from "@shared/security/password.service.js";
 import { withTransaction } from "@shared/database/transaction.js";
 import { connectIsolatedDb } from "./helpers.js";
@@ -358,5 +359,17 @@ describe("client refund requests (F-06)", () => {
             .get(`${user_prefix}/market/projects/${project.id}/refunds`)
             .set(userHeaders(stranger.bearer));
         expect(denied.status).toBe(404);
+    });
+
+    it("answers a malformed project id as a client error, never a server error", async () => {
+        const { client } = await funded();
+        const malformed = await request(app)
+            .get(`${user_prefix}/market/projects/not-a-project-id/refunds`)
+            .set(userHeaders(client.bearer));
+        expect(malformed.status).toBe(400);
+        // The service itself refuses a malformed id too, so a future route cannot leak a cast error.
+        await expect(refundService.forProject(client.id, "not-a-project-id")).rejects.toMatchObject(
+            { httpStatus: 400 },
+        );
     });
 });

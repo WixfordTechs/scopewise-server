@@ -110,6 +110,21 @@ export type RefundKind = (typeof refund_kinds)[number];
  */
 export const demo_simulated_label = "DEMO_SIMULATED" as const;
 
+/**
+ * Ledger key for a payout posting (F-07). The key is the idempotency guard, so a payout that failed and was
+ * retried must not reuse the key of the round that was already posted: the first round keeps the plain key and
+ * every later round carries its round number. Without the round, the re-send after a retry would collide with
+ * the first `sent` posting, the ledger would skip it, and the agency's balance would be withdrawable twice.
+ */
+export const payout_ledger_key = (
+    payoutId: string,
+    phase: "sent" | "paid" | "failed",
+    attemptRound: number,
+): string =>
+    attemptRound > 0
+        ? `payout:${payoutId}:${phase}:${attemptRound}`
+        : `payout:${payoutId}:${phase}`;
+
 /** Settlement records: what an agency is owed for a period, before and after payouts. */
 export const settlement_statuses = ["draft", "confirmed", "void"] as const;
 export type SettlementStatus = (typeof settlement_statuses)[number];

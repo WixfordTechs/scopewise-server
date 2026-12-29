@@ -447,7 +447,7 @@ export class RefundService {
 
     /** The refunds attached to one project. Only the client and the hired agency may read them. */
     public async forProject(viewerId: string, projectId: string): Promise<RefundView[]> {
-        const project = await ProjectModel.findById(projectId).lean().exec();
+        const project = await ProjectModel.findById(oid(projectId, "Project")).lean().exec();
         if (
             !project ||
             (project.clientId.toString() !== viewerId && project.agencyId?.toString() !== viewerId)

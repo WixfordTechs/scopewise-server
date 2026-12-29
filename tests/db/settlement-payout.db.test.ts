@@ -373,6 +373,57 @@ describe("payout execution and retry (F-07)", () => {
         expect((await ledgerService.integrity()).ok).toBe(true);
     });
 
+    it("debits the agency again when a failed payout is retried and re-sent, so it cannot pay twice", async () => {
+        await fee(500);
+        const admin = await staffToken("admin");
+        const { agency, name } = await owedAgency(6_000_000);
+        const owed = await ledgerService.balance("agency_owed", undefined, {
+            partyId: agency._id,
+        });
+        const id = await inTx((s) =>
+            moneyService.requestPayout(
+                {
+                    agencyId: agency._id.toString(),
+                    amountMinor: 1_500_000,
+                    method: "bKash",
+                    accountName: name,
+                    methodVerified: true,
+                },
+                s,
+            ),
+        );
+        expect((await post(admin, `/funds/payouts/${id}/send`)).status).toBe(200);
+        expect(await ledgerService.balance("agency_owed", undefined, { partyId: agency._id })).toBe(
+            owed - 1_500_000,
+        );
+        expect(
+            (
+                await post(admin, `/funds/payouts/${id}/fail`, {
+                    note: "The bank rejected the transfer",
+                })
+            ).status,
+        ).toBe(200);
+        expect(await ledgerService.balance("agency_owed", undefined, { partyId: agency._id })).toBe(
+            owed,
+        );
+        expect((await post(admin, `/funds/payouts/${id}/retry`)).status).toBe(200);
+        // The second round must post its own debit: the first round's key already exists.
+        expect((await post(admin, `/funds/payouts/${id}/send`)).status).toBe(200);
+        expect(await ledgerService.balance("agency_owed", undefined, { partyId: agency._id })).toBe(
+            owed - 1_500_000,
+        );
+        expect(await ledgerService.balance("payout_in_transit")).toBe(1_500_000);
+        expect(await LedgerEntryModel.countDocuments({ txKey: `payout:${id}:sent:1` })).toBe(2);
+
+        expect((await post(admin, `/funds/payouts/${id}/paid`)).status).toBe(200);
+        expect(await ledgerService.balance("payout_in_transit")).toBe(0);
+        expect(await ledgerService.balance("agency_owed", undefined, { partyId: agency._id })).toBe(
+            owed - 1_500_000,
+        );
+        expect(await LedgerEntryModel.countDocuments({ txKey: `payout:${id}:paid:1` })).toBe(2);
+        expect((await ledgerService.integrity()).ok).toBe(true);
+    });
+
     it("refuses to mark an unpaid payout paid and never reports a bank transfer", async () => {
         const admin = await staffToken("admin");
         const { agency, name } = await owedAgency(4_000_000);

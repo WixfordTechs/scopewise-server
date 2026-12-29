@@ -56,6 +56,8 @@ const toView = (row: PaymentIntentDoc, includeCheckoutUrl: boolean): PaymentView
     amountMinor: row.amountMinor,
     currency: row.currency,
     status: row.status,
+    // The view contract declares this literal: no live provider is registered and no live intent can exist
+    // while the D-M14-01 gate is closed, so every intent this endpoint returns is sandbox money.
     sandbox: true,
     realMoneyReceived: false,
     checkoutUrl: includeCheckoutUrl && row.status === "pending" ? (row.checkoutUrl ?? null) : null,
@@ -669,17 +671,33 @@ export class PaymentService {
         const providerMetadata = sanitizeProviderMetadata(result.metadata);
 
         if (result.status === "pending") {
-            await PaymentIntentModel.updateOne(
-                { _id: row._id, status: "pending" },
-                { $set: { providerCode: result.providerCode } },
-            ).exec();
-            return toView(
-                {
-                    ...row,
-                    providerCode: result.providerCode,
-                },
-                true,
-            );
+            // The provider still reports the payment as pending: this is a money state observation, so it is
+            // written and audited in the same transaction as the other verification outcomes.
+            const stillPending = await withTransaction(async (session) => {
+                const doc = await PaymentIntentModel.findOneAndUpdate(
+                    { _id: row._id, status: "pending" },
+                    { $set: { providerCode: result.providerCode } },
+                    { session, returnDocument: "after" },
+                ).exec();
+                const fresh = doc ?? (await PaymentIntentModel.findById(row._id).session(session));
+                if (!fresh) throw new NotFoundError("That payment does not exist.");
+                await this.audit.record(
+                    {
+                        event: "money.payment_verification_pending",
+                        actorId: clientId,
+                        targetType: "payment_intent",
+                        targetId: fresh._id,
+                        metadata: {
+                            provider: row.provider,
+                            environment: row.environment,
+                            ...(result.providerCode && { providerCode: result.providerCode }),
+                        },
+                    },
+                    { session },
+                );
+                return fresh.toObject();
+            });
+            return toView(stillPending, true);
         }
 
         if (result.status === "failed" || result.status === "cancelled") {

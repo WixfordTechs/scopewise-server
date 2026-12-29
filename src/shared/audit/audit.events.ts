@@ -140,6 +140,7 @@ export const audit_event_metadata = {
     "money.payment_failed": ["provider", "environment", "reason"],
     "money.payment_cancelled": ["provider", "environment"],
     "money.payment_verification_failed": ["provider", "environment", "reason"],
+    "money.payment_verification_pending": ["provider", "environment", "providerCode"],
     "money.fund_released": ["how", "agencyMinor", "feeMinor", "refundMinor", "feeVersion"],
     "money.fund_reminded": [],
     "money.release_run": ["released"],

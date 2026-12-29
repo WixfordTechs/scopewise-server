@@ -3,7 +3,7 @@ import { auditService, type AuditService } from "@shared/audit/audit.service.js"
 import { ConflictError, InvalidIdError, NotFoundError } from "@shared/errors/app.error.js";
 import type { AuthenticatedStaff } from "@modules/staff-auth/types/staff-auth.types.js";
 import { queueNotice } from "@modules/marketplace/services/marketplace-notice.js";
-import { demo_simulated_label } from "@modules/money/money.constants.js";
+import { demo_simulated_label, payout_ledger_key } from "@modules/money/money.constants.js";
 import { PayoutModel, type PayoutDoc } from "@modules/money/models/payout.model.js";
 import {
     activePayoutProvider,
@@ -40,6 +40,9 @@ export class PayoutService {
         if (payout.status !== "sent") {
             throw new ConflictError("Only a sent payout can be marked paid.");
         }
+        // The round this execution belongs to is the attempt the payout was sent on: `attempts` is only
+        // incremented below, so the ledger key of this round cannot collide with a previous one.
+        const round = payout.attempts ?? 0;
         const port = this.provider();
         const result = await port.execute({
             payoutId: payout._id.toString(),
@@ -71,7 +74,7 @@ export class PayoutService {
         if (!updated) throw new ConflictError("Only a sent payout can be marked paid.");
         await this.ledger.post(
             {
-                txKey: `payout:${payout._id.toString()}:paid`,
+                txKey: payout_ledger_key(payout._id.toString(), "paid", round),
                 refType: "payout",
                 refId: payout._id,
                 memo: "Payout settled (DEMO_SIMULATED)",
@@ -137,7 +140,7 @@ export class PayoutService {
         if (!updated) throw new ConflictError("Only a sent payout can fail.");
         await this.ledger.post(
             {
-                txKey: `payout:${payout._id.toString()}:failed`,
+                txKey: payout_ledger_key(payout._id.toString(), "failed", payout.attempts ?? 0),
                 refType: "payout",
                 refId: payout._id,
                 memo: "Payout failed, returned to the agency's balance",

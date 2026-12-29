@@ -21,6 +21,7 @@ import { staffNotificationProducer } from "@modules/notifications/staff-notifica
 import { loadNames } from "@modules/delivery/services/names.js";
 import {
     auto_release_days,
+    payout_ledger_key,
     reminder_days,
     type ReleaseHow,
 } from "@modules/money/money.constants.js";
@@ -648,7 +649,7 @@ export class MoneyService {
             throw new ConflictError("That payout changed. Reload and try again.");
         await this.ledger.post(
             {
-                txKey: `payout:${payout._id.toString()}:sent`,
+                txKey: payout_ledger_key(payout._id.toString(), "sent", payout.attempts ?? 0),
                 refType: "payout",
                 refId: payout._id,
                 memo: "Payout approved",
@@ -686,6 +687,8 @@ export class MoneyService {
             "It is on its way.",
             payout._id,
             session,
+            // The notice is deduplicated by key: a retried round must not collide with the first one.
+            payout.attempts ? String(payout.attempts) : "",
         );
         return this.snapshot(session);
     }
@@ -747,6 +750,8 @@ export class MoneyService {
             "Please check your payout details.",
             payout._id,
             session,
+            // Asking again is allowed, so every question needs its own dedupe key.
+            String(Date.now()),
         );
         await this.audit.record(
             {
@@ -771,7 +776,7 @@ export class MoneyService {
             throw new ConflictError("Only a sent payout can be marked paid.");
         await this.ledger.post(
             {
-                txKey: `payout:${payout._id.toString()}:paid`,
+                txKey: payout_ledger_key(payout._id.toString(), "paid", payout.attempts ?? 0),
                 refType: "payout",
                 refId: payout._id,
                 memo: "Payout paid by the partner",
@@ -808,6 +813,7 @@ export class MoneyService {
             "Check your account.",
             payout._id,
             session,
+            payout.attempts ? String(payout.attempts) : "",
         );
         return this.snapshot(session);
     }
@@ -817,13 +823,13 @@ export class MoneyService {
         const payout = await this.payout(payoutId, session);
         const res = await PayoutModel.updateOne(
             { _id: payout._id, status: "sent" },
-            { $set: { status: "failed" } },
+            { $set: { status: "failed" }, $inc: { attempts: 1 } },
             { session },
         ).exec();
         if (res.matchedCount === 0) throw new ConflictError("Only a sent payout can fail.");
         await this.ledger.post(
             {
-                txKey: `payout:${payout._id.toString()}:failed`,
+                txKey: payout_ledger_key(payout._id.toString(), "failed", payout.attempts ?? 0),
                 refType: "payout",
                 refId: payout._id,
                 memo: "Payout failed, returned to the agency's balance",
@@ -1170,6 +1176,8 @@ export class MoneyService {
         subtitle: string,
         id: Types.ObjectId,
         session: ClientSession,
+        /** Distinguishes a repeat of the same event (a retried payout round). Empty keeps the first-round key. */
+        suffix = "",
     ) {
         await queueNotice(
             {
@@ -1177,7 +1185,7 @@ export class MoneyService {
                 kind: `money.${what}`,
                 title,
                 subtitle,
-                key: `payout:${id.toString()}:${what}`,
+                key: `payout:${id.toString()}:${what}${suffix === "" ? "" : `:${suffix}`}`,
             },
             session,
         );
