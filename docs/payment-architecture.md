@@ -1,9 +1,11 @@
 # Payment architecture (provider-neutral boundary)
 
-Status: **implemented locally for sandbox verification; live payment/funds-holding is BLOCKED on the owner/legal
-provider decision** (`X-FIN-01` / `M14-T01` / `R6-01`). This document describes the provider-neutral payment
-boundary and the current ShurjoPay sandbox adapter. It does **not** change `PRODUCT_DECISIONS.md`, authorize live
-money movement, or claim that a verified sandbox payment is a real payment.
+Status: **implemented locally for sandbox verification.** The funds-holding **model is approved, conditionally**:
+`D-M14-01` (= `X-FIN-01` / `M14-T01` / `R6-01`), owner 2026-12-29, option A, condition _"written legal clearance
+and partner contract first"_ (`PRODUCT_DECISIONS.md` Part AB). No partner is selected, no partner contract is
+signed or verified, no written legal clearance exists and **no live payment is authorised**. This document
+describes the provider-neutral payment boundary and the current ShurjoPay sandbox adapter. It does **not** change
+`PRODUCT_DECISIONS.md`, authorize live money movement, or claim that a verified sandbox payment is a real payment.
 
 Related documents:
 
@@ -149,7 +151,13 @@ Collection: `money_payment_intents` (`src/modules/money/models/payment-intent.mo
 - Sandbox invariant: `PaymentView` always carries `sandbox: true` and `realMoneyReceived: false`. Sandbox
   verification does **not** create `money_funds`, ledger entries, invoices, paid entitlements or milestone
   `fundId`, and does not unlock submission/releases/payouts. Live verification integration with the money service
-  is deliberately not built while `X-FIN-01` is open.
+  is deliberately not built while `D-M14-01` is conditional.
+- Live guard (`D-M14-01`, conditional): `PaymentProviderRegistry` never authorises a live-environment adapter.
+  A provider whose `environment` is not `sandbox` is excluded from `enabled()`/`summaries()`/default selection,
+  `resolveForInitiation` answers `live_not_authorized` and `resolveForIntent` returns `null`, so the service
+  refuses it with a 503 ("Live payments are not enabled.") before any database work. The rule lives in one
+  place (`isAuthorized` in `payment-provider-registry.ts`); it names no provider and is covered by
+  `tests/unit/payment-provider-registry.test.ts` and `tests/unit/payment-service-live-guard.test.ts`.
 
 Audit events (bounded allow-listed metadata, no credentials/tokens/card data): `money.payment_requested`,
 `money.payment_initiated`, `money.payment_verified`, `money.payment_failed`, `money.payment_cancelled`,
@@ -208,8 +216,11 @@ ShurjoPay redirects the browser back to the configured local return URL with a q
 
 ## 9. Parked / blocked work (not implemented here)
 
-- Live payment provider selection, live credentials/endpoint, funds-holding/escrow/partner contract and legal
-  advice — **BLOCKED** (`X-FIN-01` / `M14-T01` / `R6-01`).
+- Live payment provider selection, live credentials/endpoint, partner contract and written legal advice —
+  **BLOCKED** on the `D-M14-01` condition ("written legal clearance and partner contract first"). The approved
+  **model** (option A: a licensed partner collects, holds and splits; ScopeWise keeps the ledger; the partner,
+  not a ScopeWise-owned account, holds and moves client funds) is recorded in `PRODUCT_DECISIONS.md` Part AB;
+  no partner is named and no live adapter exists.
 - Live payment initiation/verification and webhook processing — **BLOCKED** behind that decision.
 - Real milestone funding, ledger/fund posting from a payment, invoices/receipts for payments, subscription
   billing, payouts/withdrawals/split settlement — **BLOCKED/PARKED**; sandbox never touches them.
