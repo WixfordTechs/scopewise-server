@@ -26968,6 +26968,19 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "amountMinor": {
+                                "type": "integer"
+                              },
+                              "paymentStatus": {
+                                "type": "string"
+                              },
+                              "paidAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
                               }
                             },
                             "required": [
@@ -26981,7 +26994,10 @@
                               "affiliationDisclosed",
                               "impressions",
                               "clicks",
-                              "reason"
+                              "reason",
+                              "amountMinor",
+                              "paymentStatus",
+                              "paidAt"
                             ],
                             "additionalProperties": false
                           }
@@ -27146,6 +27162,19 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "amountMinor": {
+                                "type": "integer"
+                              },
+                              "paymentStatus": {
+                                "type": "string"
+                              },
+                              "paidAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
                               }
                             },
                             "required": [
@@ -27159,7 +27188,10 @@
                               "affiliationDisclosed",
                               "impressions",
                               "clicks",
-                              "reason"
+                              "reason",
+                              "amountMinor",
+                              "paymentStatus",
+                              "paidAt"
                             ],
                             "additionalProperties": false
                           }
@@ -27363,6 +27395,19 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "amountMinor": {
+                                "type": "integer"
+                              },
+                              "paymentStatus": {
+                                "type": "string"
+                              },
+                              "paidAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
                               }
                             },
                             "required": [
@@ -27376,7 +27421,10 @@
                               "affiliationDisclosed",
                               "impressions",
                               "clicks",
-                              "reason"
+                              "reason",
+                              "amountMinor",
+                              "paymentStatus",
+                              "paidAt"
                             ],
                             "additionalProperties": false
                           }
@@ -27580,6 +27628,19 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "amountMinor": {
+                                "type": "integer"
+                              },
+                              "paymentStatus": {
+                                "type": "string"
+                              },
+                              "paidAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
                               }
                             },
                             "required": [
@@ -27593,7 +27654,10 @@
                               "affiliationDisclosed",
                               "impressions",
                               "clicks",
-                              "reason"
+                              "reason",
+                              "amountMinor",
+                              "paymentStatus",
+                              "paidAt"
                             ],
                             "additionalProperties": false
                           }
@@ -84667,6 +84731,22 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "amountMinor": {
+                              "type": "integer"
+                            },
+                            "paymentStatus": {
+                              "type": "string"
+                            },
+                            "paidAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "paymentSandbox": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -84676,7 +84756,11 @@
                             "since",
                             "impressions",
                             "clicks",
-                            "reason"
+                            "reason",
+                            "amountMinor",
+                            "paymentStatus",
+                            "paidAt",
+                            "paymentSandbox"
                           ],
                           "additionalProperties": false
                         },

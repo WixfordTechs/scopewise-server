@@ -68,6 +68,9 @@ export class SponsorshipService {
                 impressions: c.impressions,
                 clicks: c.clicks,
                 reason: c.decisionReason,
+                amountMinor: c.amountMinor ?? 0,
+                paymentStatus: c.paymentStatus ?? "unpaid",
+                paidAt: c.paidAt?.toISOString() ?? null,
             })),
         };
     }
@@ -94,6 +97,11 @@ export class SponsorshipService {
                           latest.status === "rejected" || latest.status === "stopped"
                               ? latest.decisionReason
                               : null,
+                      /** The placement fee collection: one-off per campaign, sandbox only today. */
+                      amountMinor: latest.amountMinor ?? 0,
+                      paymentStatus: latest.paymentStatus ?? "unpaid",
+                      paidAt: latest.paidAt?.toISOString() ?? null,
+                      paymentSandbox: latest.paymentSandbox ?? true,
                   }
                 : null,
             canApply: fit.allowed && !open,

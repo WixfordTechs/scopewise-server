@@ -406,6 +406,11 @@ export const sponsorshipViewSchema = z
                 impressions: z.number().int(),
                 clicks: z.number().int(),
                 reason: z.string().nullable(),
+                /** The placement fee collection: one-off per campaign, sandbox only today. */
+                amountMinor: z.number().int(),
+                paymentStatus: z.string(),
+                paidAt: iso.nullable(),
+                paymentSandbox: z.boolean(),
             })
             .strict()
             .nullable(),
