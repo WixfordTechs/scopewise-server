@@ -161,9 +161,50 @@ describe("payment provider registry", () => {
         expect(registry.resolveForIntent("alpha", "sandbox")?.id).toBe("alpha");
         expect(registry.resolveForIntent("alpha", "live")).toBeNull();
         expect(registry.resolveForIntent("beta", "sandbox")).toBeNull();
-        expect(registry.resolveForIntent("beta", "live")?.id).toBe("beta");
         expect(registry.resolveForIntent("gamma", "sandbox")).toBeNull();
         expect(registry.resolveForIntent("unknown", "sandbox")).toBeNull();
+        // D-M14-01 is conditional on legal clearance and a partner contract, so a live adapter never resolves.
+        expect(registry.resolveForIntent("beta", "live")).toBeNull();
+    });
+
+    it("never authorises a live-environment provider (D-M14-01 conditional approval)", () => {
+        const liveCapabilities: PaymentProviderCapabilities = {
+            ...capabilities,
+            sandboxOnly: false,
+        };
+        const live: PaymentProvider = {
+            ...fakeProvider("livepay", { environment: "live" }),
+            capabilities: liveCapabilities,
+        };
+        const sandbox = fakeProvider("sandboxpay");
+
+        const registry = new PaymentProviderRegistry([sandbox, live], {
+            enabledIds: [],
+            defaultId: null,
+        });
+
+        // Excluded from the enabled set, from summaries and from deterministic default selection.
+        expect(registry.enabled().map((provider) => provider.id)).toEqual(["sandboxpay"]);
+        expect(registry.defaultProvider()?.id).toBe("sandboxpay");
+        expect(registry.summaries().map((summary) => summary.id)).toEqual(["sandboxpay"]);
+
+        // A client asking for it, or a configuration defaulting to it, fails closed with a named reason.
+        expect(registry.resolveForInitiation("livepay")).toEqual({
+            ok: false,
+            reason: "live_not_authorized",
+        });
+        const defaultedLive = new PaymentProviderRegistry([sandbox, live], {
+            enabledIds: [],
+            defaultId: "livepay",
+        });
+        expect(defaultedLive.resolveForInitiation()).toEqual({
+            ok: false,
+            reason: "live_not_authorized",
+        });
+        expect(defaultedLive.defaultProvider()).toBeNull();
+
+        // A live intent cannot be verified either, even if one were somehow stored.
+        expect(registry.resolveForIntent("livepay", "live")).toBeNull();
     });
 
     it("test override swaps the active registry and restores the built-in registry", () => {

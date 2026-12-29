@@ -24,8 +24,19 @@ export type ProviderResolution =
               | "unknown_provider"
               | "disabled_provider"
               | "not_configured"
-              | "ambiguous_default";
+              | "ambiguous_default"
+              | "live_not_authorized";
       };
+
+/**
+ * D-M14-01 (owner, 2026-12-29, option A, conditional): client funds are held and moved by a licensed
+ * partner, and the approval says "written legal clearance and partner contract first". Until that partner
+ * is named and its live adapter is added deliberately, a live-environment adapter is never authorised: it
+ * is excluded from the enabled set and cannot resolve for initiation or for a stored intent. Sandbox
+ * adapters keep working exactly as before. This is the single place the rule lives; no provider id is
+ * named and nothing provider-specific is assumed.
+ */
+const isAuthorized = (provider: PaymentProvider): boolean => provider.environment === "sandbox";
 
 export interface PaymentProviderRegistryOptions {
     readonly enabledIds?: readonly string[];
@@ -75,10 +86,10 @@ export class PaymentProviderRegistry {
         return [...this.providers.values()];
     }
 
-    /** Configured providers allowed by configuration. */
+    /** Configured, authorised providers allowed by configuration. */
     public enabled(): readonly PaymentProvider[] {
-        const configured = [...this.providers.values()].filter((provider) =>
-            provider.isConfigured(),
+        const configured = [...this.providers.values()].filter(
+            (provider) => isAuthorized(provider) && provider.isConfigured(),
         );
         if (this.enabledIds.length === 0) return configured;
         return configured.filter((provider) => this.enabledIds.includes(provider.id));
@@ -99,6 +110,7 @@ export class PaymentProviderRegistry {
             if (provider) return { ok: true, provider };
             const registered = this.providers.get(requestedId);
             if (!registered) return { ok: false, reason: "unknown_provider" };
+            if (!isAuthorized(registered)) return { ok: false, reason: "live_not_authorized" };
             if (!registered.isConfigured()) return { ok: false, reason: "not_configured" };
             return { ok: false, reason: "disabled_provider" };
         }
@@ -106,6 +118,9 @@ export class PaymentProviderRegistry {
             const provider = enabled.find((candidate) => candidate.id === this.defaultId);
             if (provider) return { ok: true, provider };
             const registered = this.providers.get(this.defaultId);
+            if (registered && !isAuthorized(registered)) {
+                return { ok: false, reason: "live_not_authorized" };
+            }
             return {
                 ok: false,
                 reason: registered?.isConfigured() ? "disabled_provider" : "not_configured",
@@ -127,7 +142,7 @@ export class PaymentProviderRegistry {
         const provider = this.providers.get(providerId);
         if (!provider) return null;
         if (provider.environment !== environment || !provider.isConfigured()) return null;
-        return provider;
+        return isAuthorized(provider) ? provider : null;
     }
 
     public summaries(): readonly PaymentProviderSummary[] {

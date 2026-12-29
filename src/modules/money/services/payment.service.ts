@@ -193,6 +193,11 @@ export class PaymentService {
         if (reason === "unknown_provider" || reason === "disabled_provider") {
             throw new BadRequestError("That payment provider is not available.");
         }
+        // D-M14-01 is approved conditionally: a live-environment adapter is never usable until the partner
+        // is named and the legal clearance and partner contract exist. Nothing here can create live money.
+        if (reason === "live_not_authorized") {
+            throw new ServiceUnavailableError("Live payments are not enabled.");
+        }
         if (reason === "ambiguous_default") {
             throw new ServiceUnavailableError("No default payment provider is configured.");
         }
