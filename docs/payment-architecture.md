@@ -159,6 +159,15 @@ Collection: `money_payment_intents` (`src/modules/money/models/payment-intent.mo
   place (`isAuthorized` in `payment-provider-registry.ts`); it names no provider and is covered by
   `tests/unit/payment-provider-registry.test.ts` and `tests/unit/payment-service-live-guard.test.ts`.
 
+- Payment → money bridge: after a payment is verified, `PaymentSettlementService` decides whether it becomes
+  a fund. A sandbox intent never settles; a live intent settles only when the live gate
+  (`paymentLiveReadiness()`, see `payment-live-activation.md`) is open for that provider, and it records the
+  fund with the deterministic reference `payment:<provider>:<providerOrderId>` so a replayed verification
+  cannot fund twice. Today the gate is blocked, so the bridge is a no-op that reports `not_authorized`.
+- Admin visibility: `GET /api/v1/staff/payments` returns the readiness report, the registered providers and
+  the stored payment intents (sandbox records labelled), so the console shows the real state instead of a
+  placeholder.
+
 Audit events (bounded allow-listed metadata, no credentials/tokens/card data): `money.payment_requested`,
 `money.payment_initiated`, `money.payment_verified`, `money.payment_failed`, `money.payment_cancelled`,
 `money.payment_verification_failed`.
