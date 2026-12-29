@@ -223,6 +223,68 @@ ShurjoPay redirects the browser back to the configured local return URL with a q
   `tests/unit/payment-provider-registry.test.ts`; see the coupling map in
   [`payment-coupling-list.md`](./payment-coupling-list.md).
 
+## 8.1 Development-mode financial workflows (payment sprint 2)
+
+Everything below is **development mode**: it runs in the Sandbox and through deterministic simulations, and
+nothing in it can move real money. Every simulation carries the one shared label `DEMO_SIMULATED`
+(`money.constants.ts`).
+
+| Workflow                        | Service                                    | Data                                              | Staff routes                                                                                                      | Customer routes                                                                                            |
+| ------------------------------- | ------------------------------------------ | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Refunds (F-06)                  | `refund.service.ts`                        | `money_refunds`                                   | `GET /funds/refunds`, `POST /funds/refunds/{id}/approve\|reject\|confirm\|fail`                                   | `POST /market/milestones/{id}/refund-requests`, `GET /market/refunds`, `GET /market/projects/{id}/refunds` |
+| Settlements (F-08)              | `settlement.service.ts`                    | `money_settlements`                               | `GET /settlements`, `POST /settlements`, `POST /settlements/{id}/confirm\|void`                                   | —                                                                                                          |
+| Payouts (F-07)                  | `payout.service.ts` + `payout-provider.ts` | `money_payouts`                                   | `POST /funds/payouts/{id}/paid\|fail\|retry`                                                                      | `GET /market/wallet`, `POST /market/withdrawals`                                                           |
+| Statement import (F-11)         | `statement-import.service.ts`              | `money_statement_imports`, `money_statement_rows` | `GET /statements`, `POST /statements/import`, `GET /statements/{id}`, `POST /statements/{id}/rows/{rowId}/review` | —                                                                                                          |
+| Subscription collection (R6-09) | `subscription-billing.service.ts`          | `money_subscriptions`                             | `GET /staff/payments`                                                                                             | `GET /market/subscription`, `POST /market/subscription/payments`                                           |
+| Sponsorship collection (M-04)   | `sponsorship-billing.service.ts`           | `sponsorship_campaigns.payment*`                  | `GET /staff/payments`                                                                                             | `POST /market/sponsorship/payments`                                                                        |
+
+### Refund state machine
+
+`requested → approved → processing → done`, with `requested → rejected` and `processing → failed` as the other
+allowed edges (`refund_state_machine` in `money.constants.ts`, enforced in one place). A dispute refund is
+created straight into `processing` because the money is already in `refund_in_transit`; a client request starts
+`requested`. Approving a request settles the held fund in the same transaction (`settleForRefundRequest`), which
+links the request instead of creating a second refund, and issues the credit note. One open refund per fund is
+enforced by a partial unique index, so a duplicate request is a 409. A failed refund returns the money to the
+client's held balance with a reversing posting.
+
+### Settlement records
+
+A settlement is calculated from immutable facts: the fund release snapshots for the period (agency share and
+fee) and the ledger (`agency_owed` debits for payouts, closing balance). `settlementKey` is
+`settle:<agencyId>:<start>:<end>`, unique, so re-running a period returns the stored record. `providerRef` is a
+deterministic simulated reconciliation reference (`DEMO_SIMULATED-SETTLE-<hash>`) — a placeholder for the
+partner reference a real statement would carry, not a bank statement.
+
+### Payout port
+
+`payout-provider.ts` defines `PayoutProvider` with explicit capabilities. The only implementation is
+`SimulatedPayoutProvider` (`realTransfer: false`, `sandboxOnly: true`) which returns a deterministic reference
+`DEMO_SIMULATED-PAYOUT-<payoutId>`. The payout state machine is unchanged (`review → sent → paid | failed`,
+`rejected` final); a failure reverses the send so the agency is owed again, and `retry` returns a failed payout
+to review while keeping the attempt counter.
+
+### Payment triggers for subscription and sponsorship
+
+One intent flow serves three subjects, named by `subjectKey`
+(`milestone:<id>` | `subscription:<agencyId>:<periodStart>` | `sponsorship:<campaignId>`). Verification resolves
+the business record by kind (`stillMatches`) and the `verifiedKey` stays the partial unique key, so at most one
+verified attempt exists per subject. After verification, `payment-verify.service.ts` applies the intent to the
+subscription period or the campaign. **Provider capability boundary:** the ShurjoPay Sandbox has no recurring
+charge, so subscription collection is manual per period; there is no schedule, mandate or automatic charge.
+A sandbox verification marks the period `sandbox_paid` and leaves the subscription `pending_payment` — it grants
+no paid entitlement (D4 still governs the gate).
+
+### Provider statement import
+
+Provider-neutral CSV contract (`statement_columns`):
+`provider_ref,order_id,amount_minor,currency,status,occurred_at`. No real ShurjoPay statement format is
+claimed or parsed. A file is rejected as a whole when the header does not match; otherwise every row is
+validated, de-duplicated by `provider + provider_ref` (across files too) and matched to the internal payment
+intents: `matched | unmatched | mismatch | duplicate | invalid`, with a bounded reason. Re-importing the same
+file marks the rows `duplicate` and matches nothing twice. Finance reviews flagged rows by hand; the review
+adds a note and never rewrites the state.
+
 ## 9. Parked / blocked work (not implemented here)
 
 - Live payment provider selection, live credentials/endpoint, partner contract and written legal advice —

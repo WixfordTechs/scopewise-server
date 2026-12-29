@@ -268,12 +268,32 @@ export class MoneyService {
             throw new ConflictError("A disputed milestone is settled by the dispute decision.");
     }
 
+    /**
+     * Settles one held fund. Either `agencyPercent` (the usual case) or an exact `refundMinor` (a client refund
+     * request, where the refunded amount is fixed and the agency keeps the rest) decides the split.
+     *
+     * `refundRequestId` links an approved client refund request to the settlement instead of creating a second
+     * refund record, so one request can never produce two refunds.
+     */
     private async settle(
         fund: FundDoc,
-        plan: { how: ReleaseHow; agencyPercent: number; disputeId?: Types.ObjectId },
+        plan: {
+            how: ReleaseHow;
+            agencyPercent?: number;
+            refundMinor?: number;
+            disputeId?: Types.ObjectId;
+            refundRequestId?: Types.ObjectId;
+            refundWhy?: string;
+        },
         session: ClientSession,
     ): Promise<void> {
-        const agencyMinor = roundHalfUp(fund.amountMinor * plan.agencyPercent, 100);
+        const agencyMinor =
+            plan.refundMinor !== undefined
+                ? fund.amountMinor - plan.refundMinor
+                : roundHalfUp(fund.amountMinor * (plan.agencyPercent ?? 100), 100);
+        if (agencyMinor < 0 || agencyMinor > fund.amountMinor) {
+            throw new ConflictError("That refund is more than the amount held for this milestone.");
+        }
         const refundMinor = fund.amountMinor - agencyMinor;
         const at = new Date();
         let feeMinor = 0;
@@ -354,22 +374,42 @@ export class MoneyService {
             session,
         );
         if (refundMinor > 0) {
-            const [refund] = await RefundModel.create(
-                [
-                    {
-                        fundId: fund._id,
-                        clientId: fund.clientId,
-                        amountMinor: refundMinor,
-                        why: plan.how === "split" ? "Dispute split" : "Dispute refund",
-                    },
-                ],
-                { session },
-            );
-            if (refund) {
+            let refundId: Types.ObjectId | null;
+            if (plan.refundRequestId) {
+                // The client already asked for this refund: move that record into processing instead of
+                // creating a second one, so the request keeps its own id, requester and audit trail.
+                const linked = await RefundModel.findOneAndUpdate(
+                    { _id: plan.refundRequestId, status: "approved" },
+                    { $set: { status: "processing", amountMinor: refundMinor } },
+                    { session, returnDocument: "after" },
+                ).exec();
+                if (!linked)
+                    throw new ConflictError("That refund request changed. Reload and try again.");
+                refundId = linked._id;
+            } else {
+                const [refund] = await RefundModel.create(
+                    [
+                        {
+                            fundId: fund._id,
+                            clientId: fund.clientId,
+                            agencyId: fund.agencyId,
+                            projectId: fund.projectId,
+                            kind: "dispute",
+                            amountMinor: refundMinor,
+                            why:
+                                plan.refundWhy ??
+                                (plan.how === "split" ? "Dispute split" : "Dispute refund"),
+                        },
+                    ],
+                    { session },
+                );
+                refundId = refund?._id ?? null;
+            }
+            if (refundId) {
                 await this.invoices.issueCreditNoteForRefund(
                     {
                         fundId: fund._id,
-                        refundId: refund._id,
+                        refundId,
                         amountMinor: refundMinor,
                     },
                     session,
@@ -519,54 +559,25 @@ export class MoneyService {
         return this.snapshot(session);
     }
 
-    public async confirmRefund(staff: AuthenticatedStaff, id: string, session: ClientSession) {
-        const refund = await RefundModel.findOne({ fundId: oid(id, "Refund") })
-            .session(session)
-            .exec();
-        const byId =
-            refund ?? (await RefundModel.findById(oid(id, "Refund")).session(session).exec());
-        if (!byId) throw new NotFoundError("That refund does not exist.");
-        const res = await RefundModel.updateOne(
-            { _id: byId._id, status: "processing" },
+    /**
+     * Settles a held fund to honour an approved client refund request (F-06). The refund request is linked in,
+     * so the settlement moves that record to `processing` instead of creating a second refund.
+     */
+    public async settleForRefundRequest(
+        fundId: string,
+        plan: { refundRequestId: Types.ObjectId; refundMinor: number },
+        session: ClientSession,
+    ): Promise<void> {
+        const fund = await this.fund(fundId, session);
+        await this.settle(
+            fund,
             {
-                $set: {
-                    status: "done",
-                    confirmedBy: new Types.ObjectId(staff.id),
-                    confirmedAt: new Date(),
-                },
-            },
-            { session },
-        ).exec();
-        if (res.matchedCount === 0) throw new ConflictError("That refund is already confirmed.");
-        await this.ledger.post(
-            {
-                txKey: `refund:${byId._id.toString()}:paid`,
-                refType: "refund",
-                refId: byId._id,
-                memo: "Refund paid to the client by the partner",
-                lines: [
-                    {
-                        account: "refund_in_transit",
-                        direction: "debit",
-                        amountMinor: byId.amountMinor,
-                        partyId: byId.clientId,
-                    },
-                    { account: "partner_cash", direction: "credit", amountMinor: byId.amountMinor },
-                ],
+                how: "refund",
+                refundMinor: plan.refundMinor,
+                refundRequestId: plan.refundRequestId,
             },
             session,
         );
-        await this.audit.record(
-            {
-                event: "money.refund_confirmed",
-                actorId: staff.id,
-                targetType: "refund",
-                targetId: byId._id,
-                metadata: { amountMinor: byId.amountMinor },
-            },
-            { session },
-        );
-        return this.snapshot(session);
     }
 
     // ---- payouts (F-07) ------------------------------------------------------------------------------------
@@ -950,6 +961,11 @@ export class MoneyService {
                     : null,
                 reason: p.reason,
                 askedAt: p.askedAt?.toISOString() ?? null,
+                simulated: p.simulated ?? false,
+                simulation: p.simulation ?? null,
+                reconciliationRef: p.reconciliationRef ?? null,
+                attempts: p.attempts ?? 0,
+                lastFailureReason: p.lastFailureReason ?? null,
                 checks,
             });
         }
@@ -1014,8 +1030,15 @@ export class MoneyService {
                     amountMinor: r.amountMinor,
                     to: f?.via ?? "Original method",
                     why: r.why,
+                    kind: r.kind ?? "dispute",
                     at: r.createdAt.toISOString(),
                     status: r.status,
+                    simulated: r.simulation !== null,
+                    simulation: r.simulation ?? null,
+                    providerRef: r.providerRef ?? null,
+                    requestedAt: r.requestedAt?.toISOString() ?? null,
+                    approvedAt: r.approvedAt?.toISOString() ?? null,
+                    rejectionReason: r.rejectionReason ?? null,
                 };
             }),
             agencyBalances: owedRows.map((row) => ({

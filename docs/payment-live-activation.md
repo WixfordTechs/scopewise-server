@@ -64,8 +64,11 @@ cannot be put into a half-configured live state.
 - No demo document (see `docs/demo-payment-materials.md`) satisfies any check; demo material is labelled
   `DEMO_ONLY` / `TBD_*` and cannot be turned into an attestation by configuration alone — the reference must
   be a real document.
-- Refund/payout execution through a partner API, chargeback liability and provider statement import remain
-  blocked on the same condition (`D-M14-08`).
+- **Real** refund/payout execution through a partner API remains blocked on the same condition (D-M14-08).
+  The development workflows exist and run through deterministic simulations behind provider-neutral ports
+  (`payout-provider.ts`, `RefundService.executeSimulated`), each labelled `DEMO_SIMULATED`; a simulated action
+  never claims that money moved. A real partner statement format is likewise still blocked: the CSV contract in
+  `statement-import.service.ts` is provider-neutral and its fixtures are synthetic.
 
 ## 5. Tests that pin the behaviour
 

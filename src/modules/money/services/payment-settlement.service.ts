@@ -76,11 +76,19 @@ export class PaymentSettlementService {
             );
             return { kind: "not_authorized", missing: readiness.missing };
         }
+        const milestoneId = intent.milestoneId;
+        if (!milestoneId) {
+            logger.warn(
+                { orderId: intent.orderId },
+                "live payment verified but the intent has no milestone to settle",
+            );
+            return { kind: "not_authorized", missing: readiness.missing };
+        }
         const partnerRef = settlementPartnerRef(intent);
         const fundId = await this.inTransaction((session) =>
             this.recordFunding(
                 {
-                    milestoneId: intent.milestoneId.toString(),
+                    milestoneId: milestoneId.toString(),
                     partnerRef,
                     via: `payment:${intent.provider}`,
                 },

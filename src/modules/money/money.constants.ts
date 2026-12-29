@@ -55,13 +55,74 @@ export const minimum_payout_limits_minor = { min: 10_000, max: 100_000_000 } as 
 export const payout_methods = ["bKash", "Nagad", "Rocket", "Bank transfer"] as const;
 export type PayoutMethod = (typeof payout_methods)[number];
 
+/** Subscription lifecycle (manual sandbox collection: the ShurjoPay Sandbox cannot charge on a schedule). */
+export const subscription_statuses = [
+    "pending_payment",
+    "active",
+    "past_due",
+    "cancelled",
+] as const;
+export type SubscriptionStatus = (typeof subscription_statuses)[number];
+export const subscription_plans = ["demo_monthly"] as const;
+export type SubscriptionPlan = (typeof subscription_plans)[number];
+
+/** Sponsorship payment state (sandbox collection only, never a recurring charge). */
+export const sponsorship_payment_statuses = ["unpaid", "paid", "refunded"] as const;
+export type SponsorshipPaymentStatus = (typeof sponsorship_payment_statuses)[number];
+
 export const fund_statuses = ["held", "released", "refunded"] as const;
 export type FundStatus = (typeof fund_statuses)[number];
-export const release_hows = ["client", "auto", "dispute", "split"] as const;
+export const release_hows = ["client", "auto", "dispute", "split", "refund"] as const;
 export type ReleaseHow = (typeof release_hows)[number];
 export const payout_statuses = ["review", "sent", "paid", "failed", "rejected"] as const;
 export type PayoutStatus = (typeof payout_statuses)[number];
-export const refund_statuses = ["processing", "done"] as const;
+
+/**
+ * The refund state machine. A dispute refund is created straight into `processing` (the money is already in
+ * `refund_in_transit`); a customer request starts `requested` and must be approved by staff before any money
+ * leaves. `done` and `failed` are terminal, and a failed refund returns the money to the client's held balance.
+ */
+export const refund_statuses = [
+    "requested",
+    "approved",
+    "rejected",
+    "processing",
+    "done",
+    "failed",
+] as const;
+export type RefundStatus = (typeof refund_statuses)[number];
+export const refund_state_machine: Readonly<Record<RefundStatus, readonly RefundStatus[]>> = {
+    requested: ["approved", "rejected"],
+    approved: ["processing"],
+    rejected: [],
+    processing: ["done", "failed"],
+    done: [],
+    failed: [],
+};
+/** What created a refund: staff settling a dispute/split, or the client asking for one. */
+export const refund_kinds = ["dispute", "customer_request"] as const;
+export type RefundKind = (typeof refund_kinds)[number];
+
+/**
+ * The single label every simulated money operation carries. No sandbox provider can move real funds and the
+ * ShurjoPay public Sandbox exposes no refund or payout operation, so the development workflow is simulated and
+ * is always labelled this way. Nothing here may ever be presented as a real transfer.
+ */
+export const demo_simulated_label = "DEMO_SIMULATED" as const;
+
+/** Settlement records: what an agency is owed for a period, before and after payouts. */
+export const settlement_statuses = ["draft", "confirmed", "void"] as const;
+export type SettlementStatus = (typeof settlement_statuses)[number];
+
+/** Provider statement import row states. */
+export const statement_row_states = [
+    "matched",
+    "unmatched",
+    "mismatch",
+    "duplicate",
+    "invalid",
+] as const;
+export type StatementRowState = (typeof statement_row_states)[number];
 export const fee_taxes = ["Exclusive · VAT where required", "Inclusive of VAT", "No tax"] as const;
 export const fee_regions = ["All countries", "Bangladesh only", "Outside Bangladesh"] as const;
 
