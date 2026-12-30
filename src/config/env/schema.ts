@@ -80,6 +80,14 @@ export const envSchema = z
         RATE_LIMIT_WINDOW_MS: EnvPrimitives.duration(60_000),
         RATE_LIMIT_MAX: EnvPrimitives.integer(120, { min: 1 }),
 
+        /**
+         * Per-IP budget for read-only (GET/HEAD) requests, per window. One project card reads its
+         * sections separately (tasks, files, payments, refunds, agreement, activity, changes,
+         * disputes, compare), so ordinary navigation would otherwise spend the mutation budget.
+         * Still a bounded budget: excess reads are refused with 429.
+         */
+        RATE_LIMIT_READ_MAX: EnvPrimitives.integer(600, { min: 1 }),
+
         /** Backing store for per-route limiters; use `mongo` when running several instances. */
         RATE_LIMIT_STORE: z.enum(["memory", "mongo"]).default("memory"),
 

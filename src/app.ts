@@ -13,7 +13,11 @@ import { RequestContextMiddleware } from "@middleware/request-context.middleware
 import { RequestTimeoutMiddleware } from "@middleware/request-timeout.middleware.js";
 import { createDocsRouter, isDocsEnabled } from "@routes/docs.routes.js";
 import { apiRouter } from "@routes/index.js";
-import { createRateLimiter, isHealthRequest } from "@shared/rate-limit/rate-limiter.js";
+import {
+    createRateLimiter,
+    isHealthRequest,
+    isReadOnlyRequest,
+} from "@shared/rate-limit/rate-limiter.js";
 
 /**
  * Builds the Express application with a deliberately ordered middleware stack:
@@ -38,8 +42,12 @@ export class AppFactory {
      * Creates a fully configured Express app.
      *
      * @param options.rateLimit - Disable in tests to keep them deterministic.
+     * @param options.rateLimits - Override the read/write budgets; tests that assert throttle
+     *   behaviour set small numbers instead of flooding the real ones.
      */
-    public static create(options: { rateLimit?: boolean } = {}): Express {
+    public static create(
+        options: { rateLimit?: boolean; rateLimits?: { read: number; write: number } } = {},
+    ): Express {
         const app = express();
 
         app.disable("x-powered-by");
@@ -68,7 +76,10 @@ export class AppFactory {
 
         // 4. Rate limiting (before body parsing to save CPU on abuse).
         if (options.rateLimit !== false) {
-            app.use(AppFactory.rateLimiter());
+            app.use(
+                AppFactory.readRateLimiter(options.rateLimits?.read ?? env.RATE_LIMIT_READ_MAX),
+            );
+            app.use(AppFactory.rateLimiter(options.rateLimits?.write ?? env.RATE_LIMIT_MAX));
         }
 
         // 5. Body parsing.
@@ -132,12 +143,26 @@ export class AppFactory {
         };
     }
 
-    private static rateLimiter(): RequestHandler {
+    /**
+     * Two budgets, one per kind of traffic. Reads are counted apart from mutations because a single
+     * project card issues nine of them: under one shared counter, ordinary browsing reads as abuse.
+     * A mutation keeps the stricter budget, and every sensitive route keeps its own limiter on top.
+     */
+    private static readRateLimiter(limit: number): RequestHandler {
+        return createRateLimiter({
+            name: "global-read",
+            windowMs: env.RATE_LIMIT_WINDOW_MS,
+            limit,
+            skip: (req) => isHealthRequest(req) || !isReadOnlyRequest(req),
+        });
+    }
+
+    private static rateLimiter(limit: number): RequestHandler {
         return createRateLimiter({
             name: "global",
             windowMs: env.RATE_LIMIT_WINDOW_MS,
-            limit: env.RATE_LIMIT_MAX,
-            skip: isHealthRequest,
+            limit,
+            skip: (req) => isHealthRequest(req) || isReadOnlyRequest(req),
         });
     }
 }
