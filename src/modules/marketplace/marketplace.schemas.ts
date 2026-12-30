@@ -153,6 +153,10 @@ export const sponsorshipSnapshotSchema = z
                     impressions: z.number().int(),
                     clicks: z.number().int(),
                     reason: z.string().nullable(),
+                    /** The placement fee and whether it has been collected (sandbox only today). */
+                    amountMinor: z.number().int(),
+                    paymentStatus: z.string(),
+                    paidAt: iso.nullable(),
                 })
                 .strict(),
         ),

@@ -487,3 +487,46 @@ describe("envSchema ShurjoPay sandbox (local only)", () => {
         ).not.toEqual([]);
     });
 });
+
+describe("envSchema live payment activation (D-M14-01, conditional)", () => {
+    const messages = (input: object) => {
+        const result = envSchema.safeParse(input);
+        return result.success ? [] : result.error.issues.map((issue) => issue.message);
+    };
+    const full = {
+        ...base,
+        PAYMENT_LIVE_ACTIVATION: "enabled",
+        PAYMENT_LIVE_PROVIDER: "shurjopay",
+        PAYMENT_LIVE_PARTNER_CONTRACT_REF: "contract-2026-001",
+        PAYMENT_LIVE_LEGAL_CLEARANCE_REF: "legal-memo-2026-01",
+        PAYMENT_LIVE_KYC_DELEGATION: "confirmed",
+        PAYMENT_LIVE_FEES_APPROVED_REF: "accountant-fees-2026",
+        PAYMENT_LIVE_INVOICE_CONFIG_APPROVED_REF: "accountant-invoice-2026",
+    };
+
+    it("leaves every live activation variable unset by default", () => {
+        const parsed = envSchema.parse(base);
+        expect(parsed.PAYMENT_LIVE_ACTIVATION).toBeUndefined();
+        expect(parsed.PAYMENT_LIVE_PROVIDER).toBeUndefined();
+        expect(parsed.PAYMENT_LIVE_PARTNER_CONTRACT_REF).toBeUndefined();
+    });
+
+    it("refuses activation while any prerequisite reference is missing", () => {
+        const partial: Record<string, string> = { ...full };
+        delete partial.PAYMENT_LIVE_LEGAL_CLEARANCE_REF;
+        expect(messages(partial).join(" ")).toContain(
+            "PAYMENT_LIVE_ACTIVATION=enabled requires every prerequisite reference first",
+        );
+        expect(messages(partial).join(" ")).toContain("PAYMENT_LIVE_LEGAL_CLEARANCE_REF");
+    });
+
+    it("accepts a fully attested activation and never needs a credential to be set", () => {
+        expect(messages(full)).toEqual([]);
+    });
+
+    it("rejects a provider id that is not a valid provider id", () => {
+        expect(
+            messages({ ...base, PAYMENT_LIVE_PROVIDER: "Not A Provider Id!" }).join(" "),
+        ).toContain("PAYMENT_LIVE_PROVIDER must be a provider id");
+    });
+});

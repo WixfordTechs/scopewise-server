@@ -10,6 +10,10 @@ import {
     ServiceUnavailableError,
 } from "@shared/errors/app.error.js";
 import { logger } from "@utils/logger.js";
+import {
+    paymentSettlementService,
+    type PaymentSettlementService,
+} from "@modules/money/services/payment-settlement.service.js";
 import type { AgreementService } from "@modules/delivery/services/agreement.service.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
 import { agreementService as defaultAgreementService } from "@modules/delivery/services/agreement.service.js";
@@ -17,6 +21,7 @@ import { FundModel } from "@modules/money/models/fund.model.js";
 import {
     PaymentIntentModel,
     type PaymentIntentDoc,
+    type PaymentIntentKind,
 } from "@modules/money/models/payment-intent.model.js";
 import {
     PaymentProviderError,
@@ -38,8 +43,12 @@ const oid = (value: string, what: string): Types.ObjectId => {
 
 const toView = (row: PaymentIntentDoc, includeCheckoutUrl: boolean): PaymentView => ({
     id: row._id.toString(),
-    projectId: row.projectId.toString(),
-    milestoneId: row.milestoneId.toString(),
+    kind: row.kind,
+    subjectKey: row.subjectKey,
+    projectId: row.projectId?.toString() ?? null,
+    milestoneId: row.milestoneId?.toString() ?? null,
+    campaignId: row.campaignId?.toString() ?? null,
+    subscriptionPeriodStart: row.subscriptionPeriodStart?.toISOString() ?? null,
     provider: row.provider,
     environment: row.environment,
     orderId: row.orderId,
@@ -47,6 +56,8 @@ const toView = (row: PaymentIntentDoc, includeCheckoutUrl: boolean): PaymentView
     amountMinor: row.amountMinor,
     currency: row.currency,
     status: row.status,
+    // The view contract declares this literal: no live provider is registered and no live intent can exist
+    // while the D-M14-01 gate is closed, so every intent this endpoint returns is sandbox money.
     sandbox: true,
     realMoneyReceived: false,
     checkoutUrl: includeCheckoutUrl && row.status === "pending" ? (row.checkoutUrl ?? null) : null,
@@ -85,14 +96,35 @@ export const sanitizeProviderMetadata = (value: unknown): PaymentProviderMetadat
     return Object.keys(out).length > 0 ? out : null;
 };
 
+/** The fields of a new intent that every kind shares. */
+export interface SubjectIntentInput {
+    readonly kind: PaymentIntentKind;
+    /** `milestone:<id>` | `subscription:<agencyId>:<periodStart>` | `sponsorship:<campaignId>`. */
+    readonly subjectKey: string;
+    readonly payerId: string;
+    readonly agencyId: string;
+    readonly projectId: Types.ObjectId | null;
+    readonly milestoneId: Types.ObjectId | null;
+    readonly campaignId?: Types.ObjectId | null;
+    readonly subscriptionPeriodStart?: Date | null;
+    readonly amountMinor: number;
+    readonly orderPrefix: string;
+    readonly provider?: string;
+    readonly ip: string;
+}
+
 /**
- * Provider-neutral milestone payment flow.
+ * Provider-neutral payment flow.
  *
  * The active provider registry selects adapters from configuration; this service never references a
  * provider SDK or a provider-specific status string. The external call is never made inside a MongoDB
  * transaction: the durable intent is committed first, the provider is called outside, and its normalized
  * answer is applied by a guarded update. Verification resolves the provider persisted on the intent and
- * validates provider reference, merchant order id, amount, currency and the associated project/milestone.
+ * validates provider reference, merchant order id, amount, currency and the associated business record.
+ *
+ * One flow serves three subjects — a milestone funding, an agency subscription period and a sponsorship
+ * campaign — because the provider work is identical; only the business record and the "already paid" key
+ * differ, and both are named by `subjectKey`.
  *
  * A verified sandbox payment is deliberately NOT written to `money_funds` or the ledger and never changes
  * the milestone's `fundId`: sandbox money is not real, so it must not create a paid entitlement, held
@@ -105,6 +137,7 @@ export class PaymentService {
         providerOverride?: PaymentProvider,
         private readonly audit: AuditService = auditService,
         private readonly agreements: AgreementService = defaultAgreementService,
+        private readonly settlement: PaymentSettlementService = paymentSettlementService,
     ) {
         if (providerOverride) {
             this.overrideRegistry = new PaymentProviderRegistry([providerOverride], {
@@ -193,6 +226,11 @@ export class PaymentService {
         if (reason === "unknown_provider" || reason === "disabled_provider") {
             throw new BadRequestError("That payment provider is not available.");
         }
+        // D-M14-01 is approved conditionally: a live-environment adapter is never usable until the partner
+        // is named and the legal clearance and partner contract exist. Nothing here can create live money.
+        if (reason === "live_not_authorized") {
+            throw new ServiceUnavailableError("Live payments are not enabled.");
+        }
         if (reason === "ambiguous_default") {
             throw new ServiceUnavailableError("No default payment provider is configured.");
         }
@@ -230,97 +268,24 @@ export class PaymentService {
         return resolution.provider;
     }
 
-    public async initiatePayment(
-        clientId: string,
-        milestoneId: string,
-        context: { readonly ip: string; readonly provider?: string | undefined },
-    ): Promise<PaymentView> {
-        const provider = this.resolveForRequest(context.provider);
-        const user = await UserModel.findById(oid(clientId, "User"))
+    /** Loads the payer's contact details for the provider, or 404s when the user does not exist. */
+    private async payer(payerId: string) {
+        const user = await UserModel.findById(oid(payerId, "User"))
             .select({ name: 1, email: 1, phone: 1 })
             .lean()
             .exec();
         if (!user) throw new NotFoundError("That user does not exist.");
+        return user;
+    }
 
-        const started = await withTransaction(async (session) => {
-            const { project, milestone, agencyId } = await this.eligibility(
-                clientId,
-                milestoneId,
-                session,
-            );
-            const existing = await PaymentIntentModel.find({ milestoneId: milestone._id })
-                .sort({ createdAt: -1, _id: -1 })
-                .session(session)
-                .lean()
-                .exec();
-            if (existing.some((row) => row.status === "verified")) {
-                throw new ConflictError(
-                    "A sandbox payment for this milestone is already verified.",
-                );
-            }
-            const active = existing.find(
-                (row) => row.status === "pending" || row.status === "initializing",
-            );
-            if (active) {
-                if (active.status === "pending" && active.checkoutUrl) {
-                    return {
-                        kind: "reused" as const,
-                        intent: active as unknown as PaymentIntentDoc,
-                    };
-                }
-                throw new ConflictError(
-                    "A payment request for this milestone is already being started. Try again in a moment.",
-                );
-            }
-            const now = new Date();
-            const orderId = `SW${randomBytes(8).toString("hex")}`;
-            const [created] = await PaymentIntentModel.create(
-                [
-                    {
-                        kind: "milestone_funding_sandbox",
-                        provider: provider.id,
-                        environment: provider.environment,
-                        orderId,
-                        providerOrderId: null,
-                        checkoutUrl: null,
-                        milestoneId: milestone._id,
-                        projectId: project._id,
-                        clientId: project.clientId,
-                        agencyId,
-                        amountMinor: milestone.amountMinor,
-                        currency: "BDT",
-                        status: "initializing",
-                        providerMetadata: null,
-                        createdAt: now,
-                        updatedAt: now,
-                    },
-                ],
-                { session },
-            );
-            if (!created) throw new Error("The payment intent could not be created.");
-            await this.audit.record(
-                {
-                    event: "money.payment_requested",
-                    actorId: clientId,
-                    targetType: "payment_intent",
-                    targetId: created._id,
-                    metadata: {
-                        amountMinor: created.amountMinor,
-                        provider: provider.id,
-                        environment: provider.environment,
-                    },
-                },
-                { session },
-            );
-            return {
-                kind: "created" as const,
-                intent: created.toObject() as unknown as PaymentIntentDoc,
-            };
-        });
-
-        if (started.kind === "reused") return toView(started.intent, true);
-
-        const intent = started.intent;
+    /** The provider call and its guarded application, shared by every intent kind. */
+    private async initiateWithProvider(
+        provider: PaymentProvider,
+        intent: PaymentIntentDoc,
+        actorId: string,
+        context: { readonly ip: string },
+    ): Promise<PaymentView> {
+        const user = await this.payer(actorId);
         try {
             const initiated = await provider.initiatePayment({
                 orderId: intent.orderId,
@@ -367,13 +332,14 @@ export class PaymentService {
                 await this.audit.record(
                     {
                         event: "money.payment_initiated",
-                        actorId: clientId,
+                        actorId,
                         targetType: "payment_intent",
                         targetId: doc._id,
                         metadata: {
                             amountMinor: doc.amountMinor,
                             provider: intent.provider,
                             environment: intent.environment,
+                            kind: intent.kind,
                         },
                     },
                     { session },
@@ -394,7 +360,7 @@ export class PaymentService {
                     await this.audit.record(
                         {
                             event: "money.payment_failed",
-                            actorId: clientId,
+                            actorId,
                             targetType: "payment_intent",
                             targetId: doc._id,
                             metadata: {
@@ -415,6 +381,229 @@ export class PaymentService {
                 "The payment gateway is unavailable right now. Try again.",
             );
         }
+    }
+
+    /**
+     * Creates and starts a payment intent for a subject that is not a milestone (a subscription period or a
+     * sponsorship campaign). One open attempt may exist at a time per subject; a verified attempt refuses a
+     * second one outright.
+     */
+    public async startSubjectPayment(input: SubjectIntentInput): Promise<PaymentView> {
+        const provider = this.resolveForRequest(input.provider);
+        await this.payer(input.payerId);
+        const actorId = input.payerId;
+
+        const created = await withTransaction(async (session) => {
+            const existing = await PaymentIntentModel.find({ subjectKey: input.subjectKey })
+                .sort({ createdAt: -1, _id: -1 })
+                .session(session)
+                .lean()
+                .exec();
+            if (existing.some((row) => row.status === "verified")) {
+                throw new ConflictError("This is already paid for the current period.");
+            }
+            const active = existing.find(
+                (row) => row.status === "pending" || row.status === "initializing",
+            );
+            if (active) {
+                if (active.status === "pending" && active.checkoutUrl) {
+                    return {
+                        kind: "reused" as const,
+                        intent: active as unknown as PaymentIntentDoc,
+                    };
+                }
+                throw new ConflictError(
+                    "A payment request is already being started. Try again in a moment.",
+                );
+            }
+            const now = new Date();
+            const [doc] = await PaymentIntentModel.create(
+                [
+                    {
+                        kind: input.kind,
+                        subjectKey: input.subjectKey,
+                        provider: provider.id,
+                        environment: provider.environment,
+                        orderId: `${input.orderPrefix}${randomBytes(8).toString("hex")}`,
+                        providerOrderId: null,
+                        checkoutUrl: null,
+                        milestoneId: input.milestoneId,
+                        projectId: input.projectId,
+                        clientId: new Types.ObjectId(input.payerId),
+                        agencyId: new Types.ObjectId(input.agencyId),
+                        campaignId: input.campaignId ?? null,
+                        subscriptionPeriodStart: input.subscriptionPeriodStart ?? null,
+                        amountMinor: input.amountMinor,
+                        currency: "BDT",
+                        status: "initializing",
+                        providerMetadata: null,
+                        createdAt: now,
+                        updatedAt: now,
+                    },
+                ],
+                { session },
+            );
+            if (!doc) throw new Error("The payment intent could not be created.");
+            await this.audit.record(
+                {
+                    event: "money.payment_requested",
+                    actorId,
+                    targetType: "payment_intent",
+                    targetId: doc._id,
+                    metadata: {
+                        amountMinor: doc.amountMinor,
+                        provider: provider.id,
+                        environment: provider.environment,
+                        kind: input.kind,
+                    },
+                },
+                { session },
+            );
+            return {
+                kind: "created" as const,
+                intent: doc.toObject() as unknown as PaymentIntentDoc,
+            };
+        });
+
+        if (created.kind === "reused") return toView(created.intent, true);
+        return this.initiateWithProvider(provider, created.intent, actorId, {
+            ip: input.ip,
+        });
+    }
+
+    public async initiatePayment(
+        clientId: string,
+        milestoneId: string,
+        context: { readonly ip: string; readonly provider?: string | undefined },
+    ): Promise<PaymentView> {
+        const provider = this.resolveForRequest(context.provider);
+        await this.payer(clientId);
+
+        const started = await withTransaction(async (session) => {
+            const { project, milestone, agencyId } = await this.eligibility(
+                clientId,
+                milestoneId,
+                session,
+            );
+            const existing = await PaymentIntentModel.find({ milestoneId: milestone._id })
+                .sort({ createdAt: -1, _id: -1 })
+                .session(session)
+                .lean()
+                .exec();
+            if (existing.some((row) => row.status === "verified")) {
+                throw new ConflictError(
+                    "A sandbox payment for this milestone is already verified.",
+                );
+            }
+            const active = existing.find(
+                (row) => row.status === "pending" || row.status === "initializing",
+            );
+            if (active) {
+                if (active.status === "pending" && active.checkoutUrl) {
+                    return {
+                        kind: "reused" as const,
+                        intent: active as unknown as PaymentIntentDoc,
+                    };
+                }
+                throw new ConflictError(
+                    "A payment request for this milestone is already being started. Try again in a moment.",
+                );
+            }
+            const now = new Date();
+            const orderId = `SW${randomBytes(8).toString("hex")}`;
+            const [created] = await PaymentIntentModel.create(
+                [
+                    {
+                        kind: "milestone_funding_sandbox",
+                        subjectKey: `milestone:${milestone._id.toString()}`,
+                        provider: provider.id,
+                        environment: provider.environment,
+                        orderId,
+                        providerOrderId: null,
+                        checkoutUrl: null,
+                        milestoneId: milestone._id,
+                        projectId: project._id,
+                        clientId: project.clientId,
+                        agencyId,
+                        amountMinor: milestone.amountMinor,
+                        currency: "BDT",
+                        status: "initializing",
+                        providerMetadata: null,
+                        createdAt: now,
+                        updatedAt: now,
+                    },
+                ],
+                { session },
+            );
+            if (!created) throw new Error("The payment intent could not be created.");
+            await this.audit.record(
+                {
+                    event: "money.payment_requested",
+                    actorId: clientId,
+                    targetType: "payment_intent",
+                    targetId: created._id,
+                    metadata: {
+                        amountMinor: created.amountMinor,
+                        provider: provider.id,
+                        environment: provider.environment,
+                    },
+                },
+                { session },
+            );
+            return {
+                kind: "created" as const,
+                intent: created.toObject() as unknown as PaymentIntentDoc,
+            };
+        });
+
+        if (started.kind === "reused") return toView(started.intent, true);
+
+        return this.initiateWithProvider(provider, started.intent, clientId, {
+            ip: context.ip,
+        });
+    }
+
+    /**
+     * The business record a verified intent must still match. A milestone intent is checked against the
+     * project and milestone (and their amounts); a subscription intent against the subscription row for its
+     * period; a sponsorship intent against the campaign and its placement fee.
+     */
+    private async stillMatches(intent: PaymentIntentDoc): Promise<boolean> {
+        if (intent.kind === "milestone_funding_sandbox") {
+            if (!intent.projectId || !intent.milestoneId) return false;
+            const project = await ProjectModel.findById(intent.projectId).lean().exec();
+            const milestone = await MilestoneModel.findById(intent.milestoneId).lean().exec();
+            return Boolean(
+                project &&
+                milestone &&
+                project.clientId.toString() === intent.clientId.toString() &&
+                project.agencyId?.toString() === intent.agencyId.toString() &&
+                milestone.projectId.toString() === intent.projectId.toString() &&
+                milestone.amountMinor === intent.amountMinor,
+            );
+        }
+        if (intent.kind === "subscription_sandbox") {
+            if (!intent.subscriptionPeriodStart) return false;
+            const { SubscriptionModel } =
+                await import("@modules/money/models/subscription.model.js");
+            const row = await SubscriptionModel.findOne({
+                agencyId: intent.agencyId,
+                periodStart: intent.subscriptionPeriodStart,
+            })
+                .lean()
+                .exec();
+            return row?.amountMinor === intent.amountMinor;
+        }
+        const { CampaignModel } =
+            await import("@modules/marketplace/models/sponsorship-campaign.model.js");
+        const campaign = intent.campaignId
+            ? await CampaignModel.findById(intent.campaignId).lean().exec()
+            : null;
+        return Boolean(
+            campaign?.agencyId.toString() === intent.agencyId.toString() &&
+            campaign.amountMinor === intent.amountMinor &&
+            campaign.paymentStatus === "unpaid",
+        );
     }
 
     public async verifyPayment(
@@ -440,19 +629,10 @@ export class PaymentService {
         if (!provider?.capabilities.verification) {
             throw new ServiceUnavailableError("That payment provider is not available.");
         }
-        const project = await ProjectModel.findById(row.projectId).lean().exec();
-        const milestone = await MilestoneModel.findById(row.milestoneId).lean().exec();
-        if (
-            !project ||
-            !milestone ||
-            project.clientId.toString() !== clientId ||
-            project.agencyId?.toString() !== row.agencyId.toString() ||
-            milestone.projectId.toString() !== row.projectId.toString() ||
-            milestone.amountMinor !== row.amountMinor
-        ) {
+        if (!(await this.stillMatches(row))) {
             await this.recordVerificationFailure(clientId, row, "business_record_mismatch");
             throw new ConflictError(
-                "This payment no longer matches the project. Start a new payment request.",
+                "This payment no longer matches the request. Start a new payment request.",
             );
         }
 
@@ -491,17 +671,33 @@ export class PaymentService {
         const providerMetadata = sanitizeProviderMetadata(result.metadata);
 
         if (result.status === "pending") {
-            await PaymentIntentModel.updateOne(
-                { _id: row._id, status: "pending" },
-                { $set: { providerCode: result.providerCode } },
-            ).exec();
-            return toView(
-                {
-                    ...row,
-                    providerCode: result.providerCode,
-                },
-                true,
-            );
+            // The provider still reports the payment as pending: this is a money state observation, so it is
+            // written and audited in the same transaction as the other verification outcomes.
+            const stillPending = await withTransaction(async (session) => {
+                const doc = await PaymentIntentModel.findOneAndUpdate(
+                    { _id: row._id, status: "pending" },
+                    { $set: { providerCode: result.providerCode } },
+                    { session, returnDocument: "after" },
+                ).exec();
+                const fresh = doc ?? (await PaymentIntentModel.findById(row._id).session(session));
+                if (!fresh) throw new NotFoundError("That payment does not exist.");
+                await this.audit.record(
+                    {
+                        event: "money.payment_verification_pending",
+                        actorId: clientId,
+                        targetType: "payment_intent",
+                        targetId: fresh._id,
+                        metadata: {
+                            provider: row.provider,
+                            environment: row.environment,
+                            ...(result.providerCode && { providerCode: result.providerCode }),
+                        },
+                    },
+                    { session },
+                );
+                return fresh.toObject();
+            });
+            return toView(stillPending, true);
         }
 
         if (result.status === "failed" || result.status === "cancelled") {
@@ -564,7 +760,7 @@ export class PaymentService {
                     {
                         $set: {
                             status: "verified",
-                            verifiedKey: `milestone:${row.milestoneId.toString()}:${row.environment}`,
+                            verifiedKey: `${row.subjectKey}:${row.environment}`.slice(0, 120),
                             providerOrderId: result.providerOrderId,
                             providerCode: result.providerCode,
                             providerTransactionId: result.providerTransactionId,
@@ -595,6 +791,7 @@ export class PaymentService {
                             amountMinor: doc.amountMinor,
                             provider: row.provider,
                             environment: row.environment,
+                            kind: row.kind,
                             ...(doc.providerOrderId && {
                                 providerOrderId: doc.providerOrderId,
                             }),
@@ -604,15 +801,33 @@ export class PaymentService {
                 );
                 return doc.toObject();
             });
-            return toView(updated, true);
+            const view = toView(updated, true);
+            // Payment → money bridge (D-M14-01): a sandbox intent never settles; a live intent settles only
+            // when the live gate is satisfied for that provider. A failure here never turns a verified
+            // payment into an error response, and the bridge is idempotent through its partner reference.
+            if (view.kind === "milestone_funding_sandbox") {
+                try {
+                    await this.settlement.settleVerified(updated);
+                } catch (error) {
+                    logger.error(
+                        { err: error, intent: updated._id.toString() },
+                        "payment settlement bridge failed",
+                    );
+                }
+            }
+            return view;
         } catch (error) {
             if ((error as { code?: number }).code === 11000) {
-                throw new ConflictError(
-                    "A sandbox payment for this milestone is already verified.",
-                );
+                throw new ConflictError("This payment is already verified.");
             }
             throw error;
         }
+    }
+
+    /** One stored intent by id, for the services that apply a verified payment to their own record. */
+    public async intentById(id: string): Promise<PaymentIntentDoc | null> {
+        const row = await PaymentIntentModel.findById(oid(id, "Payment")).lean().exec();
+        return row ?? null;
     }
 }
 

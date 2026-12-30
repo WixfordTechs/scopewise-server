@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { payment_intent_statuses } from "@modules/money/models/payment-intent.model.js";
+import {
+    payment_intent_kinds,
+    payment_intent_statuses,
+} from "@modules/money/models/payment-intent.model.js";
 import {
     payment_environments,
     payment_provider_id_pattern,
@@ -48,8 +51,13 @@ export const paymentProviderSummarySchema = z
 export const paymentViewSchema = z
     .object({
         id: z.string(),
-        projectId: z.string(),
-        milestoneId: z.string(),
+        /** What this intent pays for: a milestone, a subscription period or a sponsorship campaign. */
+        kind: z.enum(payment_intent_kinds),
+        subjectKey: z.string(),
+        projectId: z.string().nullable(),
+        milestoneId: z.string().nullable(),
+        campaignId: z.string().nullable(),
+        subscriptionPeriodStart: iso.nullable(),
         provider: provider_id,
         environment: z.enum(payment_environments),
         orderId: z.string(),

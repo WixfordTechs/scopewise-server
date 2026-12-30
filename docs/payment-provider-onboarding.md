@@ -4,16 +4,23 @@ Use this guide when adding a new payment adapter to the provider-neutral payment
 architecture and invariants are in [`payment-architecture.md`](./payment-architecture.md); the file-by-file
 coupling audit is in [`payment-coupling-list.md`](./payment-coupling-list.md).
 
-> **Gate first.** Do not add a live provider, live credentials, real money movement, webhooks or subscription
-> billing until the owner/legal payment-provider and funds-holding decision is recorded (`X-FIN-01` /
-> `M14-T01` / `R6-01`). The existing ShurjoPay adapter is **sandbox/local testing only** and must stay that way.
-> Do not add a second gateway merely as a demo. If onboarding another sandbox provider for evaluation, keep it
-> clearly sandbox-only, disabled in production, and never claim real money received.
+> **Gate first.** `D-M14-01` (= `X-FIN-01` / `M14-T01` / `R6-01`) was approved **conditionally** by the owner on
+> 2026-12-29 (option A): the model is a licensed Bangladeshi partner that collects, holds and splits, with KYC/AML
+> delegated only where the partner contract confirms it, and ScopeWise keeping its own ledger and state machines.
+> The condition is _"written legal clearance and partner contract first"_ — none of which exists yet. So: do not
+> add a live provider, live credentials, real money movement, webhooks or subscription billing until the partner
+> is named and the legal clearance and contract are recorded. A live-environment adapter is refused by the
+> registry (see `payment-architecture.md`, "Live guard"). The existing ShurjoPay adapter is **sandbox/local
+> testing only** and must stay that way; it is not the selected partner. Do not add a second gateway merely as a
+> demo. If onboarding another sandbox provider for evaluation, keep it clearly sandbox-only, disabled in
+> production, and never claim real money received.
 
 ## 0. Prerequisites
 
 1. Owner/product decision identifies the provider, sanctioned environment, funds-holding model, currencies and
-   legal/KYC requirements. Do not encode an invented business rule in an adapter.
+   legal/KYC requirements. The funds-holding **model** is decided (option A, conditional — `PRODUCT_DECISIONS.md`
+   Part AB); the **provider, contract and legal clearance are not**. Do not encode an invented business rule in an
+   adapter, and do not treat this approval as permission to add a live adapter.
 2. Keep the currency decision intact: launch is **BDT only** (`X-FIN-04`), integer minor units (poisha). A new
    currency needs an explicit owner decision, not a silent type widening.
 3. Obtain official provider documentation and sandbox credentials through the owner's secret process. Never
@@ -141,10 +148,12 @@ Do not invent webhook behaviour during onboarding:
 - A sandbox adapter's verified result remains `sandbox: true` / `realMoneyReceived: false`; it must not create
   `money_funds`, ledger entries, invoices, milestone funding, paid entitlements, releases, payouts or
   withdrawals.
-- Only after the owner/legal decision and a dedicated implementation/approval may a live adapter be integrated
-  with the real money service (`recordFunding`, ledger, invoices, fees, releases). That phase must also cover
-  idempotent webhook/verification-to-funding mapping, reconciliation, refunds/disputes, KYC/AML and provider
-  contract terms. Do not bundle live money movement into adapter onboarding.
+- Only after the `D-M14-01` condition is satisfied (named partner + signed partner contract + written legal
+  clearance) and a dedicated implementation/approval may a live adapter be integrated with the real money service
+  (`recordFunding`, ledger, invoices, fees, releases). That phase must also cover idempotent
+  webhook/verification-to-funding mapping, reconciliation, refunds/disputes, KYC/AML and provider contract terms.
+  Do not bundle live money movement into adapter onboarding. Until then the registry treats any live-environment
+  adapter as unauthorised (`live_not_authorized`) — adding one changes nothing and fails closed.
 - Subscription billing, payouts, withdrawals, escrow/split settlement and real fee values stay blocked/parked
   until separately decided.
 

@@ -225,6 +225,26 @@ export class StaffNotificationProducer {
         );
     }
 
+    /** A client asked for a refund; the `payouts` holder approves or rejects it. */
+    public async refundRequested(
+        input: { readonly refundId: string },
+        session: ClientSession,
+    ): Promise<void> {
+        const recipients = await this.recipientsFor("payouts", session);
+        await this.notifications.createMany(
+            recipients.map((recipient) => ({
+                recipientId: recipient._id.toString(),
+                title: "A refund request is waiting for review",
+                subtitle: "Open Funds to approve or reject it.",
+                icon: "card" as const,
+                tone: "amber" as const,
+                href: "/funds?tab=refunds",
+                sourceEventId: `refund:${input.refundId}:requested:${recipient._id.toString()}`,
+            })),
+            session,
+        );
+    }
+
     /** The staff member's own role changed. */
     public async roleChanged(
         input: { readonly staffId: string; readonly toRole: StaffRole },

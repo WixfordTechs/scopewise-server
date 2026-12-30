@@ -28,6 +28,11 @@ import { requireUploadSlot } from "@shared/media/upload-concurrency.middleware.j
 import { documentsService } from "@modules/documents/documents.service.js";
 import { invoiceService } from "@modules/money/services/invoice.service.js";
 import { paymentService } from "@modules/money/services/payment.service.js";
+import { verifyPaymentAndApply } from "@modules/money/services/payment-verify.service.js";
+import { refundService } from "@modules/money/services/refund.service.js";
+import { sponsorshipBillingService } from "@modules/money/services/sponsorship-billing.service.js";
+import { subscriptionBillingService } from "@modules/money/services/subscription-billing.service.js";
+import { refundRequestSchema, subjectPaymentSchema } from "@modules/money/money.schemas.js";
 import { initiatePaymentSchema, verifyPaymentSchema } from "@modules/money/payment.schemas.js";
 import { documentQuerySchema } from "@modules/documents/documents.schemas.js";
 import express from "express";
@@ -62,7 +67,6 @@ import {
     sendMessageSchema,
 } from "@modules/messaging/services/messaging.service.js";
 import { sponsorshipService } from "@modules/marketplace/services/sponsorship.service.js";
-import { subscriptionGate } from "@modules/marketplace/subscription-gate.js";
 import {
     walletQuerySchema,
     walletService,
@@ -554,14 +558,16 @@ export const registerMarketRoutes = (router: Router): void => {
             ),
         ),
     );
+    // Both roles verify: a client verifies a milestone payment, an agency verifies its own subscription or
+    // sponsorship payment. Ownership is enforced from the stored intent, not from the caller's role.
     router.post(
         "/market/payments/:provider/verify",
-        ...client,
+        ...base,
         validateBody(verifyPaymentSchema),
         asyncHandler(async (req, res) =>
             ApiResponse.ok(
                 res,
-                await paymentService.verifyPayment(
+                await verifyPaymentAndApply(
                     me(req),
                     (req.body as { providerOrderId: string }).providerOrderId,
                     String(req.params.provider ?? ""),
@@ -572,16 +578,78 @@ export const registerMarketRoutes = (router: Router): void => {
 
     router.post(
         "/market/payments/verify",
-        ...client,
+        ...base,
         validateBody(verifyPaymentSchema),
         asyncHandler(async (req, res) =>
             ApiResponse.ok(
                 res,
-                await paymentService.verifyPayment(
+                await verifyPaymentAndApply(
                     me(req),
                     (req.body as { providerOrderId: string }).providerOrderId,
                     (req.body as { provider?: string }).provider,
                 ),
+            ),
+        ),
+    );
+
+    // ---- refunds (F-06): a client asks, staff approve, execution is DEMO_SIMULATED ----
+    router.post(
+        "/market/milestones/:id/refund-requests",
+        ...client,
+        validateBody(refundRequestSchema),
+        command(
+            "refund.request",
+            "One open refund per fund (unique); the key replays the stored answer.",
+            ({ req, session }) =>
+                refundService.requestForClient(
+                    me(req),
+                    id(req),
+                    req.body as { amountMinor: number; reason: string },
+                    session,
+                ),
+        ),
+    );
+    router.get(
+        "/market/refunds",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, { refunds: await refundService.forClient(me(req)) }),
+        ),
+    );
+    router.get(
+        "/market/projects/:id/refunds",
+        ...base,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(res, { refunds: await refundService.forProject(me(req), id(req)) }),
+        ),
+    );
+
+    // ---- subscription and sponsorship payment triggers (sandbox collection only) ----
+    router.post(
+        "/market/subscription/payments",
+        ...agency,
+        validateBody(subjectPaymentSchema),
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(
+                res,
+                await subscriptionBillingService.startPayment(me(req), {
+                    ip: clientIp(req),
+                    provider: (req.body as { provider?: string }).provider,
+                }),
+            ),
+        ),
+    );
+    router.post(
+        "/market/sponsorship/payments",
+        ...agency,
+        validateBody(subjectPaymentSchema),
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(
+                res,
+                await sponsorshipBillingService.startPayment(me(req), {
+                    ip: clientIp(req),
+                    provider: (req.body as { provider?: string }).provider,
+                }),
             ),
         ),
     );
@@ -849,7 +917,7 @@ export const registerMarketRoutes = (router: Router): void => {
         "/market/subscription",
         ...agency,
         asyncHandler(async (req, res) =>
-            ApiResponse.ok(res, await subscriptionGate.status(me(req))),
+            ApiResponse.ok(res, await subscriptionBillingService.status(me(req))),
         ),
     );
     router.get(

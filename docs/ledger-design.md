@@ -45,6 +45,12 @@ A posting (`LedgerService.post`) is accepted only when:
 5. its `txKey` has not been posted before — the unique `(txKey, line)` index and the replay check make a
    repeated command write nothing and return `false` (the caller may then read the existing state).
 
+Because a replay is silently skipped rather than refused, the key must identify the **event**, not just the
+record: a business record that can legitimately reach the same posting twice (a payout that failed and was
+retried) carries its attempt round on the key (`payout:{id}:sent:1`), otherwise the second round posts nothing
+while its state change still commits. `payout_ledger_key()` in `money.constants.ts` is the one place that rule is
+implemented, and the notice/notification dedupe keys follow the same round numbering.
+
 Append-only is enforced by the model, not convention: `updateOne`, `updateMany`, `findOneAndUpdate`,
 `findOneAndReplace`, `replaceOne`, `deleteOne`, `deleteMany`, `findOneAndDelete`, `bulkWrite`, and `save()` on
 an existing document all refuse before reaching MongoDB. A correction is a new posting with `reversal: true`

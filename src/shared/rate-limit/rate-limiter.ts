@@ -37,3 +37,7 @@ export const createRateLimiter = (options: RateLimiterOptions): RequestHandler =
 };
 
 export const isHealthRequest = (req: Request): boolean => req.path.startsWith("/health");
+
+/** A request that only reads: allowed a bigger budget than a mutation, still bounded. */
+export const isReadOnlyRequest = (req: Request): boolean =>
+    req.method === "GET" || req.method === "HEAD";

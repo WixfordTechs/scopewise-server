@@ -9,7 +9,13 @@ import {
 import { walletQuerySchema, withdrawSchema } from "@modules/money/services/wallet.service.js";
 import { fileListSchema, fileViewSchema } from "@modules/media/files.schemas.js";
 import { documentFileSchema, documentQuerySchema } from "@modules/documents/documents.schemas.js";
-import { invoiceListSchema } from "@modules/money/money.schemas.js";
+import {
+    invoiceListSchema,
+    refundListSchema,
+    refundRequestSchema,
+    refundViewSchema,
+    subjectPaymentSchema,
+} from "@modules/money/money.schemas.js";
 import { agencyProfilePublicSchema } from "@modules/profile/profile.schemas.js";
 import {
     initiatePaymentSchema,
@@ -670,9 +676,8 @@ export const market_endpoints: readonly MarketEndpoint[] = [
     {
         method: "post",
         path: "/market/payments/verify",
-        role: "client",
         summary:
-            "Verify a payment server-side from its saved provider reference (never from browser success parameters)",
+            "Verify a payment server-side from its saved provider reference (never from browser success parameters); the payer is resolved from the stored intent",
         body: verifyPaymentSchema,
         success: {
             status: 200,
@@ -683,8 +688,70 @@ export const market_endpoints: readonly MarketEndpoint[] = [
     },
     {
         method: "post",
-        path: "/market/payments/{provider}/verify",
+        path: "/market/milestones/{id}/refund-requests",
         role: "client",
+        summary:
+            "Ask for a full or partial refund of a funded milestone; staff must approve before any money moves",
+        body: refundRequestSchema,
+        success: {
+            status: 200,
+            description: "The refund request, now waiting for staff review",
+            data: refundViewSchema,
+        },
+        errors: [400, 401, 404, 409, 412, 503],
+    },
+    {
+        method: "get",
+        path: "/market/refunds",
+        summary: "Your own refund requests and their state",
+        success: {
+            status: 200,
+            description: "Your refunds, newest first",
+            data: refundListSchema,
+        },
+        errors: [401, 503],
+    },
+    {
+        method: "get",
+        path: "/market/projects/{id}/refunds",
+        summary: "Refunds on one project: only the client and the hired agency may read them",
+        success: {
+            status: 200,
+            description: "The project's refunds, newest first",
+            data: refundListSchema,
+        },
+        errors: [401, 404, 503],
+    },
+    {
+        method: "post",
+        path: "/market/subscription/payments",
+        role: "agency",
+        summary:
+            "Start the sandbox checkout for the current subscription period (no recurring charge exists)",
+        body: subjectPaymentSchema,
+        success: {
+            status: 200,
+            description: "The payment attempt with its checkout URL while pending",
+            data: paymentViewSchema,
+        },
+        errors: [400, 401, 404, 409, 412, 503],
+    },
+    {
+        method: "post",
+        path: "/market/sponsorship/payments",
+        role: "agency",
+        summary: "Start the sandbox checkout for the placement fee of your open campaign",
+        body: subjectPaymentSchema,
+        success: {
+            status: 200,
+            description: "The payment attempt with its checkout URL while pending",
+            data: paymentViewSchema,
+        },
+        errors: [400, 401, 404, 409, 412, 503],
+    },
+    {
+        method: "post",
+        path: "/market/payments/{provider}/verify",
         summary:
             "Verify a payment through a named provider; the provider must match the saved payment intent",
         body: verifyPaymentSchema,

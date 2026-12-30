@@ -364,6 +364,14 @@ describe("ShurjoPay sandbox milestone payment", () => {
         const pending = await verify(client.session, firstRef);
         expect(pending.status).toBe(200);
         expect(pending.body.data.status).toBe("pending");
+        // A "still pending" answer is a money state observation: it is audited like every other outcome.
+        const pendingAudit = await AuditEventModel.findOne({
+            event: "money.payment_verification_pending",
+            targetId: pending.body.data.id,
+        })
+            .lean()
+            .exec();
+        expect(pendingAudit?.metadata).toMatchObject({ providerCode: "1068" });
 
         fakeState.verifyResult = (input) => ({
             status: "failed",

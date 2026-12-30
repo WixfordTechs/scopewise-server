@@ -406,6 +406,11 @@ export const sponsorshipViewSchema = z
                 impressions: z.number().int(),
                 clicks: z.number().int(),
                 reason: z.string().nullable(),
+                /** The placement fee collection: one-off per campaign, sandbox only today. */
+                amountMinor: z.number().int(),
+                paymentStatus: z.string(),
+                paidAt: iso.nullable(),
+                paymentSandbox: z.boolean(),
             })
             .strict()
             .nullable(),
@@ -481,7 +486,10 @@ export const messageListSchema = z
     })
     .strict();
 export const unreadSchema = z.object({ unread: z.number().int() }).strict();
-/** The agency's honest subscription/entitlement state while billing is pending (D4, R6-09). */
+/**
+ * The agency's honest subscription/entitlement state while billing is pending (D4, R6-09), plus the current
+ * period and its sandbox payment state. A sandbox-paid period never grants a paid entitlement.
+ */
 export const subscriptionStatusSchema = z
     .object({
         billingConfigured: z.literal(false),
@@ -490,6 +498,48 @@ export const subscriptionStatusSchema = z
         allowed: z.literal(true),
         basis: z.literal("D4"),
         reason: z.string(),
+        period: z.object({ start: z.iso.datetime(), end: z.iso.datetime() }).strict(),
+        amountMinor: z.number().int().nullable(),
+        /** The provider boundary: no recurring charge exists, so each period is collected by hand. */
+        capability: z
+            .object({
+                recurring: z.literal(false),
+                manualCollection: z.literal(true),
+                note: z.string(),
+            })
+            .strict(),
+        subscription: z
+            .object({
+                id: z.string(),
+                plan: z.string(),
+                status: z.string(),
+                paymentStatus: z.string(),
+                amountMinor: z.number().int(),
+                periodStart: z.iso.datetime(),
+                periodEnd: z.iso.datetime(),
+                paidAt: z.iso.datetime().nullable(),
+                sandbox: z.boolean(),
+            })
+            .strict()
+            .nullable(),
+        payments: z.array(
+            z
+                .object({
+                    id: z.string(),
+                    orderId: z.string(),
+                    providerOrderId: z.string().nullable(),
+                    status: z.string(),
+                    amountMinor: z.number().int(),
+                    currency: z.string(),
+                    environment: z.enum(["sandbox", "live"]),
+                    sandbox: z.boolean(),
+                    realMoneyReceived: z.literal(false),
+                    checkoutUrl: z.string().nullable(),
+                    createdAt: z.iso.datetime(),
+                    verifiedAt: z.iso.datetime().nullable(),
+                })
+                .strict(),
+        ),
     })
     .strict();
 

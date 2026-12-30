@@ -218,6 +218,11 @@ describe("scheduler crash and lease recovery (M2-T13)", () => {
         expect(runsB).toBeGreaterThanOrEqual(1);
         // At most one run for a job at a time, including across the handover.
         expect(maxConcurrent).toBe(1);
+        // Shutdown asks the running handler to stop and bounds its own wait, so `stop()` can return
+        // while a handler that ignores the signal is still finishing (see `runWithAbort`). This
+        // handler has no signal to honour and sleeps 30 ms, so the body is allowed to settle before
+        // the counter is read; the property under test is that no second run ever overlapped it.
+        await waitFor(async () => concurrent === 0, 2_000);
         expect(concurrent).toBe(0);
     });
 });

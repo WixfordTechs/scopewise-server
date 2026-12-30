@@ -598,8 +598,10 @@ immutable and the earlier text is kept. The public read is `GET /api/v1/auth/leg
 
 - _Reconciliation discrepancy_: do not resolve until the cause is written down; check the last statement date, then
   unconfirmed refunds (`processing`) and payouts (`sent`) — those are in transit and explain most differences.
-- _Double-looking payout_: look up the payout and its two ledger keys (`payout:{id}:sent`, `:paid`); keys are unique, so a
-  true double posting cannot exist. A second request is a second payout and needs its own approval.
+- _Double-looking payout_: look up the payout and its ledger keys (`payout:{id}:sent`, `:paid`, plus `:failed`); the
+  keys are unique, so a true double posting cannot exist. A payout that failed and was retried carries the round number
+  on every later key (`payout:{id}:sent:1`, `:paid:1`), so each round posts its own debit and a retry can never pay the
+  same balance twice. A second request is a second payout and needs its own approval.
 - _Client says money left but no fund_: no money enters from the console; funding is recorded only by the payment
   partner's webhook, which is not built. Escalate to the owner; do not create a fund by hand in the database.
 
