@@ -287,6 +287,9 @@ describe("marketplace journey (P10)", () => {
         expect((await ProjectModel.findById(projectId))?.status).toBe("closed");
         expect((await ledgerOk()).ok).toBe(true);
 
+        expect(
+            (await get(client.token, `/market/projects/${projectId}`)).body.data.review,
+        ).toBeNull();
         const review = await post(client.token, `/market/projects/${projectId}/review`, {
             stars: 5,
             text: "Great work, on time",
@@ -300,6 +303,15 @@ describe("marketplace journey (P10)", () => {
                 })
             ).status,
         ).toBe(409);
+        // The client sees the review they sent on the project; the hired agency does not read it there.
+        const sent = (await get(client.token, `/market/projects/${projectId}`)).body.data.review;
+        expect({ stars: sent.stars, status: sent.status }).toEqual({
+            stars: 5,
+            status: "pending",
+        });
+        expect(
+            (await get(agency.token, `/market/projects/${projectId}`)).body.data.review,
+        ).toBeNull();
         await driveOutbox();
         expect(
             await UserNotificationModel.countDocuments({

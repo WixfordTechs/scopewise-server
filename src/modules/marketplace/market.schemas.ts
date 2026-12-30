@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { milestone_delivery_links_max } from "@modules/delivery/delivery.constants.js";
+import {
+    milestone_delivery_links_max,
+    review_statuses,
+} from "@modules/delivery/delivery.constants.js";
 import {
     bid_rules,
     bid_statuses,
@@ -187,6 +190,15 @@ const projectView = z
         hired: z.boolean(),
         postedAt: iso,
         bidCount: z.number().int(),
+        /** The client's own review of the hired agency, once sent; null for an agency or before a review. */
+        review: z
+            .object({
+                stars: z.number().int(),
+                status: z.enum(review_statuses),
+                at: iso,
+            })
+            .strict()
+            .nullable(),
         /** Only the client sees its own name; an agency sees "Client" until a bid is approved (N-PROF-01). */
         role: z.enum(["client", "agency", "hired_agency"]),
         milestones: z.array(milestoneView),

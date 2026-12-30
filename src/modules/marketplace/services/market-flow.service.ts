@@ -26,6 +26,7 @@ import {
     type EligibilityService,
 } from "@modules/verification/services/eligibility.service.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
+import { ReviewModel } from "@modules/delivery/models/review.model.js";
 import { milestone_revision_limit } from "@modules/delivery/delivery.constants.js";
 import { loadNames } from "@modules/delivery/services/names.js";
 import {
@@ -1277,7 +1278,7 @@ export class MarketFlowService {
               ])
             : [null, []];
         const signedIds = new Set(signed.map((s) => s.projectId.toString()));
-        const [counts, milestones] = await Promise.all([
+        const [counts, milestones, reviews] = await Promise.all([
             BidModel.aggregate<{ _id: Types.ObjectId; n: number }>([
                 {
                     $match: {
@@ -1300,8 +1301,17 @@ export class MarketFlowService {
                 .session(session ?? null)
                 .lean()
                 .exec(),
+            // Only the client sees the review they sent; an agency reads its reviews on its own profile.
+            role === "client"
+                ? ReviewModel.find({ projectId: { $in: ids } })
+                      .select({ projectId: 1, stars: 1, status: 1, createdAt: 1 })
+                      .session(session ?? null)
+                      .lean()
+                      .exec()
+                : [],
         ]);
         const count = new Map(counts.map((c) => [c._id.toString(), c.n]));
+        const reviewOf = new Map(reviews.map((r) => [r.projectId.toString(), r]));
         return rows.map((p) => {
             const mine =
                 role === "agency" ? [] : milestones.filter((m) => m.projectId.equals(p._id));
@@ -1331,6 +1341,16 @@ export class MarketFlowService {
                 hired: p.agencyId !== null,
                 postedAt: p.postedAt.toISOString(),
                 bidCount: count.get(p._id.toString()) ?? 0,
+                review: (() => {
+                    const sent = reviewOf.get(p._id.toString());
+                    return sent
+                        ? {
+                              stars: sent.stars,
+                              status: sent.status,
+                              at: sent.createdAt.toISOString(),
+                          }
+                        : null;
+                })(),
                 role,
                 milestones: mine.map((m) => ({
                     id: m._id.toString(),

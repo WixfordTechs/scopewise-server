@@ -5441,6 +5441,7 @@
                               "money.payment_failed",
                               "money.payment_cancelled",
                               "money.payment_verification_failed",
+                              "money.payment_verification_pending",
                               "money.fund_released",
                               "money.fund_reminded",
                               "money.release_run",
@@ -71721,6 +71722,36 @@
                               "bidCount": {
                                 "type": "integer"
                               },
+                              "review": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "stars": {
+                                    "type": "integer"
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "pending",
+                                      "published",
+                                      "hidden",
+                                      "removed"
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "stars",
+                                  "status",
+                                  "at"
+                                ],
+                                "additionalProperties": false
+                              },
                               "role": {
                                 "type": "string",
                                 "enum": [
@@ -71848,6 +71879,7 @@
                               "hired",
                               "postedAt",
                               "bidCount",
+                              "review",
                               "role",
                               "milestones"
                             ],
@@ -72240,6 +72272,36 @@
                         "bidCount": {
                           "type": "integer"
                         },
+                        "review": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "stars": {
+                              "type": "integer"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "pending",
+                                "published",
+                                "hidden",
+                                "removed"
+                              ]
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "stars",
+                            "status",
+                            "at"
+                          ],
+                          "additionalProperties": false
+                        },
                         "role": {
                           "type": "string",
                           "enum": [
@@ -72367,6 +72429,7 @@
                         "hired",
                         "postedAt",
                         "bidCount",
+                        "review",
                         "role",
                         "milestones"
                       ],
@@ -74814,6 +74877,36 @@
                               "bidCount": {
                                 "type": "integer"
                               },
+                              "review": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "stars": {
+                                    "type": "integer"
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "pending",
+                                      "published",
+                                      "hidden",
+                                      "removed"
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "stars",
+                                  "status",
+                                  "at"
+                                ],
+                                "additionalProperties": false
+                              },
                               "role": {
                                 "type": "string",
                                 "enum": [
@@ -74941,6 +75034,7 @@
                               "hired",
                               "postedAt",
                               "bidCount",
+                              "review",
                               "role",
                               "milestones"
                             ],
