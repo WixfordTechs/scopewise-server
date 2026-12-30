@@ -141,6 +141,8 @@ const main = async (): Promise<number> => {
     const { verification_checks } = await import("@modules/profile/models/client-profile.model.js");
     const { ProjectModel } = await import("@modules/marketplace/models/project.model.js");
     const { BidModel } = await import("@modules/marketplace/models/bid.model.js");
+    const { NdaAcceptanceModel } =
+        await import("@modules/marketplace/models/nda-acceptance.model.js");
     const { AgreementModel } = await import("@modules/delivery/models/agreement.model.js");
     const { MilestoneModel } = await import("@modules/delivery/models/milestone.model.js");
     const { DisputeModel } = await import("@modules/delivery/models/dispute.model.js");
@@ -155,6 +157,7 @@ const main = async (): Promise<number> => {
         verificationApplications: 0,
         projects: 0,
         bids: 0,
+        ndaAcceptances: 0,
         agreements: 0,
         milestones: 0,
         disputes: 0,
@@ -348,6 +351,17 @@ const main = async (): Promise<number> => {
                 "A senior pair would take this from discovery to rollout, with weekly demos.",
             ],
         ] as const) {
+            // A bid implies the agency accepted the project NDA; keep the record consistent with the bid.
+            const nda = await NdaAcceptanceModel.exists({ projectId: open.id, userId: agencyId });
+            if (!nda) {
+                await NdaAcceptanceModel.create({
+                    projectId: open.id,
+                    userId: agencyId,
+                    version: 1,
+                    acceptedAt: isoDays(-11),
+                });
+                created.ndaAcceptances += 1;
+            }
             const exists = await BidModel.exists({ projectId: open.id, agencyId });
             if (exists) continue;
             await BidModel.create({
