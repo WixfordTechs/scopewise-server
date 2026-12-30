@@ -13,7 +13,9 @@
  * - idempotent: every record is found or created by a natural key (email, slug, project title, milestone
  *   number), so running it twice creates nothing the second time and never edits an existing record;
  * - never deletes or overwrites user content;
- * - no credentials live in this file: the demo accounts' password comes from `SEED_DEMO_PASSWORD`.
+ * - no credentials live in this file: the demo accounts' password comes from `SEED_DEMO_PASSWORD`;
+ * - an existing demo account keeps its password unless `SEED_DEMO_RESET_PASSWORD=yes` is given, which sets
+ *   the password from `SEED_DEMO_PASSWORD` again on the three demo accounts only (nothing else is touched).
  *
  * Every record is created through the same models and relationships the application writes, so the seeded
  * projects are usable from the real screens: browse, bid, delivery, moderation, vetting and disputes.
@@ -146,6 +148,7 @@ const main = async (): Promise<number> => {
 
     const created = {
         users: 0,
+        passwordResets: 0,
         agencies: 0,
         portfolioItems: 0,
         rateCards: 0,
@@ -157,6 +160,8 @@ const main = async (): Promise<number> => {
         disputes: 0,
         reviews: 0,
     };
+
+    const resetPassword = process.env.SEED_DEMO_RESET_PASSWORD?.trim() === "yes";
 
     try {
         await connectDb();
@@ -172,6 +177,14 @@ const main = async (): Promise<number> => {
             if (existing) {
                 const hasRole = await UserRoleModel.exists({ userId: existing._id, role });
                 if (!hasRole) await UserRoleModel.create({ userId: existing._id, role });
+                // An operator who lost or changed the demo password can set it again on purpose.
+                if (resetPassword) {
+                    await UserModel.updateOne(
+                        { _id: existing._id },
+                        { $set: { passwordHash } },
+                    ).exec();
+                    created.passwordResets += 1;
+                }
                 return existing._id;
             }
             const user = await UserModel.create({

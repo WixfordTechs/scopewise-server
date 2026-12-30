@@ -119,6 +119,38 @@ describe("demo marketplace seed", () => {
         expect(await counts()).toEqual(before);
     });
 
+    it("resets the demo password only when it is asked to", async () => {
+        const before = await mongoose.connection
+            .db!.collection("users")
+            .findOne(
+                { email: "demo.client@scopewise.example" },
+                { projection: { passwordHash: 1 } },
+            );
+        const unchanged = await runSeed({});
+        expect(unchanged.code, unchanged.output).toBe(0);
+        const same = await mongoose.connection
+            .db!.collection("users")
+            .findOne(
+                { email: "demo.client@scopewise.example" },
+                { projection: { passwordHash: 1 } },
+            );
+        expect(same?.passwordHash).toBe(before?.passwordHash);
+
+        const reset = await runSeed({
+            SEED_DEMO_PASSWORD: "«FREEPI_SECRET:SECRET_1474»",
+            SEED_DEMO_RESET_PASSWORD: "yes",
+        });
+        expect(reset.code, reset.output).toBe(0);
+        const after = await mongoose.connection
+            .db!.collection("users")
+            .findOne(
+                { email: "demo.client@scopewise.example" },
+                { projection: { passwordHash: 1 } },
+            );
+        expect(after?.passwordHash).not.toBe(before?.passwordHash);
+        expect(after?.passwordHash).toBeTruthy();
+    });
+
     it("refuses to run in production", async () => {
         const before = await counts();
         const result = await runSeed({ NODE_ENV: "production" });
