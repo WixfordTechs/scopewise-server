@@ -448,6 +448,25 @@ export class DeliveryFlowService {
             text: `A change request was raised: ${input.request.slice(0, 120)}`,
             refId: id,
         });
+        // The other side is the one who has to decide, so they are told once.
+        const project = await ProjectModel.findById(oid(projectId))
+            .select({ clientId: 1, agencyId: 1 })
+            .session(session)
+            .lean()
+            .exec();
+        const waiting = by === "client" ? project?.agencyId : project?.clientId;
+        if (waiting) {
+            await queueNotice(
+                {
+                    userId: waiting.toString(),
+                    kind: "delivery.change_raised",
+                    title: "A change request is waiting for you",
+                    subtitle: "Open the project to approve or reject it.",
+                    key: `change:${id}:raised`,
+                },
+                session,
+            );
+        }
         return id;
     }
 
@@ -470,6 +489,29 @@ export class DeliveryFlowService {
             // An approved change moves the scope on, so the agreement needs both parties' acceptance again.
             if (approve) {
                 await agreementService.createVersion(request.projectId.toString(), session);
+            }
+            // The side that raised it hears the answer, whichever way it went.
+            const project = await ProjectModel.findById(request.projectId)
+                .select({ clientId: 1, agencyId: 1 })
+                .session(session)
+                .lean()
+                .exec();
+            const raiser = request.raisedBy === "client" ? project?.clientId : project?.agencyId;
+            if (raiser) {
+                await queueNotice(
+                    {
+                        userId: raiser.toString(),
+                        kind: "delivery.change_decided",
+                        title: approve
+                            ? "Your change request was approved"
+                            : "Your change request was rejected",
+                        subtitle: approve
+                            ? "The scope and the agreement have moved on."
+                            : "Open the project to see the current scope.",
+                        key: `change:${id}:decided`,
+                    },
+                    session,
+                );
             }
         }
     }

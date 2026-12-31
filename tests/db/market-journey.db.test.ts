@@ -497,6 +497,20 @@ describe("change requests and disputes by the parties (P10 J-09)", () => {
                 .status,
         ).toBe(200);
         expect((await ProjectModel.findById(projectId))?.scopeVersion).toBe(2);
+        // The side that has to decide is told when a change is raised; the raiser hears the answer.
+        for (let tick = 0; tick < 3; tick += 1) await driveOutbox();
+        expect(
+            await UserNotificationModel.countDocuments({
+                userId: agency._id,
+                kind: "delivery.change_raised",
+            }),
+        ).toBe(1);
+        expect(
+            await UserNotificationModel.countDocuments({
+                userId: client._id,
+                kind: "delivery.change_decided",
+            }),
+        ).toBe(1);
 
         const listed = await get(client.token, `/market/projects/${projectId}/changes`);
         expect(listed.status).toBe(200);

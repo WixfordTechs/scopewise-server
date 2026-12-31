@@ -339,6 +339,14 @@ describe("revising and withdrawing (D3)", () => {
         expect((await post(agency.token, `/market/bids/${a}/withdraw`)).status).toBe(200);
         expect((await post(client.token, `/market/bids/${b}/shortlist`)).status).toBe(200);
         expect((await post(second.token, `/market/bids/${b}/withdraw`)).status).toBe(200);
+        // Each withdrawal tells the client once, so a shortlist that lost a bid is not a silent change.
+        expect(
+            await OutboxModel.countDocuments({
+                type: "marketplace.notice",
+                "payload.kind": "market.bid_withdrawn",
+                "payload.userId": client.id,
+            }),
+        ).toBe(2);
         const again = await post(agency.token, bidPath(projectId), offer());
         expect(again.status).toBe(200);
         const c = again.body.data.id as string;

@@ -774,6 +774,24 @@ export class MarketFlowService {
                 },
                 { session },
             );
+            // The client's shortlist just lost a bid; tell them once so they can look at the rest.
+            const project = await ProjectModel.findById(bid.projectId)
+                .select({ clientId: 1 })
+                .session(session)
+                .lean()
+                .exec();
+            if (project) {
+                await queueNotice(
+                    {
+                        userId: project.clientId.toString(),
+                        kind: "market.bid_withdrawn",
+                        title: "An agency withdrew its bid",
+                        subtitle: "Open the project to see the bids that are left.",
+                        key: `bid:${bid._id.toString()}:withdrawn`,
+                    },
+                    session,
+                );
+            }
             return;
         }
         const own = await BidModel.exists({ _id: oid(bidId), agencyId: oid(agencyId) }).session(
