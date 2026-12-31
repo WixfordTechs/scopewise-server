@@ -77,7 +77,14 @@ const main = async (): Promise<number> => {
             return 1;
         }
         const clientId = client._id.toString();
-        const created = { brief: 0, scopePack: 0, estimate: 0, lead: 0, consultation: 0 };
+        const created = {
+            brief: 0,
+            scopePack: 0,
+            estimate: 0,
+            reviewBrief: 0,
+            lead: 0,
+            consultation: 0,
+        };
         const createdQuotes = { quote: 0, sponsorship: 0 };
 
         // 1. brief → answers → locked Scope Pack → estimate → submitted
@@ -97,6 +104,35 @@ const main = async (): Promise<number> => {
             created.estimate = 1;
             await briefService.submit(clientId, brief.id, 1);
             console.log(`Brief, Scope Pack and estimate created for ${demo.clientEmail}.`);
+        }
+
+        // 1b. a custom brief, whose estimate always goes to an analyst — the review queue is not empty
+        const customText =
+            "A custom job board for a recruitment team: roles, applicants, interview scheduling and a " +
+            "client portal.";
+        const hasReviewBrief = await BriefModel.exists({
+            userId: client._id,
+            text: customText,
+        }).exec();
+        if (!hasReviewBrief) {
+            const brief = await briefService.create(clientId, { text: customText });
+            await scopeService.saveAnswers(clientId, brief.id, {
+                version: 0,
+                answers: {
+                    type: "custom",
+                    platform: "web",
+                    pay: "yes",
+                    integ: "known",
+                    login: "social",
+                    phase: "full",
+                },
+            });
+            await scopePackService.confirm(clientId, brief.id);
+            await estimateSnapshotService.create(clientId, brief.id);
+            created.reviewBrief = 1;
+            console.log(
+                "A custom brief was created; its estimate is waiting in the admin review queue.",
+            );
         }
 
         // 2. an open CRM client lead for the account, so a consultation can be booked against it

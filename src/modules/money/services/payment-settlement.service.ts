@@ -3,6 +3,7 @@ import { logger } from "@utils/logger.js";
 import { withTransaction, type TransactionWork } from "@shared/database/transaction.js";
 import { moneyService } from "@modules/money/services/money.service.js";
 import type { PaymentIntentDoc } from "@modules/money/models/payment-intent.model.js";
+import { env } from "@config/env.js";
 import {
     paymentLiveReadiness,
     type PaymentReadinessSource,
@@ -37,6 +38,8 @@ export interface PaymentSettlementDeps {
     readonly recordFunding?: RecordFundingFn;
     readonly readiness?: () => ReturnType<typeof paymentLiveReadiness>;
     readonly inTransaction?: <T>(work: TransactionWork<T>) => Promise<T>;
+    /** Development only: a verified sandbox payment may fund its milestone (PAYMENT_SANDBOX_SETTLE). */
+    readonly sandboxSettle?: () => boolean;
 }
 
 /** Deterministic, provider-neutral reference so a replayed verification cannot fund twice. */
@@ -50,12 +53,15 @@ export class PaymentSettlementService {
     private readonly recordFunding: RecordFundingFn;
     private readonly readiness: () => ReturnType<typeof paymentLiveReadiness>;
     private readonly inTransaction: <T>(work: TransactionWork<T>) => Promise<T>;
+    private readonly sandboxSettle: () => boolean;
 
     constructor(deps: PaymentSettlementDeps = {}) {
         this.recordFunding =
             deps.recordFunding ?? ((input, session) => moneyService.recordFunding(input, session));
         this.readiness = deps.readiness ?? (() => paymentLiveReadiness());
         this.inTransaction = deps.inTransaction ?? ((work) => withTransaction(work));
+        this.sandboxSettle =
+            deps.sandboxSettle ?? (() => env.PAYMENT_SANDBOX_SETTLE === "yes" && !env.isProduction);
     }
 
     /** Settles a verified live payment; returns the outcome and never moves money on its own. */
@@ -65,24 +71,29 @@ export class PaymentSettlementService {
             "environment" | "status" | "provider" | "providerOrderId" | "orderId" | "milestoneId"
         >,
     ): Promise<PaymentSettlementOutcome> {
-        if (intent.status !== "verified" || intent.environment !== "live") {
+        if (intent.status !== "verified") return { kind: "sandbox_only" };
+        let missing: readonly string[] = [];
+        if (intent.environment === "live") {
+            const readiness = this.readiness();
+            if (!readiness.liveAuthorized || readiness.activatedProviderId !== intent.provider) {
+                logger.warn(
+                    { provider: intent.provider, missing: readiness.missing },
+                    "live payment verified but settlement is not authorised",
+                );
+                return { kind: "not_authorized", missing: readiness.missing };
+            }
+            missing = readiness.missing;
+        } else if (!(intent.environment === "sandbox" && this.sandboxSettle())) {
+            // Without the development switch a sandbox payment never funds anything (the default).
             return { kind: "sandbox_only" };
-        }
-        const readiness = this.readiness();
-        if (!readiness.liveAuthorized || readiness.activatedProviderId !== intent.provider) {
-            logger.warn(
-                { provider: intent.provider, missing: readiness.missing },
-                "live payment verified but settlement is not authorised",
-            );
-            return { kind: "not_authorized", missing: readiness.missing };
         }
         const milestoneId = intent.milestoneId;
         if (!milestoneId) {
             logger.warn(
                 { orderId: intent.orderId },
-                "live payment verified but the intent has no milestone to settle",
+                "a verified payment has no milestone to settle",
             );
-            return { kind: "not_authorized", missing: readiness.missing };
+            return { kind: "not_authorized", missing };
         }
         const partnerRef = settlementPartnerRef(intent);
         const fundId = await this.inTransaction((session) =>

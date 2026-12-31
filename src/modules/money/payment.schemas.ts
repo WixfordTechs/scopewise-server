@@ -68,6 +68,12 @@ export const paymentViewSchema = z
         /** This is a sandbox test record and never a real-money receipt. */
         sandbox: z.literal(true),
         realMoneyReceived: z.literal(false),
+        /**
+         * True only in development when PAYMENT_SANDBOX_SETTLE=yes: a verified sandbox payment funds its
+         * milestone like a test card in a provider's test mode. The screen says so instead of claiming it
+         * never funds anything.
+         */
+        sandboxSettle: z.boolean(),
         checkoutUrl: z.string().nullable(),
         providerTransactionId: z.string().nullable(),
         paymentMethod: z.string().nullable(),
@@ -86,6 +92,12 @@ export const projectPaymentsSchema = z
         providers: z.array(paymentProviderSummarySchema),
         defaultProviderId: z.string().nullable(),
         agreementLocked: z.boolean(),
+        /**
+         * True only in development when PAYMENT_SANDBOX_SETTLE=yes: a verified sandbox payment funds the
+         * milestone like a test card in a provider's test mode. The screen says so rather than claiming a
+         * sandbox payment never funds anything.
+         */
+        sandboxSettle: z.boolean(),
         payments: z.array(paymentViewSchema),
     })
     .strict();

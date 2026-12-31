@@ -23,6 +23,65 @@ const demo = {
     title: "DEMO · Payroll app for a retail chain (funded)",
 } as const;
 
+/**
+ * `SEED_DEMO_STAGE=ready` creates a second project that stops after the agreement is locked, with milestone 1
+ * in progress and **unfunded** — the state a client can be shown paying through the ShurjoPay sandbox.
+ */
+const stage = process.env.SEED_DEMO_STAGE === "ready" ? "ready" : "funded";
+const plan =
+    stage === "ready"
+        ? {
+              title: "DEMO · Timesheet app for a construction firm (ready to fund)",
+              scope: [
+                  "Crew timesheets by site",
+                  "Approval by the site supervisor",
+                  "Weekly export for payroll",
+              ],
+              budgetMinor: 42_000_000,
+              domains: ["construction"],
+              weeks: 8,
+              bidAmountMinor: 40_000_000,
+              bidNote: "Crew timesheets first, then supervisor approvals and the payroll export.",
+              bidMilestones: [
+                  { scope: "Crew timesheets and supervisor approval", sharePercent: 60 },
+                  { scope: "Weekly payroll export", sharePercent: 40 },
+              ],
+              planMilestones: [
+                  {
+                      scope: "Crew timesheets and supervisor approval",
+                      amountMinor: 24_000_000,
+                      dueWeek: 4,
+                  },
+                  { scope: "Weekly payroll export", amountMinor: 16_000_000, dueWeek: 8 },
+              ],
+          }
+        : {
+              title: demo.title,
+              scope: [
+                  "Employee records and salary setup",
+                  "Monthly payroll run with approvals",
+                  "Payslip PDFs sent to each employee",
+              ],
+              budgetMinor: 48_000_000,
+              domains: ["retail"],
+              weeks: 8,
+              bidAmountMinor: 46_000_000,
+              bidNote:
+                  "Two milestones: the payroll engine first, then payslips and the run approvals.",
+              bidMilestones: [
+                  { scope: "Payroll engine and salary setup", sharePercent: 60 },
+                  { scope: "Payslip PDFs and the monthly run", sharePercent: 40 },
+              ],
+              planMilestones: [
+                  { scope: "Payroll engine and salary setup", amountMinor: 27_600_000, dueWeek: 4 },
+                  {
+                      scope: "Payslip PDFs and the monthly run",
+                      amountMinor: 18_400_000,
+                      dueWeek: 8,
+                  },
+              ],
+          };
+
 const main = async (): Promise<number> => {
     const { connectDb, disconnectDb } = await import("@config/db.js");
     const { env } = await import("@config/env.js");
@@ -65,9 +124,9 @@ const main = async (): Promise<number> => {
         const clientId = client._id.toString();
         const agencyId = agency._id.toString();
 
-        const existing = await ProjectModel.findOne({ title: demo.title }).select("_id").lean();
+        const existing = await ProjectModel.findOne({ title: plan.title }).select("_id").lean();
         if (existing) {
-            console.log("The funded demo project already exists; nothing to do.");
+            console.log(`The demo project "${plan.title}" already exists; nothing to do.`);
             return 0;
         }
 
@@ -77,16 +136,12 @@ const main = async (): Promise<number> => {
             projectId = await marketFlowService.createDraft(
                 clientId,
                 {
-                    title: demo.title,
-                    scope: [
-                        "Employee records and salary setup",
-                        "Monthly payroll run with approvals",
-                        "Payslip PDFs sent to each employee",
-                    ],
-                    budgetMinor: 48_000_000,
+                    title: plan.title,
+                    scope: plan.scope,
+                    budgetMinor: plan.budgetMinor,
                     stack: ["next", "node", "mongodb"],
-                    domains: ["retail"],
-                    desiredWeeks: 8,
+                    domains: plan.domains,
+                    desiredWeeks: plan.weeks,
                 },
                 session,
             );
@@ -100,14 +155,11 @@ const main = async (): Promise<number> => {
                 agencyId,
                 projectId,
                 {
-                    amountMinor: 46_000_000,
-                    weeks: 8,
-                    note: "Two milestones: the payroll engine first, then payslips and the run approvals.",
+                    amountMinor: plan.bidAmountMinor,
+                    weeks: plan.weeks,
+                    note: plan.bidNote,
                     leftOut: [],
-                    milestones: [
-                        { scope: "Payroll engine and salary setup", sharePercent: 60 },
-                        { scope: "Payslip PDFs and the monthly run", sharePercent: 40 },
-                    ],
+                    milestones: plan.bidMilestones,
                     validDays: 14,
                 },
                 session,
@@ -124,18 +176,7 @@ const main = async (): Promise<number> => {
             await deliveryFlowService.proposePlan(
                 agencyId,
                 projectId,
-                [
-                    {
-                        scope: "Payroll engine and salary setup",
-                        amountMinor: 27_600_000,
-                        dueWeek: 4,
-                    },
-                    {
-                        scope: "Payslip PDFs and the monthly run",
-                        amountMinor: 18_400_000,
-                        dueWeek: 8,
-                    },
-                ],
+                plan.planMilestones,
                 session,
             );
         });
@@ -152,6 +193,22 @@ const main = async (): Promise<number> => {
         const first = milestones[0];
         const second = milestones[1];
         if (!first || !second) throw new Error("The plan did not create two milestones.");
+
+        if (stage === "ready") {
+            console.log(
+                JSON.stringify(
+                    {
+                        target: `${target.hostname}/${new URL(env.MONGODB_URI).pathname.slice(1)}`,
+                        projectId,
+                        title: plan.title,
+                        state: "agreement locked, milestone 1 in progress and unfunded (ready to pay in the browser)",
+                    },
+                    null,
+                    1,
+                ),
+            );
+            return 0;
+        }
 
         // 4. milestone 1: fund (the partner's call) → submit → client approves (money released)
         await withTransaction(async (session) => {
@@ -203,7 +260,7 @@ const main = async (): Promise<number> => {
                 {
                     target: `${target.hostname}/${new URL(env.MONGODB_URI).pathname.slice(1)}`,
                     projectId,
-                    title: demo.title,
+                    title: plan.title,
                     milestones: milestones.map((m) => ({
                         number: m.number,
                         scope: m.scope,

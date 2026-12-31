@@ -81896,6 +81896,9 @@
                         "agreementLocked": {
                           "type": "boolean"
                         },
+                        "sandboxSettle": {
+                          "type": "boolean"
+                        },
                         "payments": {
                           "type": "array",
                           "items": {
@@ -81991,6 +81994,9 @@
                                   false
                                 ]
                               },
+                              "sandboxSettle": {
+                                "type": "boolean"
+                              },
                               "checkoutUrl": {
                                 "type": [
                                   "string",
@@ -82071,6 +82077,7 @@
                               "status",
                               "sandbox",
                               "realMoneyReceived",
+                              "sandboxSettle",
                               "checkoutUrl",
                               "providerTransactionId",
                               "paymentMethod",
@@ -82090,6 +82097,7 @@
                         "providers",
                         "defaultProviderId",
                         "agreementLocked",
+                        "sandboxSettle",
                         "payments"
                       ],
                       "additionalProperties": false
@@ -82293,6 +82301,9 @@
                             false
                           ]
                         },
+                        "sandboxSettle": {
+                          "type": "boolean"
+                        },
                         "checkoutUrl": {
                           "type": [
                             "string",
@@ -82373,6 +82384,7 @@
                         "status",
                         "sandbox",
                         "realMoneyReceived",
+                        "sandboxSettle",
                         "checkoutUrl",
                         "providerTransactionId",
                         "paymentMethod",
@@ -82612,6 +82624,9 @@
                             false
                           ]
                         },
+                        "sandboxSettle": {
+                          "type": "boolean"
+                        },
                         "checkoutUrl": {
                           "type": [
                             "string",
@@ -82692,6 +82707,7 @@
                         "status",
                         "sandbox",
                         "realMoneyReceived",
+                        "sandboxSettle",
                         "checkoutUrl",
                         "providerTransactionId",
                         "paymentMethod",
@@ -83667,6 +83683,9 @@
                             false
                           ]
                         },
+                        "sandboxSettle": {
+                          "type": "boolean"
+                        },
                         "checkoutUrl": {
                           "type": [
                             "string",
@@ -83747,6 +83766,7 @@
                         "status",
                         "sandbox",
                         "realMoneyReceived",
+                        "sandboxSettle",
                         "checkoutUrl",
                         "providerTransactionId",
                         "paymentMethod",
@@ -83980,6 +84000,9 @@
                             false
                           ]
                         },
+                        "sandboxSettle": {
+                          "type": "boolean"
+                        },
                         "checkoutUrl": {
                           "type": [
                             "string",
@@ -84060,6 +84083,7 @@
                         "status",
                         "sandbox",
                         "realMoneyReceived",
+                        "sandboxSettle",
                         "checkoutUrl",
                         "providerTransactionId",
                         "paymentMethod",
@@ -84309,6 +84333,9 @@
                             false
                           ]
                         },
+                        "sandboxSettle": {
+                          "type": "boolean"
+                        },
                         "checkoutUrl": {
                           "type": [
                             "string",
@@ -84389,6 +84416,7 @@
                         "status",
                         "sandbox",
                         "realMoneyReceived",
+                        "sandboxSettle",
                         "checkoutUrl",
                         "providerTransactionId",
                         "paymentMethod",

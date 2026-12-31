@@ -106,3 +106,51 @@ describe("payment → money settlement bridge (D-M14-01)", () => {
         );
     });
 });
+
+describe("development sandbox settlement (PAYMENT_SANDBOX_SETTLE)", () => {
+    it("funds the milestone from a verified sandbox payment only when the switch is on", async () => {
+        const recordFunding = vi.fn(async () => "fund-sandbox");
+        const service = new PaymentSettlementService({
+            recordFunding,
+            readiness: ready,
+            inTransaction: async (work) => work({} as never),
+            sandboxSettle: () => true,
+        });
+        const outcome = await service.settleVerified(
+            intent({ environment: "sandbox", provider: "shurjopay" }),
+        );
+        expect(outcome).toEqual({ kind: "settled", fundId: "fund-sandbox" });
+        expect(recordFunding).toHaveBeenCalledWith(
+            {
+                milestoneId: "m-1",
+                partnerRef: "payment:shurjopay:PO-1",
+                via: "payment:shurjopay",
+            },
+            expect.anything(),
+        );
+    });
+
+    it("still refuses a sandbox payment when the switch is off, and never settles a live one by it", async () => {
+        const recordFunding = vi.fn(async () => "fund-1");
+        const off = new PaymentSettlementService({
+            recordFunding,
+            readiness: ready,
+            inTransaction: async (work) => work({} as never),
+            sandboxSettle: () => false,
+        });
+        expect(await off.settleVerified(intent({ environment: "sandbox" }))).toEqual({
+            kind: "sandbox_only",
+        });
+        expect(recordFunding).not.toHaveBeenCalled();
+
+        // The switch does not open the live gate: a live intent still needs the readiness checks.
+        const blocked = new PaymentSettlementService({
+            recordFunding,
+            readiness: () => paymentLiveReadiness({}),
+            inTransaction: async (work) => work({} as never),
+            sandboxSettle: () => true,
+        });
+        expect(await blocked.settleVerified(intent())).toMatchObject({ kind: "not_authorized" });
+        expect(recordFunding).not.toHaveBeenCalled();
+    });
+});
