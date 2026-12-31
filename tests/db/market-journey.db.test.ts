@@ -163,6 +163,12 @@ describe("marketplace journey (P10)", () => {
         const seen = browse.body.data.projects.find((p: { id: string }) => p.id === projectId);
         expect(seen).toMatchObject({ role: "agency", hired: false });
         expect(JSON.stringify(seen)).not.toContain(client.id);
+        // A word from a scope line finds the project even though the title does not carry it.
+        const byScope = await get(agency.token, "/market/browse?q=Dashboard");
+        expect(byScope.body.data.projects.map((p: { id: string }) => p.id)).toContain(projectId);
+        expect(
+            (await get(agency.token, "/market/browse?q=zzznotfound")).body.data.projects,
+        ).toEqual([]);
 
         const bid = await post(agency.token, `/market/projects/${projectId}/bids`, {
             milestones: outline,

@@ -430,7 +430,12 @@ export class MarketFlowService {
     public async browse(agencyId: string, query: BrowseQuery, session?: ClientSession) {
         await this.requireBidder(agencyId);
         const filters: Record<string, unknown>[] = [{ status: "published", agencyId: null }];
-        if (query.q) filters.push({ title: { $regex: escapeRegex(query.q), $options: "i" } });
+        if (query.q) {
+            // A word in the title, the scope lines or the stack finds the project, so a search by what the
+            // client asked for works when the title is only a label.
+            const text = { $regex: escapeRegex(query.q), $options: "i" };
+            filters.push({ $or: [{ title: text }, { scope: text }, { stack: text }] });
+        }
         if (query.stack?.length) filters.push({ stack: { $in: query.stack } });
         if (query.domain?.length) filters.push({ domains: { $in: query.domain } });
         if (query.minBudgetMinor !== undefined || query.maxBudgetMinor !== undefined) {
