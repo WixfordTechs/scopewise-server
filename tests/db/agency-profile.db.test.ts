@@ -9,6 +9,7 @@ import { UserSessionModel } from "@modules/user-auth/models/user-session.model.j
 import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
 import { ProjectModel } from "@modules/marketplace/models/project.model.js";
 import { DisputeModel } from "@modules/delivery/models/dispute.model.js";
+import { ReviewModel } from "@modules/delivery/models/review.model.js";
 import { slugify } from "@modules/profile/services/agency-profile.service.js";
 import { hashPassword } from "@shared/security/password.service.js";
 import { connectIsolatedDb } from "./helpers.js";
@@ -291,6 +292,7 @@ describe("agency profile (M7-T03, N-PROF-01)", () => {
         expect(zero.body.data.completedProjects).toBe(0);
 
         // One completed project; cancelled, published/incomplete, disputed and other-agency projects are excluded.
+        const published = await project({ status: "published" });
         await project({ status: "closed", closedReason: "completed" });
         await project({ status: "closed", closedReason: "cancelled" });
         await project({ status: "published" });
@@ -318,6 +320,7 @@ describe("agency profile (M7-T03, N-PROF-01)", () => {
         // Multiple completed projects.
         await project({ status: "closed", closedReason: "completed" });
         await project({ status: "closed", closedReason: "completed" });
+        const published2 = await project({ status: "published" });
         const three = await request(app)
             .get(`${prefix}/profile/agency`)
             .set(auth(token))
@@ -337,6 +340,38 @@ describe("agency profile (M7-T03, N-PROF-01)", () => {
         });
         expect(pub.body.data.rateRange).toBeUndefined();
         expect(pub.body.data.verification).toBeUndefined();
+
+        // Only PUBLISHED reviews reach the public profile; a pending one stays off it. The client is
+        // never in the payload.
+        expect(pub.body.data.reviews).toEqual({ count: 0, average: null, recent: [] });
+        const clientId = new Types.ObjectId();
+        await ReviewModel.create({
+            projectId: published._id,
+            clientId,
+            agencyId: agency._id,
+            stars: 5,
+            text: "Careful handover and clear updates.",
+            status: "published",
+        });
+        await ReviewModel.create({
+            projectId: published2._id,
+            clientId,
+            agencyId: agency._id,
+            stars: 1,
+            text: "Waiting for moderation.",
+            status: "pending",
+        });
+        const rated = await request(app)
+            .get(`${prefix}/market/agencies/${slug}`)
+            .set(bff())
+            .expect(200);
+        expect(rated.body.data.reviews.count).toBe(1);
+        expect(rated.body.data.reviews.average).toBe(5);
+        expect(rated.body.data.reviews.recent).toEqual([
+            expect.objectContaining({ stars: 5, text: "Careful handover and clear updates." }),
+        ]);
+        expect(JSON.stringify(rated.body.data)).not.toContain("Waiting for moderation");
+        expect(JSON.stringify(rated.body.data)).not.toContain(clientId.toString());
         await request(app).get(`${prefix}/market/agencies/not-a-real-slug`).set(bff()).expect(404);
         await request(app).get(`${prefix}/market/agencies/${slug}`).expect(401);
     });

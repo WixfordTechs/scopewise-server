@@ -71301,6 +71301,51 @@
                             "rejected",
                             "more_info"
                           ]
+                        },
+                        "reviews": {
+                          "type": "object",
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "average": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "recent": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "stars": {
+                                    "type": "integer"
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "stars",
+                                  "text",
+                                  "at"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "count",
+                            "average",
+                            "recent"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -71318,7 +71363,8 @@
                         "teamSize",
                         "yearsActive",
                         "summary",
-                        "verificationStatus"
+                        "verificationStatus",
+                        "reviews"
                       ],
                       "additionalProperties": false
                     }

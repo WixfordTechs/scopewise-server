@@ -214,6 +214,22 @@ export const agencyProfilePublicSchema = z
         yearsActive: z.number().int().nullable(),
         summary: z.string().nullable(),
         verificationStatus: z.enum(verification_statuses),
+        /** Published client reviews (X-MKT-03): the average, how many, and the newest few. Never the client. */
+        reviews: z
+            .object({
+                count: z.number().int().min(0),
+                average: z.number().nullable(),
+                recent: z.array(
+                    z
+                        .object({
+                            stars: z.number().int(),
+                            text: z.string(),
+                            at: z.iso.datetime(),
+                        })
+                        .strict(),
+                ),
+            })
+            .strict(),
     })
     .strict();
 
