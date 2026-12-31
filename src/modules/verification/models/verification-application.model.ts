@@ -78,6 +78,8 @@ export interface VerificationApplicationDoc {
     decisionReason?: string;
     /** N-VET-01 Q4: a suspension is not a timed rejection, so it sets no reapply date. */
     suspended?: boolean;
+    /** The staff member working this application (vetting triage), or null when nobody has taken it. */
+    assigneeStaffId?: Types.ObjectId | null;
     /** N-VET-01 Q3 + X-AUTH-03 (3): `decidedAt + reapply_after_days` on a rejection. */
     reapplyEligibleAt?: Date;
     /** Snapshot at decision time (N-VET-01 Q5). */
@@ -159,6 +161,7 @@ const applicationSchema = new Schema<VerificationApplicationDoc>(
         decidedBy: { type: Schema.Types.ObjectId, ref: "StaffUser" },
         decisionReason: { type: String, trim: true, maxlength: 500 },
         suspended: { type: Boolean, default: false },
+        assigneeStaffId: { type: Schema.Types.ObjectId, ref: "StaffUser", default: null },
         reapplyEligibleAt: { type: Date },
         completedProjects: { type: Number, min: 0 },
         createdAt: { type: Date, required: true, default: () => new Date() },

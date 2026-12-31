@@ -5357,6 +5357,7 @@
                               "verification.reference_called",
                               "verification.decided",
                               "verification.rule_changed",
+                              "verification.assigned",
                               "verification.document_added",
                               "verification.document_removed",
                               "library.feature_created",
@@ -9769,6 +9770,12 @@
                               },
                               "suspended": {
                                 "type": "boolean"
+                              },
+                              "assigneeId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -9786,7 +9793,8 @@
                               "references",
                               "submittedAt",
                               "decidedAt",
-                              "suspended"
+                              "suspended",
+                              "assigneeId"
                             ],
                             "additionalProperties": false
                           }
@@ -9816,11 +9824,31 @@
                               ]
                             }
                           }
+                        },
+                        "staff": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [
                         "items",
-                        "meta"
+                        "meta",
+                        "staff"
                       ],
                       "additionalProperties": false
                     }
@@ -10677,6 +10705,12 @@
                             "createdAt"
                           ],
                           "additionalProperties": false
+                        },
+                        "assigneeId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
@@ -10700,7 +10734,8 @@
                         "agencyName",
                         "minimumProjectMinor",
                         "notes",
-                        "latestNote"
+                        "latestNote",
+                        "assigneeId"
                       ],
                       "additionalProperties": false
                     }
@@ -11266,6 +11301,499 @@
                         "completedProjects",
                         "submittedAt",
                         "decidedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired BFF key or session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state, or a stale version (VERSION_CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Staff authentication is not configured or the service is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/verification/applications/{applicationId}/assignee": {
+      "post": {
+        "tags": [
+          "Verification"
+        ],
+        "summary": "Take an open application, hand it to another staff member, or clear the assignee (null)",
+        "description": "Requires the `vet` permission (roles: admin, analyst). Returns 403 when the signed-in role lacks it.",
+        "security": [
+          {
+            "staffBffKey": [],
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "applicationId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "assigneeId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "assigneeId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The application with its new assignee",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "new",
+                            "review",
+                            "more",
+                            "rejected",
+                            "verified"
+                          ]
+                        },
+                        "statusLabel": {
+                          "type": "string"
+                        },
+                        "tier": {
+                          "type": "string",
+                          "enum": [
+                            "listed",
+                            "verified",
+                            "proven"
+                          ]
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "checks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "identity",
+                                  "team",
+                                  "portfolio",
+                                  "stack",
+                                  "refs",
+                                  "rates",
+                                  "review"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "enum": [
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    "type": "number",
+                                    "enum": [
+                                      1
+                                    ]
+                                  },
+                                  {
+                                    "type": "number",
+                                    "enum": [
+                                      2
+                                    ]
+                                  }
+                                ]
+                              },
+                              "stateLabel": {
+                                "type": "string"
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label",
+                              "state",
+                              "stateLabel",
+                              "by",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "documents": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "mediaId": {
+                                "type": "string"
+                              },
+                              "caption": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "addedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "accepted",
+                                  "rejected"
+                                ]
+                              },
+                              "statusLabel": {
+                                "type": "string"
+                              },
+                              "reviewNote": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "reviewedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "mediaId",
+                              "caption",
+                              "addedAt",
+                              "status",
+                              "statusLabel",
+                              "reviewNote",
+                              "reviewedAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "references": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "company": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "verified",
+                                  "unreachable"
+                                ]
+                              },
+                              "statusLabel": {
+                                "type": "string"
+                              },
+                              "note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "company",
+                              "status",
+                              "statusLabel",
+                              "note"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "affiliated": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "affiliationNote": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "decisionReason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "suspended": {
+                          "type": "boolean"
+                        },
+                        "reapplyEligibleAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "completedProjects": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "submittedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "decidedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "agencyUserId": {
+                          "type": "string"
+                        },
+                        "agencyName": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "minimumProjectMinor": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "authorId": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "authorId",
+                              "text",
+                              "createdAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "latestNote": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "authorId": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string"
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "authorId",
+                            "text",
+                            "createdAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "assigneeId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "statusLabel",
+                        "tier",
+                        "version",
+                        "checks",
+                        "documents",
+                        "references",
+                        "affiliated",
+                        "affiliationNote",
+                        "decisionReason",
+                        "suspended",
+                        "reapplyEligibleAt",
+                        "completedProjects",
+                        "submittedAt",
+                        "decidedAt",
+                        "agencyUserId",
+                        "agencyName",
+                        "minimumProjectMinor",
+                        "notes",
+                        "latestNote",
+                        "assigneeId"
                       ],
                       "additionalProperties": false
                     }

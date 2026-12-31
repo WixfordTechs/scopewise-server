@@ -40,6 +40,7 @@ export const audit_event_metadata = {
         "version",
     ],
     "verification.rule_changed": ["key", "fromMode", "toMode", "version"],
+    "verification.assigned": ["fromAssignee", "toAssignee", "version"],
     "verification.document_added": ["documentId", "version"],
     "verification.document_removed": ["documentId", "version"],
     // M9-T03 / N-AI-02: the library is versioned and immutable once published, so every draft edit and

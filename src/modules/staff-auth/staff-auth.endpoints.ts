@@ -125,6 +125,7 @@ import {
 import { searchQuerySchema, searchResponseSchema } from "@modules/search/search.schemas.js";
 import {
     addVerificationNoteSchema,
+    assignVerificationSchema,
     setEligibilityRuleSchema,
     verificationDetailSchema,
     verificationNoteSchema,
@@ -1043,6 +1044,26 @@ export const staff_endpoints: readonly StaffEndpoint[] = [
             status: 200,
             description: "The application with the new checks and version",
             data: verificationApplicationSchema,
+        },
+        errors: [400, 401, 403, 404, 409, 503],
+    },
+    {
+        method: "post",
+        path: "/verification/applications/{applicationId}/assignee",
+        tag: "Verification",
+        summary:
+            "Take an open application, hand it to another staff member, or clear the assignee (null)",
+        access: need("vet"),
+        idempotency: {
+            kind: "none",
+            reason: "Setting the assignee to the same value twice is the same state; a stale version is a 409.",
+        },
+        audit: { kind: "events", events: ["verification.assigned"] },
+        body: assignVerificationSchema,
+        success: {
+            status: 200,
+            description: "The application with its new assignee",
+            data: verificationDetailSchema,
         },
         errors: [400, 401, 403, 404, 409, 503],
     },

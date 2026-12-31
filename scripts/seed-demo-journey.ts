@@ -136,7 +136,7 @@ const main = async (): Promise<number> => {
         }
 
         // 2. an open CRM client lead for the account, so a consultation can be booked against it
-        let lead = await CrmLeadModel.findOne({
+        const existingLead = await CrmLeadModel.findOne({
             kind: "client",
             open: true,
             email: demo.clientEmail,
@@ -144,7 +144,8 @@ const main = async (): Promise<number> => {
             .select({ _id: 1 })
             .lean()
             .exec();
-        if (!lead) {
+        let leadId: string | null = existingLead ? existingLead._id.toString() : null;
+        if (!leadId) {
             await withTransaction(async (session) => {
                 const made = await crmService.createLead(
                     {
@@ -157,7 +158,7 @@ const main = async (): Promise<number> => {
                     },
                     session,
                 );
-                lead = made.lead;
+                leadId = made.lead._id.toString();
             });
             created.lead = 1;
         }
@@ -171,11 +172,12 @@ const main = async (): Promise<number> => {
             .select({ _id: 1, name: 1 })
             .lean()
             .exec();
-        if (!lead || !owner) {
+        const leadForConsultation: string | null = leadId;
+        if (!leadForConsultation || !owner) {
             console.log("No open client lead or no active analyst; the consultation was skipped.");
         } else {
             const upcoming = await ConsultationModel.exists({
-                leadId: lead._id,
+                leadId: leadForConsultation,
                 startsAt: { $gt: new Date() },
             }).exec();
             if (upcoming) {
@@ -187,7 +189,7 @@ const main = async (): Promise<number> => {
                     await consultationService.book(
                         owner._id.toString(),
                         {
-                            leadId: lead._id.toString(),
+                            leadId: leadForConsultation,
                             startsAt: startsAt.toISOString(),
                             channel: "google-meet",
                             ownerId: owner._id.toString(),

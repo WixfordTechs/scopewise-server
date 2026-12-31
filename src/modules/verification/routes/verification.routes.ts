@@ -9,6 +9,7 @@ import {
 import { VerificationController } from "@modules/verification/controllers/verification.controller.js";
 import {
     addVerificationNoteSchema,
+    assignVerificationSchema,
     setEligibilityRuleSchema,
 } from "@modules/verification/verification.staff.schemas.js";
 import {
@@ -19,6 +20,7 @@ import {
     verificationDecisionSchema,
 } from "@modules/verification/verification.schemas.js";
 import { idempotentCommand } from "@shared/idempotency/idempotent-command.js";
+import { ApiResponse } from "@shared/http/api-response.js";
 import { UnauthorizedError } from "@shared/errors/app.error.js";
 import { verificationApplicationService } from "@modules/verification/services/verification-application.service.js";
 import { verificationQueueService } from "@modules/verification/services/verification-queue.service.js";
@@ -57,6 +59,20 @@ export const createVerificationRouter = (): Router => {
         "/verification/applications/:applicationId/notes",
         ...vet,
         asyncHandler(VerificationController.notes),
+    );
+    router.post(
+        "/verification/applications/:applicationId/assignee",
+        ...vet,
+        validateBody(assignVerificationSchema),
+        asyncHandler(async (req, res) => {
+            if (!req.staff) throw new UnauthorizedError("Authentication required");
+            const detail = await verificationQueueService.assign(
+                String(req.params.applicationId ?? ""),
+                (req.body as { assigneeId: string | null }).assigneeId,
+                req.staff.id,
+            );
+            ApiResponse.ok(res, detail, { message: "Assignee saved" });
+        }),
     );
     router.post(
         "/verification/applications/:applicationId/notes",
