@@ -319,6 +319,20 @@ describe("marketplace journey (P10)", () => {
                 kind: "market.hired",
             }),
         ).toBe(1);
+        // Closing the project tells both sides once: the client (review the agency) and the agency.
+        for (let tick = 0; tick < 3; tick += 1) await driveOutbox();
+        expect(
+            await UserNotificationModel.countDocuments({
+                userId: client._id,
+                kind: "market.project_completed",
+            }),
+        ).toBe(1);
+        expect(
+            await UserNotificationModel.countDocuments({
+                userId: agency._id,
+                kind: "market.project_completed",
+            }),
+        ).toBe(1);
     });
 
     it("keeps strangers out with 404, the wrong role out with 403, and replays a command once", async () => {
@@ -791,7 +805,9 @@ describe("messages between a client and a bidding agency", () => {
         );
         expect((await get(client.token, "/market/messages/unread")).body.data.unread).toBe(1);
 
-        await driveOutbox();
+        // The worker takes at most 20 due rows per tick and this suite shares one database, so drain
+        // the queue (previous cases leave notices behind) before asserting on a single notice.
+        for (let tick = 0; tick < 3; tick += 1) await driveOutbox();
         expect(
             await UserNotificationModel.countDocuments({ userId: agency._id, kind: "message" }),
         ).toBe(1);
