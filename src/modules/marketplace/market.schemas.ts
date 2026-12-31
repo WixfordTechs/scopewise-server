@@ -454,6 +454,32 @@ export const walletViewSchema = z
         next: z.string().nullable(),
     })
     .strict();
+/** What an agency has earned: one line per released milestone, newest first, with the fee taken. */
+export const walletEarningsSchema = z
+    .object({
+        /** Everything released to this agency so far, after ScopeWise's fee. */
+        totalMinor: z.number().int(),
+        items: z.array(
+            z
+                .object({
+                    fundId: z.string(),
+                    projectId: z.string(),
+                    projectTitle: z.string(),
+                    milestoneNumber: z.number().int(),
+                    milestoneScope: z.string(),
+                    /** What the client funded for the milestone. */
+                    grossMinor: z.number().int(),
+                    /** The platform fee taken out of it. */
+                    feeMinor: z.number().int(),
+                    /** What reached the agency: the gross less the fee. */
+                    netMinor: z.number().int(),
+                    releasedAt: iso,
+                })
+                .strict(),
+        ),
+        next: z.string().nullable(),
+    })
+    .strict();
 export const threadListSchema = z
     .object({
         threads: z.array(

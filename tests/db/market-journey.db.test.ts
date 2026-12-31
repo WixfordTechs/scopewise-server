@@ -293,6 +293,28 @@ describe("marketplace journey (P10)", () => {
         expect((await ProjectModel.findById(projectId))?.status).toBe("closed");
         expect((await ledgerOk()).ok).toBe(true);
 
+        // The agency's earnings statement: one line per released milestone, net of the fee, with the
+        // total. What it says it received is the gross less the fee on every line.
+        const earnings = await get(agency.token, "/market/wallet/earnings?limit=10");
+        expect(earnings.status).toBe(200);
+        expect(earnings.body.data.items).toHaveLength(2);
+        for (const line of earnings.body.data.items as {
+            grossMinor: number;
+            feeMinor: number;
+            netMinor: number;
+            projectTitle: string;
+        }[]) {
+            expect(line.netMinor).toBe(line.grossMinor - line.feeMinor);
+            expect(line.projectTitle).toBe("Build a client portal");
+        }
+        const netTotal = (earnings.body.data.items as { netMinor: number }[]).reduce(
+            (sum, line) => sum + line.netMinor,
+            0,
+        );
+        expect(earnings.body.data.totalMinor).toBe(netTotal);
+        expect(netTotal).toBeLessThan(50_000_000);
+        expect((await get(client.token, "/market/wallet/earnings")).status).toBe(403);
+
         expect(
             (await get(client.token, `/market/projects/${projectId}`)).body.data.review,
         ).toBeNull();

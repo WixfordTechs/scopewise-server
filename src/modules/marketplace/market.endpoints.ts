@@ -55,6 +55,7 @@ import {
     subscriptionStatusSchema,
     threadListSchema,
     unreadSchema,
+    walletEarningsSchema,
     walletViewSchema,
     activityListSchema,
     changeListSchema,
@@ -769,6 +770,16 @@ export const market_endpoints: readonly MarketEndpoint[] = [
         summary: "Your balance, the withdrawal rules and your withdrawal requests",
         query: walletQuerySchema,
         success: { status: 200, description: "The wallet", data: walletViewSchema },
+        errors: [400, 401, 403, 404, 503],
+    },
+    {
+        method: "get",
+        path: "/market/wallet/earnings",
+        role: "agency",
+        summary:
+            "What you have earned: one line per released milestone with the platform fee taken, and the total",
+        query: walletQuerySchema,
+        success: { status: 200, description: "The earnings statement", data: walletEarningsSchema },
         errors: [400, 401, 403, 404, 503],
     },
     {
