@@ -335,6 +335,19 @@ export const envSchema = z
         ),
 
         /**
+         * Development / demo only (owner request): a VERIFIED sandbox payment funds its milestone, like a test
+         * card in a provider's test mode, so the funded delivery path can be walked in the browser without real
+         * money. Refused in production; it never opens the live gate (`paymentLiveReadiness`) and the fund keeps
+         * the sandbox partner reference, so a live settlement can never be confused with it.
+         */
+        PAYMENT_SANDBOX_SETTLE: z
+            .preprocess(
+                (value) => (typeof value === "string" ? value.trim().toLowerCase() : value),
+                z.enum(["yes", "no"]),
+            )
+            .default("no"),
+
+        /**
          * Live payment activation (D-M14-01, approved conditionally 2026-12-29: "written legal clearance and
          * partner contract first"). Each value is an **attestation reference**, never a credential: it records
          * that a prerequisite exists. None of them exists yet, and live money stays disabled while any one is
@@ -643,6 +656,15 @@ export const envSchema = z
                 code: "custom",
                 path: ["PAYMENT_DEFAULT_PROVIDER"],
                 message: "PAYMENT_DEFAULT_PROVIDER must be listed in PAYMENT_ENABLED_PROVIDERS",
+            });
+        }
+
+        if (data.NODE_ENV === "production" && data.PAYMENT_SANDBOX_SETTLE === "yes") {
+            ctx.addIssue({
+                code: "custom",
+                path: ["PAYMENT_SANDBOX_SETTLE"],
+                message:
+                    "PAYMENT_SANDBOX_SETTLE is a development/demo setting and is refused in production",
             });
         }
     });

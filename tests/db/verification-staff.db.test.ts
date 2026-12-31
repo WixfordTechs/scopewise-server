@@ -509,6 +509,56 @@ describe("staff vetting endpoints (M8-T05)", () => {
         });
     });
 
+    it("assigns an open application to a staff member, and refuses a stranger or a decided one", async () => {
+        const analyst = await seedStaff("analyst.assign@example.test", "analyst");
+        await seedStaff("admin.assign@example.test", "admin");
+        const { applicationId } = await seedAgencyApplication("Assignable Studio");
+        const assignee = await StaffModel.findOne({ email: "admin.assign@example.test" })
+            .select({ _id: 1 })
+            .lean()
+            .exec();
+
+        // The queue carries the roster the assignee picker reads.
+        const list = await request(app)
+            .get(`${prefix}/verification/applications`)
+            .set(staffAuth(analyst))
+            .expect(200);
+        expect(list.body.data.staff.map((member: { id: string }) => member.id)).toContain(
+            assignee!._id.toString(),
+        );
+
+        const assigned = await request(app)
+            .post(`${prefix}/verification/applications/${applicationId}/assignee`)
+            .set(staffAuth(analyst))
+            .send({ assigneeId: assignee!._id.toString() })
+            .expect(200);
+        expect(assigned.body.data.assigneeId).toBe(assignee!._id.toString());
+
+        const cleared = await request(app)
+            .post(`${prefix}/verification/applications/${applicationId}/assignee`)
+            .set(staffAuth(analyst))
+            .send({ assigneeId: null })
+            .expect(200);
+        expect(cleared.body.data.assigneeId).toBeNull();
+
+        const stranger = await request(app)
+            .post(`${prefix}/verification/applications/${applicationId}/assignee`)
+            .set(staffAuth(analyst))
+            .send({ assigneeId: new Types.ObjectId().toString() });
+        expect(stranger.status).toBe(404);
+
+        await verificationApplicationService.decide(applicationId, assignee!._id.toString(), {
+            version: cleared.body.data.version,
+            decision: "reject",
+            reason: "Incomplete evidence.",
+        });
+        const decided = await request(app)
+            .post(`${prefix}/verification/applications/${applicationId}/assignee`)
+            .set(staffAuth(analyst))
+            .send({ assigneeId: assignee!._id.toString() });
+        expect(decided.status).toBe(409);
+    });
+
     it("counts the queue by status, including suspensions", async () => {
         const analyst = await seedStaff("analyst.summary@example.test", "analyst");
         const { applicationId } = await seedAgencyApplication("Summary Studio");

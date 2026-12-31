@@ -1,8 +1,14 @@
 import { Types } from "mongoose";
 import { auditService, type AuditService } from "@shared/audit/audit.service.js";
 import { decodeCursor, encodeCursor, seekCondition } from "@shared/http/pagination.js";
-import { ValidationError, VersionConflictError } from "@shared/errors/app.error.js";
+import {
+    ConflictError,
+    NotFoundError,
+    ValidationError,
+    VersionConflictError,
+} from "@shared/errors/app.error.js";
 import { AgencyProfileModel } from "@modules/profile/models/agency-profile.model.js";
+import { StaffModel } from "@modules/staff-auth/models/staff.model.js";
 import {
     verification_checks,
     type VerificationCheckKey,
@@ -56,6 +62,7 @@ export class VerificationQueueService {
             readonly hasNext: boolean;
             readonly cursor: string | null;
         };
+        readonly staff: readonly { id: string; name: string }[];
     }> {
         const conditions: Record<string, unknown>[] = [];
         if (query.status) conditions.push({ status: query.status });
@@ -102,8 +109,18 @@ export class VerificationQueueService {
             .select({ userId: 1, agencyName: 1, city: 1 })
             .exec();
         const byAgency = new Map(profiles.map((profile) => [profile.userId.toString(), profile]));
+        // The assignee picker only needs who can work a queue: active staff, named.
+        const members = await StaffModel.find({ status: "active" })
+            .sort({ name: 1 })
+            .select({ name: 1, email: 1 })
+            .lean()
+            .exec();
 
         return {
+            staff: members.map((member) => ({
+                id: member._id.toString(),
+                name: member.name ?? member.email,
+            })),
             items: page.map((row) => {
                 const profile = byAgency.get(row.agencyUserId.toString());
                 const completed = verification_checks.filter((key) => row.checks[key] === 1).length;
@@ -123,6 +140,7 @@ export class VerificationQueueService {
                     submittedAt: row.submittedAt?.toISOString() ?? null,
                     decidedAt: row.decidedAt?.toISOString() ?? null,
                     suspended: row.suspended ?? false,
+                    assigneeId: row.assigneeStaffId?.toString() ?? null,
                 };
             }),
             meta: {
@@ -158,6 +176,7 @@ export class VerificationQueueService {
             minimumProjectMinor: profile?.minimumProjectMinor ?? null,
             notes: views,
             latestNote: views[0] ?? null,
+            assigneeId: application.assigneeStaffId?.toString() ?? null,
         };
     }
 
@@ -207,6 +226,60 @@ export class VerificationQueueService {
             metadata: { version: application.version },
         });
         return toNoteView(note);
+    }
+
+    /**
+     * Takes an open application for a staff member or hands it on; null clears the assignee. A decided
+     * application is a record and is not reassigned. Compare-and-set on version, so two analysts cannot
+     * silently overwrite each other's assignment.
+     */
+    public async assign(
+        applicationId: string,
+        assigneeId: string | null,
+        actorId: string,
+    ): Promise<VerificationDetail> {
+        const application = await this.applications.byId(applicationId);
+        if (application.status === "verified" || application.status === "rejected") {
+            throw new ConflictError("A decided application cannot be reassigned.");
+        }
+        let assignee: Types.ObjectId | null = null;
+        if (assigneeId !== null) {
+            if (!Types.ObjectId.isValid(assigneeId)) {
+                throw new NotFoundError("That staff member does not exist.");
+            }
+            const staff = await StaffModel.findOne({
+                _id: new Types.ObjectId(assigneeId),
+                status: "active",
+            })
+                .select({ _id: 1 })
+                .lean()
+                .exec();
+            if (!staff) throw new NotFoundError("That staff member does not exist.");
+            assignee = staff._id;
+        }
+        const from = application.assigneeStaffId?.toString() ?? null;
+        const res = await VerificationApplicationModel.updateOne(
+            { _id: application._id, version: application.version },
+            {
+                $set: { assigneeStaffId: assignee, updatedAt: new Date() },
+                $inc: { version: 1 },
+            },
+        ).exec();
+        if (res.matchedCount === 0) {
+            throw new ConflictError("That application changed. Reload it.");
+        }
+        await this.audit.record({
+            event: "verification.assigned",
+            actorId,
+            targetType: "user",
+            targetId: application.agencyUserId,
+            metadata: {
+                fromAssignee: from,
+                toAssignee: assigneeId,
+                version: application.version + 1,
+            },
+        });
+        return this.detail(applicationId);
     }
 
     public async notes(applicationId: string): Promise<readonly VerificationNoteView[]> {

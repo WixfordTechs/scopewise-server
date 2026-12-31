@@ -9,6 +9,7 @@ import {
     PreconditionFailedError,
     ServiceUnavailableError,
 } from "@shared/errors/app.error.js";
+import { env } from "@config/env.js";
 import { logger } from "@utils/logger.js";
 import {
     paymentSettlementService,
@@ -60,6 +61,8 @@ const toView = (row: PaymentIntentDoc, includeCheckoutUrl: boolean): PaymentView
     // while the D-M14-01 gate is closed, so every intent this endpoint returns is sandbox money.
     sandbox: true,
     realMoneyReceived: false,
+    // Development/demo switch (PAYMENT_SANDBOX_SETTLE): the return screen's copy follows it.
+    sandboxSettle: env.PAYMENT_SANDBOX_SETTLE === "yes" && !env.isProduction,
     checkoutUrl: includeCheckoutUrl && row.status === "pending" ? (row.checkoutUrl ?? null) : null,
     providerTransactionId: row.providerTransactionId ?? row.bankTransactionId ?? null,
     paymentMethod: row.paymentMethod,
@@ -174,6 +177,8 @@ export class PaymentService {
             })),
             defaultProviderId: summaries.find((provider) => provider.isDefault)?.id ?? null,
             agreementLocked: await this.agreements.isLocked(project._id.toString()),
+            // Development/demo switch (PAYMENT_SANDBOX_SETTLE): the screen's copy follows it.
+            sandboxSettle: env.PAYMENT_SANDBOX_SETTLE === "yes" && !env.isProduction,
             payments: rows.map((row) => toView(row as unknown as PaymentIntentDoc, isClient)),
         };
     }

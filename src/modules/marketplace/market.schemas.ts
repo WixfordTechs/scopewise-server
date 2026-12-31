@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { milestone_delivery_links_max } from "@modules/delivery/delivery.constants.js";
+import {
+    milestone_delivery_links_max,
+    review_statuses,
+} from "@modules/delivery/delivery.constants.js";
 import {
     bid_rules,
     bid_statuses,
@@ -112,6 +115,8 @@ const bidView = z
     .object({
         id: z.string(),
         projectId: z.string(),
+        /** The project's title, so an agency's own bid list can name what it bid on. */
+        projectTitle: z.string(),
         agencyId: z.string(),
         agency: z.string(),
         amountMinor: z.number().int(),
@@ -187,6 +192,15 @@ const projectView = z
         hired: z.boolean(),
         postedAt: iso,
         bidCount: z.number().int(),
+        /** The client's own review of the hired agency, once sent; null for an agency or before a review. */
+        review: z
+            .object({
+                stars: z.number().int(),
+                status: z.enum(review_statuses),
+                at: iso,
+            })
+            .strict()
+            .nullable(),
         /** Only the client sees its own name; an agency sees "Client" until a bid is approved (N-PROF-01). */
         role: z.enum(["client", "agency", "hired_agency"]),
         milestones: z.array(milestoneView),
@@ -434,6 +448,32 @@ export const walletViewSchema = z
                     status: z.string(),
                     requestedAt: iso,
                     paidAt: iso.nullable(),
+                })
+                .strict(),
+        ),
+        next: z.string().nullable(),
+    })
+    .strict();
+/** What an agency has earned: one line per released milestone, newest first, with the fee taken. */
+export const walletEarningsSchema = z
+    .object({
+        /** Everything released to this agency so far, after ScopeWise's fee. */
+        totalMinor: z.number().int(),
+        items: z.array(
+            z
+                .object({
+                    fundId: z.string(),
+                    projectId: z.string(),
+                    projectTitle: z.string(),
+                    milestoneNumber: z.number().int(),
+                    milestoneScope: z.string(),
+                    /** What the client funded for the milestone. */
+                    grossMinor: z.number().int(),
+                    /** The platform fee taken out of it. */
+                    feeMinor: z.number().int(),
+                    /** What reached the agency: the gross less the fee. */
+                    netMinor: z.number().int(),
+                    releasedAt: iso,
                 })
                 .strict(),
         ),

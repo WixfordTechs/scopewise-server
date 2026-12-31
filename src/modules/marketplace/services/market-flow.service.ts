@@ -26,6 +26,7 @@ import {
     type EligibilityService,
 } from "@modules/verification/services/eligibility.service.js";
 import { MilestoneModel } from "@modules/delivery/models/milestone.model.js";
+import { ReviewModel } from "@modules/delivery/models/review.model.js";
 import { milestone_revision_limit } from "@modules/delivery/delivery.constants.js";
 import { loadNames } from "@modules/delivery/services/names.js";
 import {
@@ -429,7 +430,12 @@ export class MarketFlowService {
     public async browse(agencyId: string, query: BrowseQuery, session?: ClientSession) {
         await this.requireBidder(agencyId);
         const filters: Record<string, unknown>[] = [{ status: "published", agencyId: null }];
-        if (query.q) filters.push({ title: { $regex: escapeRegex(query.q), $options: "i" } });
+        if (query.q) {
+            // A word in the title, the scope lines or the stack finds the project, so a search by what the
+            // client asked for works when the title is only a label.
+            const text = { $regex: escapeRegex(query.q), $options: "i" };
+            filters.push({ $or: [{ title: text }, { scope: text }, { stack: text }] });
+        }
         if (query.stack?.length) filters.push({ stack: { $in: query.stack } });
         if (query.domain?.length) filters.push({ domains: { $in: query.domain } });
         if (query.minBudgetMinor !== undefined || query.maxBudgetMinor !== undefined) {
@@ -773,6 +779,24 @@ export class MarketFlowService {
                 },
                 { session },
             );
+            // The client's shortlist just lost a bid; tell them once so they can look at the rest.
+            const project = await ProjectModel.findById(bid.projectId)
+                .select({ clientId: 1 })
+                .session(session)
+                .lean()
+                .exec();
+            if (project) {
+                await queueNotice(
+                    {
+                        userId: project.clientId.toString(),
+                        kind: "market.bid_withdrawn",
+                        title: "An agency withdrew its bid",
+                        subtitle: "Open the project to see the bids that are left.",
+                        key: `bid:${bid._id.toString()}:withdrawn`,
+                    },
+                    session,
+                );
+            }
             return;
         }
         const own = await BidModel.exists({ _id: oid(bidId), agencyId: oid(agencyId) }).session(
@@ -1217,15 +1241,25 @@ export class MarketFlowService {
         session?: ClientSession,
     ) {
         const now = new Date();
-        const names = await loadNames(
-            [],
-            rows.map((r) => r.agencyId),
-            session,
-        );
+        const [names, projects] = await Promise.all([
+            loadNames(
+                [],
+                rows.map((r) => r.agencyId),
+                session,
+            ),
+            // An agency's own bid list has no project heading of its own, so the title travels with the bid.
+            ProjectModel.find({ _id: { $in: rows.map((r) => r.projectId) } })
+                .select({ title: 1 })
+                .session(session ?? null)
+                .lean()
+                .exec(),
+        ]);
+        const titleOf = new Map(projects.map((p) => [p._id.toString(), p.title]));
         return {
             bids: rows.map((r) => ({
                 id: r._id.toString(),
                 projectId: r.projectId.toString(),
+                projectTitle: titleOf.get(r.projectId.toString()) ?? "",
                 agencyId: r.agencyId.toString(),
                 agency: names.agency(r.agencyId),
                 amountMinor: r.amountMinor,
@@ -1277,7 +1311,7 @@ export class MarketFlowService {
               ])
             : [null, []];
         const signedIds = new Set(signed.map((s) => s.projectId.toString()));
-        const [counts, milestones] = await Promise.all([
+        const [counts, milestones, reviews] = await Promise.all([
             BidModel.aggregate<{ _id: Types.ObjectId; n: number }>([
                 {
                     $match: {
@@ -1300,8 +1334,17 @@ export class MarketFlowService {
                 .session(session ?? null)
                 .lean()
                 .exec(),
+            // Only the client sees the review they sent; an agency reads its reviews on its own profile.
+            role === "client"
+                ? ReviewModel.find({ projectId: { $in: ids } })
+                      .select({ projectId: 1, stars: 1, status: 1, createdAt: 1 })
+                      .session(session ?? null)
+                      .lean()
+                      .exec()
+                : [],
         ]);
         const count = new Map(counts.map((c) => [c._id.toString(), c.n]));
+        const reviewOf = new Map(reviews.map((r) => [r.projectId.toString(), r]));
         return rows.map((p) => {
             const mine =
                 role === "agency" ? [] : milestones.filter((m) => m.projectId.equals(p._id));
@@ -1331,6 +1374,16 @@ export class MarketFlowService {
                 hired: p.agencyId !== null,
                 postedAt: p.postedAt.toISOString(),
                 bidCount: count.get(p._id.toString()) ?? 0,
+                review: (() => {
+                    const sent = reviewOf.get(p._id.toString());
+                    return sent
+                        ? {
+                              stars: sent.stars,
+                              status: sent.status,
+                              at: sent.createdAt.toISOString(),
+                          }
+                        : null;
+                })(),
                 role,
                 milestones: mine.map((m) => ({
                     id: m._id.toString(),

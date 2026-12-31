@@ -13,6 +13,7 @@ import { flagOnRefusal } from "@modules/marketplace/services/contact-guard.js";
 import { findContactInfo } from "@modules/profile/services/contact-info.js";
 import { resolveAgencyActor, resolveAgencyWriter } from "@modules/profile/services/agency-scope.js";
 import { countCompletedProjects } from "@modules/profile/services/agency-stats.service.js";
+import { ReviewModel } from "@modules/delivery/models/review.model.js";
 import type {
     AgencyProfilePublic,
     AgencyProfileView,
@@ -55,7 +56,30 @@ export class AgencyProfileService {
         }
         const doc = await AgencyProfileModel.findOne({ slug: normalized }).exec();
         if (!doc) throw new NotFoundError("That agency profile does not exist.");
-        return toPublicView(doc, await countCompletedProjects(doc.userId));
+        const [completedProjects, stats, recent] = await Promise.all([
+            countCompletedProjects(doc.userId),
+            ReviewModel.aggregate<{ n: number; avg: number }>([
+                { $match: { agencyId: doc.userId, status: "published" } },
+                { $group: { _id: null, n: { $sum: 1 }, avg: { $avg: "$stars" } } },
+            ]).exec(),
+            ReviewModel.find({ agencyId: doc.userId, status: "published" })
+                .sort({ createdAt: -1, _id: -1 })
+                .limit(5)
+                .select({ stars: 1, text: 1, createdAt: 1 })
+                .lean()
+                .exec(),
+        ]);
+        const summary = stats[0];
+        return toPublicView(doc, completedProjects, {
+            count: summary?.n ?? 0,
+            // One decimal, so a five-star average does not read as a long float.
+            average: summary ? Math.round(summary.avg * 10) / 10 : null,
+            recent: recent.map((r) => ({
+                stars: r.stars,
+                text: r.text,
+                at: r.createdAt.toISOString(),
+            })),
+        });
     }
 
     /**
@@ -330,7 +354,11 @@ const toView = (doc: AgencyProfileDoc, completedProjects: number): AgencyProfile
     updatedAt: doc.updatedAt.toISOString(),
 });
 
-const toPublicView = (doc: AgencyProfileDoc, completedProjects: number): AgencyProfilePublic => ({
+const toPublicView = (
+    doc: AgencyProfileDoc,
+    completedProjects: number,
+    reviews: AgencyProfilePublic["reviews"],
+): AgencyProfilePublic => ({
     slug: doc.slug,
     agencyName: doc.agencyName,
     city: doc.city ?? null,
@@ -351,6 +379,7 @@ const toPublicView = (doc: AgencyProfileDoc, completedProjects: number): AgencyP
     yearsActive: doc.yearsActive ?? null,
     summary: doc.summary ?? null,
     verificationStatus: doc.verification.status,
+    reviews,
 });
 
 export const agencyProfileService = new AgencyProfileService();

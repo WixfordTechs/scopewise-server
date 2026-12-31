@@ -163,6 +163,12 @@ describe("marketplace journey (P10)", () => {
         const seen = browse.body.data.projects.find((p: { id: string }) => p.id === projectId);
         expect(seen).toMatchObject({ role: "agency", hired: false });
         expect(JSON.stringify(seen)).not.toContain(client.id);
+        // A word from a scope line finds the project even though the title does not carry it.
+        const byScope = await get(agency.token, "/market/browse?q=Dashboard");
+        expect(byScope.body.data.projects.map((p: { id: string }) => p.id)).toContain(projectId);
+        expect(
+            (await get(agency.token, "/market/browse?q=zzznotfound")).body.data.projects,
+        ).toEqual([]);
 
         const bid = await post(agency.token, `/market/projects/${projectId}/bids`, {
             milestones: outline,
@@ -287,6 +293,31 @@ describe("marketplace journey (P10)", () => {
         expect((await ProjectModel.findById(projectId))?.status).toBe("closed");
         expect((await ledgerOk()).ok).toBe(true);
 
+        // The agency's earnings statement: one line per released milestone, net of the fee, with the
+        // total. What it says it received is the gross less the fee on every line.
+        const earnings = await get(agency.token, "/market/wallet/earnings?limit=10");
+        expect(earnings.status).toBe(200);
+        expect(earnings.body.data.items).toHaveLength(2);
+        for (const line of earnings.body.data.items as {
+            grossMinor: number;
+            feeMinor: number;
+            netMinor: number;
+            projectTitle: string;
+        }[]) {
+            expect(line.netMinor).toBe(line.grossMinor - line.feeMinor);
+            expect(line.projectTitle).toBe("Build a client portal");
+        }
+        const netTotal = (earnings.body.data.items as { netMinor: number }[]).reduce(
+            (sum, line) => sum + line.netMinor,
+            0,
+        );
+        expect(earnings.body.data.totalMinor).toBe(netTotal);
+        expect(netTotal).toBeLessThan(50_000_000);
+        expect((await get(client.token, "/market/wallet/earnings")).status).toBe(403);
+
+        expect(
+            (await get(client.token, `/market/projects/${projectId}`)).body.data.review,
+        ).toBeNull();
         const review = await post(client.token, `/market/projects/${projectId}/review`, {
             stars: 5,
             text: "Great work, on time",
@@ -300,11 +331,34 @@ describe("marketplace journey (P10)", () => {
                 })
             ).status,
         ).toBe(409);
+        // The client sees the review they sent on the project; the hired agency does not read it there.
+        const sent = (await get(client.token, `/market/projects/${projectId}`)).body.data.review;
+        expect({ stars: sent.stars, status: sent.status }).toEqual({
+            stars: 5,
+            status: "pending",
+        });
+        expect(
+            (await get(agency.token, `/market/projects/${projectId}`)).body.data.review,
+        ).toBeNull();
         await driveOutbox();
         expect(
             await UserNotificationModel.countDocuments({
                 userId: agency._id,
                 kind: "market.hired",
+            }),
+        ).toBe(1);
+        // Closing the project tells both sides once: the client (review the agency) and the agency.
+        for (let tick = 0; tick < 3; tick += 1) await driveOutbox();
+        expect(
+            await UserNotificationModel.countDocuments({
+                userId: client._id,
+                kind: "market.project_completed",
+            }),
+        ).toBe(1);
+        expect(
+            await UserNotificationModel.countDocuments({
+                userId: agency._id,
+                kind: "market.project_completed",
             }),
         ).toBe(1);
     });
@@ -471,6 +525,20 @@ describe("change requests and disputes by the parties (P10 J-09)", () => {
                 .status,
         ).toBe(200);
         expect((await ProjectModel.findById(projectId))?.scopeVersion).toBe(2);
+        // The side that has to decide is told when a change is raised; the raiser hears the answer.
+        for (let tick = 0; tick < 3; tick += 1) await driveOutbox();
+        expect(
+            await UserNotificationModel.countDocuments({
+                userId: agency._id,
+                kind: "delivery.change_raised",
+            }),
+        ).toBe(1);
+        expect(
+            await UserNotificationModel.countDocuments({
+                userId: client._id,
+                kind: "delivery.change_decided",
+            }),
+        ).toBe(1);
 
         const listed = await get(client.token, `/market/projects/${projectId}/changes`);
         expect(listed.status).toBe(200);
@@ -779,7 +847,9 @@ describe("messages between a client and a bidding agency", () => {
         );
         expect((await get(client.token, "/market/messages/unread")).body.data.unread).toBe(1);
 
-        await driveOutbox();
+        // The worker takes at most 20 due rows per tick and this suite shares one database, so drain
+        // the queue (previous cases leave notices behind) before asserting on a single notice.
+        for (let tick = 0; tick < 3; tick += 1) await driveOutbox();
         expect(
             await UserNotificationModel.countDocuments({ userId: agency._id, kind: "message" }),
         ).toBe(1);
@@ -810,6 +880,14 @@ describe("messages between a client and a bidding agency", () => {
         expect(agencyInbox.body.data.threads[0].counterpart).toBe("Client Co");
         expect(agencyInbox.body.data.next).toBeNull();
         expect((await get(stranger.token, "/market/inbox")).body.data.threads).toEqual([]);
+        // A word from an older message finds the conversation, not only the newest line.
+        const older = await get(agency.token, "/market/inbox?q=Monday");
+        expect(older.body.data.threads.map((t: { projectId: string }) => t.projectId)).toContain(
+            projectId,
+        );
+        expect(
+            (await get(agency.token, "/market/inbox?q=nothingmatches")).body.data.threads,
+        ).toEqual([]);
         expect(await MessageModel.countDocuments({ projectId })).toBe(8);
         expect(
             (await get(client.token, `${path}?agencyId=${agency.id}&cursor=garbage`)).status,

@@ -930,6 +930,16 @@ export const registerMarketRoutes = (router: Router): void => {
             ),
         ),
     );
+    router.get(
+        "/market/wallet/earnings",
+        ...agency,
+        asyncHandler(async (req, res) =>
+            ApiResponse.ok(
+                res,
+                await walletService.earnings(me(req), walletQuerySchema.parse(req.query)),
+            ),
+        ),
+    );
     router.post(
         "/market/withdrawals",
         ...agency,

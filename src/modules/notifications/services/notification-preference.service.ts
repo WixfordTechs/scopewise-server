@@ -22,6 +22,8 @@ const delivery_kinds = new Set([
     "market.agreement_accepted",
     "market.agreement_locked",
     "delivery.change_nudged",
+    "delivery.change_raised",
+    "delivery.change_decided",
 ]);
 
 /**

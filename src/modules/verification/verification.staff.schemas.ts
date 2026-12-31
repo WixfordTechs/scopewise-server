@@ -45,6 +45,8 @@ export const verificationQueueItemSchema = z
         submittedAt: z.iso.datetime().nullable(),
         decidedAt: z.iso.datetime().nullable(),
         suspended: z.boolean(),
+        /** The staff member working this application; null when nobody has taken it. */
+        assigneeId: z.string().nullable(),
     })
     .strict();
 
@@ -52,6 +54,8 @@ export const verificationQueueSchema = z
     .object({
         items: z.array(verificationQueueItemSchema),
         meta: paginationMetaSchema,
+        /** Active staff an application can be assigned to (the queue's assignee picker). */
+        staff: z.array(z.object({ id: z.string(), name: z.string() }).strict()),
     })
     .strict();
 
@@ -83,7 +87,14 @@ export const verificationDetailSchema = verificationApplicationSchema
         minimumProjectMinor: z.number().int().nullable(),
         notes: z.array(verificationNoteSchema),
         latestNote: verificationNoteSchema.nullable(),
+        /** The staff member working this application; null when nobody has taken it. */
+        assigneeId: z.string().nullable(),
     })
+    .strict();
+
+/** Take an application or hand it on; null clears the assignee. */
+export const assignVerificationSchema = z
+    .object({ assigneeId: z.string().trim().min(1).max(64).nullable() })
     .strict();
 
 export const addVerificationNoteSchema = z
