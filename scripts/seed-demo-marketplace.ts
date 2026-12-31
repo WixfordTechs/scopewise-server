@@ -4,8 +4,9 @@
  *
  *   SEED_DEMO_PASSWORD=... SEED_DEMO_CONFIRM=yes pnpm seed:demo-marketplace
  *
- * Creates: two verified agencies (profile, portfolio, rate card), one demo client, three published projects
- * (one open with bids, one hired and mid-delivery, one completed with a review) and one open dispute.
+ * Creates: three verified agencies (profile, portfolio, rate card), one demo client, four projects
+ * (one open with bids — including one expired bid — one hired and mid-delivery, one completed with a review
+ * and the project-completed notices, one held by moderation) and one open dispute.
  *
  * Safe by construction:
  * - refuses production (`NODE_ENV=production`) and refuses any database that is not explicitly confirmed with
@@ -90,11 +91,36 @@ const demo = {
                 },
             ],
         },
+        {
+            // A third agency, so the open project carries an EXPIRED bid beside two live ones.
+            email: "demo.agency.solaris@scopewise.example",
+            name: "Solaris Works",
+            slug: "demo-solaris-works",
+            city: "Sylhet",
+            summary: "Small studio whose retail bid on the open project was never refreshed.",
+            stack: ["next", "node", "mongodb"],
+            domains: ["retail"],
+            skills: ["frontend"],
+            teamSize: 2,
+            yearsActive: 2,
+            rateMin: 1_800_000,
+            rateMax: 4_000_000,
+            portfolio: [
+                {
+                    title: "Shopfront price list",
+                    summary: "A small catalogue site for a neighbourhood retailer.",
+                    outcome: "Online enquiries started arriving in the first month.",
+                    domainKeys: ["retail"],
+                    skillKeys: ["frontend"],
+                },
+            ],
+        },
     ],
     projects: {
         open: "DEMO · Inventory dashboard for a retail chain",
         hired: "DEMO · Booking platform for a physiotherapy clinic",
         completed: "DEMO · Customer portal for a logistics company",
+        held: "DEMO · Field service app for a courier",
     },
 } as const;
 
@@ -157,6 +183,7 @@ const main = async (): Promise<number> => {
         verificationApplications: 0,
         projects: 0,
         bids: 0,
+        notices: 0,
         ndaAcceptances: 0,
         agreements: 0,
         milestones: 0,
@@ -290,6 +317,7 @@ const main = async (): Promise<number> => {
         const clientId = await ensureUser(demo.clientEmail, demo.clientName, "client");
         const northwindId = await ensureAgency(demo.agencies[0]);
         const deltaId = await ensureAgency(demo.agencies[1]);
+        const solarisId = await ensureAgency(demo.agencies[2]);
 
         /** One published project by its title. */
         const ensureProject = async (input: {
@@ -302,6 +330,8 @@ const main = async (): Promise<number> => {
             agencyId?: Types.ObjectId | null;
             planStatus?: "none" | "accepted";
             closed?: "completed" | null;
+            /** Held by ScopeWise moderation (N-MKT-05): frozen and hidden from agency browse. */
+            held?: boolean;
         }) => {
             const existing = await ProjectModel.findOne({ title: input.title })
                 .select("_id")
@@ -312,7 +342,7 @@ const main = async (): Promise<number> => {
                 clientId,
                 title: input.title,
                 budgetMinor: input.budgetMinor,
-                status: input.closed === "completed" ? "closed" : "published",
+                status: input.closed === "completed" ? "closed" : input.held ? "held" : "published",
                 closedReason: input.closed ?? null,
                 scope: input.scope,
                 stack: input.stack,
@@ -380,6 +410,45 @@ const main = async (): Promise<number> => {
                 deviationBps: 0,
                 deviationReason: null,
                 validUntil: isoDays(14),
+                version: 1,
+                revisions: [],
+            });
+            created.bids += 1;
+        }
+
+        // ---- 1b. One EXPIRED bid, so the client screen can show the "expired" state (item 4) ---------------
+        const expiredNda = await NdaAcceptanceModel.exists({
+            projectId: open.id,
+            userId: solarisId,
+        });
+        if (!expiredNda) {
+            await NdaAcceptanceModel.create({
+                projectId: open.id,
+                userId: solarisId,
+                version: 1,
+                acceptedAt: isoDays(-20),
+            });
+            created.ndaAcceptances += 1;
+        }
+        const expiredBid = await BidModel.exists({ projectId: open.id, agencyId: solarisId });
+        if (!expiredBid) {
+            await BidModel.create({
+                projectId: open.id,
+                agencyId: solarisId,
+                amountMinor: 132_000_000,
+                weeks: 12,
+                fit: 74,
+                status: "submitted",
+                note: "We could take this on after our current sprint.",
+                leftOut: [],
+                milestones: [
+                    { scope: "Stock dashboard", sharePercent: 60 },
+                    { scope: "Purchase orders", sharePercent: 40 },
+                ],
+                deviationBps: 0,
+                deviationReason: null,
+                // The validity window has already passed: the client sees an expired bid.
+                validUntil: isoDays(-3),
                 version: 1,
                 revisions: [],
             });
@@ -558,6 +627,46 @@ const main = async (): Promise<number> => {
             });
             created.reviews += 1;
         }
+
+        // ---- 4. A project held by moderation (N-MKT-05), so the client's hold state is visible --------------
+        await ensureProject({
+            title: demo.projects.held,
+            budgetMinor: 45_000_000,
+            scope: ["Job cards", "Technician schedule", "Customer status link"],
+            stack: ["next", "node"],
+            domains: ["logistics"],
+            desiredWeeks: 6,
+            held: true,
+        });
+
+        // ---- 5. The completion notices the closing flow queues (project-progress.ts) --------------------------
+        // The demo completed project was written directly (no funded lifecycle was replayed), so the two
+        // notices are queued with the same keys the flow uses; a re-run returns the same outbox key.
+        const { queueNotice } = await import("@modules/marketplace/services/marketplace-notice.js");
+        const { withTransaction } = await import("@shared/database/transaction.js");
+        await withTransaction(async (session) => {
+            await queueNotice(
+                {
+                    userId: clientId.toString(),
+                    kind: "market.project_completed",
+                    title: "Your project is complete",
+                    subtitle: "Every milestone is approved. You can review the agency.",
+                    key: `project:${completed.id.toString()}:completed`,
+                },
+                session,
+            );
+            await queueNotice(
+                {
+                    userId: deltaId.toString(),
+                    kind: "market.project_completed",
+                    title: "The project is complete",
+                    subtitle: "Every milestone is approved. Thank you for the work.",
+                    key: `project:${completed.id.toString()}:completed:agency`,
+                },
+                session,
+            );
+        });
+        created.notices += 2;
 
         console.log(
             JSON.stringify(

@@ -97,21 +97,37 @@ describe("demo marketplace seed", () => {
         expect(first.code, first.output).toBe(0);
         const after = await counts();
         expect(after).toMatchObject({
-            agency_profiles: 2,
-            agency_portfolio_items: 4,
-            agency_rate_cards: 2,
-            verification_applications: 2,
-            marketplace_projects: 3,
-            marketplace_bids: 2,
-            marketplace_nda_acceptances: 2,
+            agency_profiles: 3,
+            agency_portfolio_items: 5,
+            agency_rate_cards: 3,
+            verification_applications: 3,
+            marketplace_projects: 4,
+            marketplace_bids: 3,
+            marketplace_nda_acceptances: 3,
             delivery_agreements: 1,
             delivery_milestones: 3,
             delivery_disputes: 1,
             marketplace_reviews: 1,
         });
-        // One demo client plus the two agencies.
-        expect(after.users).toBe(3);
-        expect(after.user_roles).toBe(3);
+        // One demo client plus the three agencies.
+        expect(after.users).toBe(4);
+        expect(after.user_roles).toBe(4);
+        // The states that need seeded data to be seen: one held project, one expired bid, and the two
+        // completion notices the closing flow queues.
+        const db = mongoose.connection.db!;
+        expect(await db.collection("marketplace_projects").countDocuments({ status: "held" })).toBe(
+            1,
+        );
+        expect(
+            await db
+                .collection("marketplace_bids")
+                .countDocuments({ status: "submitted", validUntil: { $lt: new Date() } }),
+        ).toBe(1);
+        expect(
+            await db.collection("outbox_events").countDocuments({
+                "payload.kind": "market.project_completed",
+            }),
+        ).toBe(2);
     });
 
     it("is idempotent: a second run creates nothing and changes nothing", async () => {
