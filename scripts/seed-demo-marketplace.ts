@@ -466,6 +466,31 @@ const main = async (): Promise<number> => {
             agencyId: northwindId,
             planStatus: "accepted",
         });
+        // The hired agency reaches its own project through a won bid (the agency screen lists won bids), so
+        // the seeded hire carries one; without it the agency could not see the project or its change requests.
+        const hiredBid = await BidModel.exists({ projectId: hired.id, agencyId: northwindId });
+        if (!hiredBid) {
+            await BidModel.create({
+                projectId: hired.id,
+                agencyId: northwindId,
+                amountMinor: 90_000_000,
+                weeks: 8,
+                fit: 84,
+                status: "won",
+                note: "Discovery and the booking flow first, then the calendar and the reminders.",
+                leftOut: [],
+                milestones: [
+                    { scope: "Discovery and booking flow", sharePercent: 40 },
+                    { scope: "Calendar and reminders", sharePercent: 60 },
+                ],
+                deviationBps: 0,
+                deviationReason: null,
+                validUntil: isoDays(14),
+                version: 1,
+                revisions: [],
+            });
+            created.bids += 1;
+        }
         const agreementExists = await AgreementModel.exists({ projectId: hired.id });
         if (!agreementExists) {
             await AgreementModel.create({
@@ -643,30 +668,37 @@ const main = async (): Promise<number> => {
         // The demo completed project was written directly (no funded lifecycle was replayed), so the two
         // notices are queued with the same keys the flow uses; a re-run returns the same outbox key.
         const { queueNotice } = await import("@modules/marketplace/services/marketplace-notice.js");
+        const { OutboxModel } = await import("@shared/outbox/outbox.model.js");
         const { withTransaction } = await import("@shared/database/transaction.js");
+        // The outbox dedupe key is unique, so a re-run must not enqueue the same notice again.
+        const notices = [
+            {
+                userId: clientId.toString(),
+                kind: "market.project_completed",
+                title: "Your project is complete",
+                subtitle: "Every milestone is approved. You can review the agency.",
+                key: `project:${completed.id.toString()}:completed`,
+            },
+            {
+                userId: deltaId.toString(),
+                kind: "market.project_completed",
+                title: "The project is complete",
+                subtitle: "Every milestone is approved. Thank you for the work.",
+                key: `project:${completed.id.toString()}:completed:agency`,
+            },
+        ];
         await withTransaction(async (session) => {
-            await queueNotice(
-                {
-                    userId: clientId.toString(),
-                    kind: "market.project_completed",
-                    title: "Your project is complete",
-                    subtitle: "Every milestone is approved. You can review the agency.",
-                    key: `project:${completed.id.toString()}:completed`,
-                },
-                session,
-            );
-            await queueNotice(
-                {
-                    userId: deltaId.toString(),
-                    kind: "market.project_completed",
-                    title: "The project is complete",
-                    subtitle: "Every milestone is approved. Thank you for the work.",
-                    key: `project:${completed.id.toString()}:completed:agency`,
-                },
-                session,
-            );
+            for (const notice of notices) {
+                const already = await OutboxModel.exists({
+                    dedupeKey: `marketplace:notice:${notice.key}`,
+                })
+                    .session(session)
+                    .exec();
+                if (already) continue;
+                await queueNotice(notice, session);
+                created.notices += 1;
+            }
         });
-        created.notices += 2;
 
         console.log(
             JSON.stringify(

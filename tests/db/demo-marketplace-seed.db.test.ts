@@ -102,7 +102,7 @@ describe("demo marketplace seed", () => {
             agency_rate_cards: 3,
             verification_applications: 3,
             marketplace_projects: 4,
-            marketplace_bids: 3,
+            marketplace_bids: 4,
             marketplace_nda_acceptances: 3,
             delivery_agreements: 1,
             delivery_milestones: 3,
