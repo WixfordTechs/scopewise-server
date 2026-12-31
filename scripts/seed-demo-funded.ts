@@ -31,7 +31,9 @@ const stage = process.env.SEED_DEMO_STAGE === "ready" ? "ready" : "funded";
 const plan =
     stage === "ready"
         ? {
-              title: "DEMO · Timesheet app for a construction firm (ready to fund)",
+              title:
+                  process.env.SEED_DEMO_TITLE ??
+                  "DEMO · Timesheet app for a construction firm (ready to fund)",
               scope: [
                   "Crew timesheets by site",
                   "Approval by the site supervisor",
