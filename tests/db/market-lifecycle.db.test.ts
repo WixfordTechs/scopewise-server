@@ -231,6 +231,8 @@ describe("tenant boundaries and anonymity", () => {
         const mine = await get(one.agency.token, "/market/my-bids");
         expect(JSON.stringify(mine.body)).not.toContain("Secret Traders");
         expect(JSON.stringify(mine.body)).not.toContain(client.id);
+        // The bid carries the project title so the agency's own list can name what it bid on.
+        expect(mine.body.data.bids[0].projectTitle).toBe("A clinic booking platform");
         await post(one.agency.token, `/market/projects/${projectId}/messages`, { text: "Hello" });
         const inbox = await get(one.agency.token, "/market/inbox");
         expect(inbox.body.data.threads[0].counterpart).toBe("The client");

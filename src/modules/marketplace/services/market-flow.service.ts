@@ -1218,15 +1218,25 @@ export class MarketFlowService {
         session?: ClientSession,
     ) {
         const now = new Date();
-        const names = await loadNames(
-            [],
-            rows.map((r) => r.agencyId),
-            session,
-        );
+        const [names, projects] = await Promise.all([
+            loadNames(
+                [],
+                rows.map((r) => r.agencyId),
+                session,
+            ),
+            // An agency's own bid list has no project heading of its own, so the title travels with the bid.
+            ProjectModel.find({ _id: { $in: rows.map((r) => r.projectId) } })
+                .select({ title: 1 })
+                .session(session ?? null)
+                .lean()
+                .exec(),
+        ]);
+        const titleOf = new Map(projects.map((p) => [p._id.toString(), p.title]));
         return {
             bids: rows.map((r) => ({
                 id: r._id.toString(),
                 projectId: r.projectId.toString(),
+                projectTitle: titleOf.get(r.projectId.toString()) ?? "",
                 agencyId: r.agencyId.toString(),
                 agency: names.agency(r.agencyId),
                 amountMinor: r.amountMinor,

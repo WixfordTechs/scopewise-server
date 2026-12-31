@@ -72901,6 +72901,9 @@
                               "projectId": {
                                 "type": "string"
                               },
+                              "projectTitle": {
+                                "type": "string"
+                              },
                               "agencyId": {
                                 "type": "string"
                               },
@@ -72996,6 +72999,7 @@
                             "required": [
                               "id",
                               "projectId",
+                              "projectTitle",
                               "agencyId",
                               "agency",
                               "amountMinor",
@@ -73366,6 +73370,9 @@
                               "projectId": {
                                 "type": "string"
                               },
+                              "projectTitle": {
+                                "type": "string"
+                              },
                               "agencyId": {
                                 "type": "string"
                               },
@@ -73557,6 +73564,7 @@
                             "required": [
                               "id",
                               "projectId",
+                              "projectTitle",
                               "agencyId",
                               "agency",
                               "amountMinor",
@@ -75477,6 +75485,9 @@
                               "projectId": {
                                 "type": "string"
                               },
+                              "projectTitle": {
+                                "type": "string"
+                              },
                               "agencyId": {
                                 "type": "string"
                               },
@@ -75572,6 +75583,7 @@
                             "required": [
                               "id",
                               "projectId",
+                              "projectTitle",
                               "agencyId",
                               "agency",
                               "amountMinor",

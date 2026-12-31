@@ -115,6 +115,8 @@ const bidView = z
     .object({
         id: z.string(),
         projectId: z.string(),
+        /** The project's title, so an agency's own bid list can name what it bid on. */
+        projectTitle: z.string(),
         agencyId: z.string(),
         agency: z.string(),
         amountMinor: z.number().int(),
