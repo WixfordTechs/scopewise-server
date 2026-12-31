@@ -852,6 +852,14 @@ describe("messages between a client and a bidding agency", () => {
         expect(agencyInbox.body.data.threads[0].counterpart).toBe("Client Co");
         expect(agencyInbox.body.data.next).toBeNull();
         expect((await get(stranger.token, "/market/inbox")).body.data.threads).toEqual([]);
+        // A word from an older message finds the conversation, not only the newest line.
+        const older = await get(agency.token, "/market/inbox?q=Monday");
+        expect(older.body.data.threads.map((t: { projectId: string }) => t.projectId)).toContain(
+            projectId,
+        );
+        expect(
+            (await get(agency.token, "/market/inbox?q=nothingmatches")).body.data.threads,
+        ).toEqual([]);
         expect(await MessageModel.countDocuments({ projectId })).toBe(8);
         expect(
             (await get(client.token, `${path}?agencyId=${agency.id}&cursor=garbage`)).status,

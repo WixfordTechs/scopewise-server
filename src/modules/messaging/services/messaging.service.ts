@@ -205,8 +205,37 @@ export class MessagingService {
                 .limit(200)
                 .lean()
                 .exec();
+            // A word from any message in the conversation finds it, not only the last line: the search looks
+            // inside this caller's own conversations, bounded to 500 matching messages.
+            const mineThreads = await MessageThreadModel.find({
+                $or: [{ clientId: me }, { agencyId: me }],
+            })
+                .select({ projectId: 1, agencyId: 1 })
+                .lean()
+                .exec();
+            const said = mineThreads.length
+                ? await MessageModel.find({
+                      $or: [{ text }, { "files.filename": text }],
+                      $and: [
+                          {
+                              $or: mineThreads.map((t) => ({
+                                  projectId: t.projectId,
+                                  agencyId: t.agencyId,
+                              })),
+                          },
+                      ],
+                  })
+                      .select({ projectId: 1, agencyId: 1 })
+                      .limit(500)
+                      .lean()
+                      .exec()
+                : [];
             conditions.push({
-                $or: [{ lastText: text }, { projectId: { $in: titled.map((p) => p._id) } }],
+                $or: [
+                    { lastText: text },
+                    { projectId: { $in: titled.map((p) => p._id) } },
+                    ...said.map((s) => ({ projectId: s.projectId, agencyId: s.agencyId })),
+                ],
             });
         }
         if (query.cursor) {
